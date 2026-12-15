@@ -1,0 +1,726 @@
+{
+  "meta": {
+    "generator": "scripts/parse-stuck.py",
+    "log": "game-stdout.log",
+    "minutes": 45.0,
+    "hours": 0.75,
+    "threshold": 0.5,
+    "spec": "docs/specs/phase-0/geo-probe.md",
+    "tdd": "l2-livingworlds-pvp-ai-bots-tdd.md Прил. F.2"
+  },
+  "hours": 0.75,
+  "threshold": 0.5,
+  "entries": [
+    {
+      "anchor": "ancient-battleground",
+      "zone": "Ancient Battleground",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 2,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "ant-nest-1",
+      "zone": "The Ant Nest: Area 4",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "ant-nest-2",
+      "zone": "The Ant Nest: Area 4",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "ant-nest-3",
+      "zone": "The Ant Nest: Area 2",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 1,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "blazing-swamp",
+      "zone": "Blazing Swamp: Area 3",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 1,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "cemetery-1",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cemetery-10",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cemetery-11",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cemetery-12",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cemetery-13",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cemetery-2",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cemetery-3",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cemetery-4",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cemetery-5",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cemetery-6",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cemetery-7",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cemetery-8",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cemetery-9",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cruma-tower-1",
+      "zone": "Cruma Tower: Area 10",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cruma-tower-10",
+      "zone": "Cruma Tower (Upper Floors): Area 4",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cruma-tower-2",
+      "zone": "Cruma Tower: Area 6",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 1,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "cruma-tower-3",
+      "zone": "Cruma Tower (Upper Floors): Area 5",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cruma-tower-4",
+      "zone": "Cruma Tower (Upper Floors): Area 1",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 2,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "cruma-tower-5",
+      "zone": "Cruma Tower: Area 9",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 3,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "cruma-tower-6",
+      "zone": "Cruma Tower: Area 12",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cruma-tower-7",
+      "zone": "Cruma Tower: Area 11",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "cruma-tower-8",
+      "zone": "Cruma Tower (Upper Floors): Area 4",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 1,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "cruma-tower-9",
+      "zone": "Cruma Tower (Upper Floors): Area 2",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 1,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "death-pass",
+      "zone": "Death Pass: Area 1",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "dragon-valley",
+      "zone": "Dragon Valley: Area 2",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "execution-grounds-1",
+      "zone": "Execution Ground: Area 1",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 1,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "execution-grounds-2",
+      "zone": "Execution Ground: Area 4",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "execution-grounds-3",
+      "zone": "Execution Ground: Area 4",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "forest-of-mirrors-1",
+      "zone": "Forest of Mirrors, Center: Area 2",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "forest-of-mirrors-2",
+      "zone": "Forest of Mirrors: Area 1",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "forest-of-mirrors-3",
+      "zone": "Forest of Mirrors: Area 2",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 2,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "forest-of-mirrors-4",
+      "zone": "Forest of Mirrors, Center: Area 2",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "forest-of-mirrors-5",
+      "zone": "Forest of Mirrors, Center: Area 1",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "forge-of-the-gods-1",
+      "zone": "Forge of the Gods, Top Level: Area 9",
+      "tier": "76+",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "forge-of-the-gods-2",
+      "zone": "Forge of the Gods: Area 1",
+      "tier": "76+",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "forge-of-the-gods-3",
+      "zone": "Forge of the Gods, Top Level: Area 4",
+      "tier": "76+",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "forge-of-the-gods-4",
+      "zone": "Forge of the Gods, Top Level: Area 6",
+      "tier": "76+",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "forge-of-the-gods-5",
+      "zone": "Forge of the Gods, Top Level: Area 5",
+      "tier": "76+",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "forge-of-the-gods-6",
+      "zone": "Forge of the Gods, Top Level: Area 3",
+      "tier": "76+",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "giants-cave",
+      "zone": "Giant's Cave Entrance: Area 1",
+      "tier": "40-60",
+      "stuckEvents": 0,
+      "botCount": 1,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "hot-springs",
+      "zone": "Hot Springs: Area 1",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "imperial-tomb-1",
+      "zone": "Imperial Tomb (Outer Part): Area 1",
+      "tier": "76+",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "imperial-tomb-2",
+      "zone": "Imperial Tomb: Area 2",
+      "tier": "76+",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "ketra-orc-outpost",
+      "zone": "Ketra Orc Outpost",
+      "tier": "76+",
+      "stuckEvents": 0,
+      "botCount": 3,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "monastery-of-silence",
+      "zone": "Monastery of Silence",
+      "tier": "76+",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "partisan-hideaway-1",
+      "zone": "Floran Agricultural Area: Area 3",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "partisan-hideaway-2",
+      "zone": "Floran Agricultural Area: Area 4",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "partisan-hideaway-3",
+      "zone": "Floran Agricultural Area: Area 1",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "ruins-of-agony-1",
+      "zone": "Ruins of Agony: Area 2",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "ruins-of-agony-2",
+      "zone": "Ruins of Agony: Area 1",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 1,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "swamp-of-screams-1",
+      "zone": "Swamp of Screams: Area 1",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 1,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "swamp-of-screams-2",
+      "zone": "Swamp of Screams: Area 1",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "tower-of-insolence-1",
+      "zone": "Tower of Insolence: Area 5",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 1,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "tower-of-insolence-10",
+      "zone": "Tower of Insolence: Area 4",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 4,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "tower-of-insolence-11",
+      "zone": "Tower of Insolence (Lower Floors): Area 2",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "tower-of-insolence-12",
+      "zone": "Tower of Insolence (Upper Floors): Area 2",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 6,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "tower-of-insolence-13",
+      "zone": "Tower of Insolence: Area 10",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 1,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "tower-of-insolence-14",
+      "zone": "Tower of Insolence (Lower Floors): Area 1",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "tower-of-insolence-2",
+      "zone": "Tower of Insolence (Upper Floors): Area 1",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "tower-of-insolence-3",
+      "zone": "Tower of Insolence (Middle Floors): Area 2",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 3,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "tower-of-insolence-4",
+      "zone": "Tower of Insolence (Middle Floors): Area 5",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "tower-of-insolence-5",
+      "zone": "Tower of Insolence (Middle Floors): Area 6",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "tower-of-insolence-6",
+      "zone": "Tower of Insolence (Middle Floors): Area 4",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "tower-of-insolence-7",
+      "zone": "Tower of Insolence (Upper Floors): Area 3",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "tower-of-insolence-8",
+      "zone": "Tower of Insolence: Area 12",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "tower-of-insolence-9",
+      "zone": "Tower of Insolence (Middle Floors): Area 1",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 3,
+      "stuckRate": 0.0,
+      "verdict": "ok"
+    },
+    {
+      "anchor": "valley-of-saints",
+      "zone": "Valley of Saints: Area 1",
+      "tier": "60-76",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "varka-silenos-outpost-1",
+      "zone": "Varka Silenos Stronghold: Area 2",
+      "tier": "76+",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "varka-silenos-outpost-2",
+      "zone": "Varka Silenos Stronghold: Area 1",
+      "tier": "76+",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "wastelands-1",
+      "zone": "Wastelands: Area 1",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "wastelands-2",
+      "zone": "Wastelands, Western Region: Area 1",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "wastelands-3",
+      "zone": "Wastelands, Western Region: Area 3",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "wastelands-4",
+      "zone": "Wastelands, Western Region: Area 6",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    },
+    {
+      "anchor": "wastelands-5",
+      "zone": "Wastelands: Area 10",
+      "tier": "20-40",
+      "stuckEvents": 0,
+      "botCount": 0,
+      "stuckRate": 0.0,
+      "verdict": "nodata"
+    }
+  ]
+}
