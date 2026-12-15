@@ -211,5 +211,15 @@
 **События:** (1) инцидент конфига — см. блок выше, AC3 первой попытки красный именно из-за него; (2) мой тест использовал `Weights.fromConfig()` вместо `L1TargetScoring.fromConfig()` — фикс квалификатора; (3) tie-break в `max()` требовал reversed-компаратор id — тест поймал до коммита.
 **Регресс фазы:** run_all — базлайн (те же 2 pre-existing FAIL), L1ScoringTest PASS.
 **Дальше:** Wi 1.4 assist-protocol — спека на гейт владельцу (вместе с ревью 1.2/1.3).
+#### Отчёт Wi [PHASE-1.4] assist-protocol — закрыт (спека согласована владельцем; приёмка на гейте)
+
+**Спека:** docs/specs/phase-1/assist-protocol.md — согласована владельцем (форма ревью 1.2/1.3 + SPEC 1.4).
+**Тесты:** acceptance `scripts/verify-assist.sh` — красный до, зелёный после **7/7**: build; FocusBusTest (publish/current/TTL/retarget/изоляция партий/null); DisciplineTest (частота 10k±2%, детерминизм, границы 0/1, клампы); AC4 ассист-смоук 10 мин: **доля фокуса 0.936 на 82 086 решениях атаки** (теория при discipline 0.9 ≈ 0.93), 0 SEVERE/FATAL; AC5 хирургия + master-флаги False в коммите (урок инцидента встроен в verify) + конфиги.
+**Реализация:** `layers/FocusBus` (TTL-шиина фокуса партии), `layers/Discipline` (seeded 48-битный ролл по botId+bucket); адаптер: лидер публикует L1-пик, члены принимают вызов по дисциплине, FOCUS_FIRE атакует через движковый `setIntention(Intention.ATTACK)`; assist-смоук = синтетическое восприятие (детерминированные партии по botId%7/%3, пары целей far-heavy/near-wounded) поверх реального конвейера FocusBus→Discipline→FSM→executor; счётчики ASSIST_TOTAL/FOCUS с логом доли раз в 60 с. Ключи: botAiAssistSelfTest (дефолт False), disciplineDefault=0.9, focusTtlMs=5000. Коммиты: b93c33b9 [TESTS] → 45ee6698 [IMPL].
+**События:** (1) серверная сборка падала — isVisible() нет у Player (заменил на isSpawned(); юнит-компиляция слоёв этого не ловит — серверный javac обязателен в AC1); (2) забытые импорты FocusBus/Discipline; (3) `git checkout -- dist/game` при зачистке убил незакоммиченные ini-ключи → patch_ini честно отказался патчить неизвестный ключ (хороший страж) — ключи восстановлены; урок: не чекаутить каталоги с незакоммиченными ключами, точечно.
+**Отклонения:** GRUDGE/SPOT_CONTEST hot-проводка (обещанная в спеке 1.4) НЕ сделана — cold-структуры требуют ColdBot-контекста глубже одного вызова; по критерию спеки перенос задокументирован: теперь в Wi 1.5 вместе с L2-контекстом (честнее, чем тянуть ColdBot-маппинг в ассист-Wi). HEAL_LOWEST остаётся за движком (баф-фазе PvE-драйверов).
+**Регресс фазы:** run_all — базлайн (2 pre-existing), FocusBusTest/DisciplineTest PASS.
+**Дальше:** Wi 1.5 retreat-antizerg — спека на гейт (docs/specs/phase-1/retreat-antizerg.md); Wi 1.6 pursue; 1.7 event-bus гибко; 1.8 приёмка фазы (4 ч soak + geo-перепрогон).
+
 
 
