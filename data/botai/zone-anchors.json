@@ -1,0 +1,1949 @@
+{
+  "meta": {
+    "generator": "scripts/extract-anchors.py",
+    "inputs": [
+      "L2J_Mobius_CT_0_Interlude github/dist/game/modules/living-population/data/zones.xml",
+      "L2J_Mobius_CT_0_Interlude github/dist/game/data/spawns/Aden/Cemetery.xml"
+    ],
+    "spec": "docs/specs/phase-0/zone-anchors.md",
+    "tdd": "l2-livingworlds-pvp-ai-bots-tdd.md §9.1/§9.8"
+  },
+  "anchors": [
+    {
+      "id": "ruins-of-agony-1",
+      "name": "Ruins of Agony [1]",
+      "source": "Ruins of Agony",
+      "zone": "Ruins of Agony: Area 2",
+      "zones": [
+        "Ruins of Agony: Area 2",
+        "Ruins of Agony: Area 3"
+      ],
+      "levels": [
+        17,
+        21
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.35,
+      "x": -44844,
+      "y": 124062,
+      "z": -3066,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 6,
+      "note": ""
+    },
+    {
+      "id": "ruins-of-agony-2",
+      "name": "Ruins of Agony [2]",
+      "source": "Ruins of Agony",
+      "zone": "Ruins of Agony: Area 1",
+      "zones": [
+        "Ruins of Agony: Area 1",
+        "Ruins of Agony: Area 4"
+      ],
+      "levels": [
+        17,
+        22
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.35,
+      "x": -43726,
+      "y": 118534,
+      "z": -3541,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 5,
+      "note": ""
+    },
+    {
+      "id": "wastelands-1",
+      "name": "Wastelands [1]",
+      "source": "Wastelands",
+      "zone": "Wastelands: Area 1",
+      "zones": [
+        "Wastelands: Area 1",
+        "Wastelands: Area 6",
+        "Wastelands: Area 7",
+        "Wastelands: Area 2",
+        "Wastelands: Area 5",
+        "Wastelands: Area 3"
+      ],
+      "levels": [
+        23,
+        28
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.35,
+      "x": -14173,
+      "y": 200888,
+      "z": -3293,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 13,
+      "note": ""
+    },
+    {
+      "id": "wastelands-2",
+      "name": "Wastelands [2]",
+      "source": "Wastelands",
+      "zone": "Wastelands, Western Region: Area 1",
+      "zones": [
+        "Wastelands, Western Region: Area 1",
+        "Wastelands, Western Region: Area 2",
+        "Wastelands, Western Region: Area 3",
+        "Wastelands, Western Region: Area 4"
+      ],
+      "levels": [
+        27,
+        31
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.35,
+      "x": -57441,
+      "y": 185735,
+      "z": -4493,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 13,
+      "note": ""
+    },
+    {
+      "id": "wastelands-3",
+      "name": "Wastelands [3]",
+      "source": "Wastelands",
+      "zone": "Wastelands, Western Region: Area 3",
+      "zones": [
+        "Wastelands, Western Region: Area 3",
+        "Wastelands, Western Region: Area 2",
+        "Wastelands, Western Region: Area 5"
+      ],
+      "levels": [
+        29,
+        31
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.35,
+      "x": -55265,
+      "y": 181294,
+      "z": -4287,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 11,
+      "note": ""
+    },
+    {
+      "id": "wastelands-4",
+      "name": "Wastelands [4]",
+      "source": "Wastelands",
+      "zone": "Wastelands, Western Region: Area 6",
+      "zones": [
+        "Wastelands, Western Region: Area 6",
+        "Wastelands, Western Region: Area 2"
+      ],
+      "levels": [
+        29,
+        31
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.35,
+      "x": -61294,
+      "y": 180791,
+      "z": -4811,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 7,
+      "note": ""
+    },
+    {
+      "id": "wastelands-5",
+      "name": "Wastelands [5]",
+      "source": "Wastelands",
+      "zone": "Wastelands: Area 10",
+      "zones": [
+        "Wastelands: Area 10",
+        "Wastelands: Area 1",
+        "Wastelands: Area 5",
+        "Wastelands: Area 8"
+      ],
+      "levels": [
+        23,
+        28
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.35,
+      "x": -10453,
+      "y": 197708,
+      "z": -3376,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 4,
+      "note": ""
+    },
+    {
+      "id": "partisan-hideaway-1",
+      "name": "Partisan Hideaway [1]",
+      "source": "Partisan Hideaway",
+      "zone": "Floran Agricultural Area: Area 3",
+      "zones": [
+        "Floran Agricultural Area: Area 3",
+        "Floran Agricultural Area: Area 1"
+      ],
+      "levels": [
+        30,
+        35
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.45,
+      "x": 13809,
+      "y": 162989,
+      "z": -3612,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 11,
+      "note": "build zones name this region 'Floran Agricultural Area' (zone generator emits no 'Partisan Hideaway')"
+    },
+    {
+      "id": "partisan-hideaway-2",
+      "name": "Partisan Hideaway [2]",
+      "source": "Partisan Hideaway",
+      "zone": "Floran Agricultural Area: Area 4",
+      "zones": [
+        "Floran Agricultural Area: Area 4"
+      ],
+      "levels": [
+        31,
+        35
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.45,
+      "x": 18919,
+      "y": 164858,
+      "z": -3496,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 8,
+      "note": "build zones name this region 'Floran Agricultural Area' (zone generator emits no 'Partisan Hideaway')"
+    },
+    {
+      "id": "partisan-hideaway-3",
+      "name": "Partisan Hideaway [3]",
+      "source": "Partisan Hideaway",
+      "zone": "Floran Agricultural Area: Area 1",
+      "zones": [
+        "Floran Agricultural Area: Area 1",
+        "Floran Agricultural Area: Area 2"
+      ],
+      "levels": [
+        30,
+        34
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.45,
+      "x": 12559,
+      "y": 158522,
+      "z": -3194,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 6,
+      "note": "build zones name this region 'Floran Agricultural Area' (zone generator emits no 'Partisan Hideaway')"
+    },
+    {
+      "id": "death-pass",
+      "name": "Death Pass",
+      "source": "Death Pass",
+      "zone": "Death Pass: Area 1",
+      "zones": [
+        "Death Pass: Area 1",
+        "Death Pass: Area 3",
+        "Death Pass: Area 2"
+      ],
+      "levels": [
+        35,
+        37
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.4,
+      "x": 70295,
+      "y": 119880,
+      "z": -3569,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 4,
+      "note": ""
+    },
+    {
+      "id": "cruma-tower-1",
+      "name": "Cruma Tower [1]",
+      "source": "Cruma Tower",
+      "zone": "Cruma Tower: Area 10",
+      "zones": [
+        "Cruma Tower: Area 10",
+        "Cruma Tower (Upper Floors): Area 6",
+        "Cruma Tower (Lower Floors): Area 4",
+        "Cruma Tower: Area 5",
+        "Cruma Tower: Area 7",
+        "Cruma Tower (Upper Floors): Area 3"
+      ],
+      "levels": [
+        29,
+        49
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.55,
+      "x": 14155,
+      "y": 109880,
+      "z": -10320,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 18,
+      "note": ""
+    },
+    {
+      "id": "cruma-tower-2",
+      "name": "Cruma Tower [2]",
+      "source": "Cruma Tower",
+      "zone": "Cruma Tower: Area 6",
+      "zones": [
+        "Cruma Tower: Area 6",
+        "Cruma Tower (Upper Floors): Area 2",
+        "Cruma Tower (Upper Floors): Area 3",
+        "Cruma Tower: Area 7",
+        "Cruma Tower (Lower Floors): Area 2"
+      ],
+      "levels": [
+        31,
+        49
+      ],
+      "tier": "40-60",
+      "tierTdd": "20-40",
+      "weight": 0.55,
+      "x": 13464,
+      "y": 112444,
+      "z": -8709,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 16,
+      "note": "tier by build data 40-60 (TDD row: 20-40)"
+    },
+    {
+      "id": "cruma-tower-3",
+      "name": "Cruma Tower [3]",
+      "source": "Cruma Tower",
+      "zone": "Cruma Tower (Upper Floors): Area 5",
+      "zones": [
+        "Cruma Tower (Upper Floors): Area 5",
+        "Cruma Tower: Area 8",
+        "Cruma Tower (Lower Floors): Area 5",
+        "Cruma Tower (Lower Floors): Area 7"
+      ],
+      "levels": [
+        32,
+        49
+      ],
+      "tier": "40-60",
+      "tierTdd": "20-40",
+      "weight": 0.55,
+      "x": 20816,
+      "y": 109201,
+      "z": -8196,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 13,
+      "note": "tier by build data 40-60 (TDD row: 20-40)"
+    },
+    {
+      "id": "cruma-tower-4",
+      "name": "Cruma Tower [4]",
+      "source": "Cruma Tower",
+      "zone": "Cruma Tower (Upper Floors): Area 1",
+      "zones": [
+        "Cruma Tower (Upper Floors): Area 1",
+        "Cruma Tower: Area 3",
+        "Cruma Tower: Area 1",
+        "Cruma Tower (Lower Floors): Area 1"
+      ],
+      "levels": [
+        31,
+        49
+      ],
+      "tier": "40-60",
+      "tierTdd": "20-40",
+      "weight": 0.55,
+      "x": 17673,
+      "y": 112792,
+      "z": -6111,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 13,
+      "note": "tier by build data 40-60 (TDD row: 20-40)"
+    },
+    {
+      "id": "cruma-tower-5",
+      "name": "Cruma Tower [5]",
+      "source": "Cruma Tower",
+      "zone": "Cruma Tower: Area 9",
+      "zones": [
+        "Cruma Tower: Area 9",
+        "Cruma Tower (Upper Floors): Area 2"
+      ],
+      "levels": [
+        40,
+        49
+      ],
+      "tier": "40-60",
+      "tierTdd": "20-40",
+      "weight": 0.55,
+      "x": 13926,
+      "y": 117753,
+      "z": -11752,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 9,
+      "note": "tier by build data 40-60 (TDD row: 20-40)"
+    },
+    {
+      "id": "cruma-tower-6",
+      "name": "Cruma Tower [6]",
+      "source": "Cruma Tower",
+      "zone": "Cruma Tower: Area 12",
+      "zones": [
+        "Cruma Tower: Area 12",
+        "Cruma Tower (Upper Floors): Area 7",
+        "Cruma Tower (Lower Floors): Area 3",
+        "Cruma Tower: Area 4"
+      ],
+      "levels": [
+        32,
+        48
+      ],
+      "tier": "40-60",
+      "tierTdd": "20-40",
+      "weight": 0.55,
+      "x": 20827,
+      "y": 110684,
+      "z": -10186,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 9,
+      "note": "tier by build data 40-60 (TDD row: 20-40)"
+    },
+    {
+      "id": "cruma-tower-7",
+      "name": "Cruma Tower [7]",
+      "source": "Cruma Tower",
+      "zone": "Cruma Tower: Area 11",
+      "zones": [
+        "Cruma Tower: Area 11"
+      ],
+      "levels": [
+        40,
+        42
+      ],
+      "tier": "40-60",
+      "tierTdd": "20-40",
+      "weight": 0.55,
+      "x": 20917,
+      "y": 117166,
+      "z": -12100,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 6,
+      "note": "tier by build data 40-60 (TDD row: 20-40)"
+    },
+    {
+      "id": "cruma-tower-8",
+      "name": "Cruma Tower [8]",
+      "source": "Cruma Tower",
+      "zone": "Cruma Tower (Upper Floors): Area 4",
+      "zones": [
+        "Cruma Tower (Upper Floors): Area 4",
+        "Cruma Tower: Area 2"
+      ],
+      "levels": [
+        35,
+        50
+      ],
+      "tier": "40-60",
+      "tierTdd": "20-40",
+      "weight": 0.55,
+      "x": 21906,
+      "y": 114371,
+      "z": -8125,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 6,
+      "note": "tier by build data 40-60 (TDD row: 20-40)"
+    },
+    {
+      "id": "cruma-tower-9",
+      "name": "Cruma Tower [9]",
+      "source": "Cruma Tower",
+      "zone": "Cruma Tower (Upper Floors): Area 2",
+      "zones": [
+        "Cruma Tower (Upper Floors): Area 2",
+        "Cruma Tower: Area 6"
+      ],
+      "levels": [
+        43,
+        49
+      ],
+      "tier": "40-60",
+      "tierTdd": "20-40",
+      "weight": 0.55,
+      "x": 13107,
+      "y": 115828,
+      "z": -9019,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 5,
+      "note": "tier by build data 40-60 (TDD row: 20-40)"
+    },
+    {
+      "id": "cruma-tower-10",
+      "name": "Cruma Tower [10]",
+      "source": "Cruma Tower",
+      "zone": "Cruma Tower (Upper Floors): Area 4",
+      "zones": [
+        "Cruma Tower (Upper Floors): Area 4"
+      ],
+      "levels": [
+        48,
+        50
+      ],
+      "tier": "40-60",
+      "tierTdd": "20-40",
+      "weight": 0.55,
+      "x": 20830,
+      "y": 118585,
+      "z": -9044,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 3,
+      "note": "tier by build data 40-60 (TDD row: 20-40)"
+    },
+    {
+      "id": "execution-grounds-1",
+      "name": "Execution Grounds [1]",
+      "source": "Execution Grounds",
+      "zone": "Execution Ground: Area 1",
+      "zones": [
+        "Execution Ground: Area 1",
+        "Execution Ground: Area 3",
+        "Execution Ground: Area 2"
+      ],
+      "levels": [
+        28,
+        35
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.5,
+      "x": 47245,
+      "y": 152768,
+      "z": -2800,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 6,
+      "note": ""
+    },
+    {
+      "id": "execution-grounds-2",
+      "name": "Execution Grounds [2]",
+      "source": "Execution Grounds",
+      "zone": "Execution Ground: Area 4",
+      "zones": [
+        "Execution Ground: Area 4"
+      ],
+      "levels": [
+        32,
+        35
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.5,
+      "x": 44870,
+      "y": 147949,
+      "z": -3573,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 5,
+      "note": ""
+    },
+    {
+      "id": "execution-grounds-3",
+      "name": "Execution Grounds [3]",
+      "source": "Execution Grounds",
+      "zone": "Execution Ground: Area 4",
+      "zones": [
+        "Execution Ground: Area 4"
+      ],
+      "levels": [
+        32,
+        35
+      ],
+      "tier": "20-40",
+      "tierTdd": "20-40",
+      "weight": 0.5,
+      "x": 49551,
+      "y": 146424,
+      "z": -3508,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 3,
+      "note": ""
+    },
+    {
+      "id": "ant-nest-1",
+      "name": "Ant Nest [1]",
+      "source": "Ant Nest",
+      "zone": "The Ant Nest: Area 4",
+      "zones": [
+        "The Ant Nest: Area 4",
+        "The Ant Nest: Area 1"
+      ],
+      "levels": [
+        28,
+        35
+      ],
+      "tier": "20-40",
+      "tierTdd": "40-60",
+      "weight": 0.5,
+      "x": -12683,
+      "y": 178946,
+      "z": -4666,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 4,
+      "note": "tier by build data 20-40 (TDD row: 40-60)"
+    },
+    {
+      "id": "ant-nest-2",
+      "name": "Ant Nest [2]",
+      "source": "Ant Nest",
+      "zone": "The Ant Nest: Area 4",
+      "zones": [
+        "The Ant Nest: Area 4"
+      ],
+      "levels": [
+        29,
+        35
+      ],
+      "tier": "20-40",
+      "tierTdd": "40-60",
+      "weight": 0.5,
+      "x": -14427,
+      "y": 179042,
+      "z": -5296,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 4,
+      "note": "tier by build data 20-40 (TDD row: 40-60)"
+    },
+    {
+      "id": "ant-nest-3",
+      "name": "Ant Nest [3]",
+      "source": "Ant Nest",
+      "zone": "The Ant Nest: Area 2",
+      "zones": [
+        "The Ant Nest: Area 2",
+        "The Ant Nest: Area 3",
+        "The Ant Nest: Area 4"
+      ],
+      "levels": [
+        28,
+        35
+      ],
+      "tier": "20-40",
+      "tierTdd": "40-60",
+      "weight": 0.5,
+      "x": -13457,
+      "y": 175907,
+      "z": -4779,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 3,
+      "note": "tier by build data 20-40 (TDD row: 40-60)"
+    },
+    {
+      "id": "dragon-valley",
+      "name": "Dragon Valley",
+      "source": "Dragon Valley",
+      "zone": "Dragon Valley: Area 2",
+      "zones": [
+        "Dragon Valley: Area 2",
+        "Dragon Valley: Area 3",
+        "Dragon Valley: Area 1"
+      ],
+      "levels": [
+        57,
+        60
+      ],
+      "tier": "40-60",
+      "tierTdd": "40-60",
+      "weight": 0.5,
+      "x": 122048,
+      "y": 111403,
+      "z": -3221,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 9,
+      "note": ""
+    },
+    {
+      "id": "forest-of-mirrors-1",
+      "name": "Forest of Mirrors [1]",
+      "source": "Forest of Mirrors",
+      "zone": "Forest of Mirrors, Center: Area 2",
+      "zones": [
+        "Forest of Mirrors, Center: Area 2",
+        "Forest of Mirrors, Center: Area 1"
+      ],
+      "levels": [
+        50,
+        55
+      ],
+      "tier": "40-60",
+      "tierTdd": "40-60",
+      "weight": 0.5,
+      "x": 164720,
+      "y": 74943,
+      "z": -2874,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 8,
+      "note": ""
+    },
+    {
+      "id": "forest-of-mirrors-2",
+      "name": "Forest of Mirrors [2]",
+      "source": "Forest of Mirrors",
+      "zone": "Forest of Mirrors: Area 1",
+      "zones": [
+        "Forest of Mirrors: Area 1"
+      ],
+      "levels": [
+        50,
+        52
+      ],
+      "tier": "40-60",
+      "tierTdd": "40-60",
+      "weight": 0.5,
+      "x": 146516,
+      "y": 83378,
+      "z": -3635,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 6,
+      "note": ""
+    },
+    {
+      "id": "forest-of-mirrors-3",
+      "name": "Forest of Mirrors [3]",
+      "source": "Forest of Mirrors",
+      "zone": "Forest of Mirrors: Area 2",
+      "zones": [
+        "Forest of Mirrors: Area 2",
+        "Forest of Mirrors: Area 3"
+      ],
+      "levels": [
+        50,
+        52
+      ],
+      "tier": "40-60",
+      "tierTdd": "40-60",
+      "weight": 0.5,
+      "x": 138115,
+      "y": 84001,
+      "z": -3507,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 5,
+      "note": ""
+    },
+    {
+      "id": "forest-of-mirrors-4",
+      "name": "Forest of Mirrors [4]",
+      "source": "Forest of Mirrors",
+      "zone": "Forest of Mirrors, Center: Area 2",
+      "zones": [
+        "Forest of Mirrors, Center: Area 2",
+        "Forest of Mirrors, Center: Area 1"
+      ],
+      "levels": [
+        50,
+        55
+      ],
+      "tier": "40-60",
+      "tierTdd": "40-60",
+      "weight": 0.5,
+      "x": 161973,
+      "y": 76383,
+      "z": -2997,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 5,
+      "note": ""
+    },
+    {
+      "id": "forest-of-mirrors-5",
+      "name": "Forest of Mirrors [5]",
+      "source": "Forest of Mirrors",
+      "zone": "Forest of Mirrors, Center: Area 1",
+      "zones": [
+        "Forest of Mirrors, Center: Area 1"
+      ],
+      "levels": [
+        50,
+        55
+      ],
+      "tier": "40-60",
+      "tierTdd": "40-60",
+      "weight": 0.5,
+      "x": 162371,
+      "y": 71276,
+      "z": -3302,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 3,
+      "note": ""
+    },
+    {
+      "id": "tower-of-insolence-1",
+      "name": "Tower of Insolence [1]",
+      "source": "Tower of Insolence",
+      "zone": "Tower of Insolence: Area 5",
+      "zones": [
+        "Tower of Insolence: Area 5",
+        "Tower of Insolence (Middle Floors): Area 3"
+      ],
+      "levels": [
+        67,
+        69
+      ],
+      "tier": "60-76",
+      "tierTdd": "40-60",
+      "weight": 0.55,
+      "x": 114369,
+      "y": 15361,
+      "z": 979,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 15,
+      "note": "tier by build data 60-76 (TDD row: 40-60)"
+    },
+    {
+      "id": "tower-of-insolence-2",
+      "name": "Tower of Insolence [2]",
+      "source": "Tower of Insolence",
+      "zone": "Tower of Insolence (Upper Floors): Area 1",
+      "zones": [
+        "Tower of Insolence (Upper Floors): Area 1",
+        "Tower of Insolence: Area 9"
+      ],
+      "levels": [
+        71,
+        75
+      ],
+      "tier": "60-76",
+      "tierTdd": "40-60",
+      "weight": 0.55,
+      "x": 114633,
+      "y": 15823,
+      "z": 5079,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 13,
+      "note": "tier by build data 60-76 (TDD row: 40-60)"
+    },
+    {
+      "id": "tower-of-insolence-3",
+      "name": "Tower of Insolence [3]",
+      "source": "Tower of Insolence",
+      "zone": "Tower of Insolence (Middle Floors): Area 2",
+      "zones": [
+        "Tower of Insolence (Middle Floors): Area 2",
+        "Tower of Insolence: Area 4",
+        "Tower of Insolence (Upper Floors): Area 2",
+        "Tower of Insolence (Lower Floors): Area 2",
+        "Tower of Insolence (Middle Floors): Area 3",
+        "Tower of Insolence (Middle Floors): Area 5"
+      ],
+      "levels": [
+        60,
+        75
+      ],
+      "tier": "60-76",
+      "tierTdd": "40-60",
+      "weight": 0.55,
+      "x": 115245,
+      "y": 17309,
+      "z": 709,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 12,
+      "note": "tier by build data 60-76 (TDD row: 40-60)"
+    },
+    {
+      "id": "tower-of-insolence-4",
+      "name": "Tower of Insolence [4]",
+      "source": "Tower of Insolence",
+      "zone": "Tower of Insolence (Middle Floors): Area 5",
+      "zones": [
+        "Tower of Insolence (Middle Floors): Area 5",
+        "Tower of Insolence: Area 7"
+      ],
+      "levels": [
+        67,
+        72
+      ],
+      "tier": "60-76",
+      "tierTdd": "40-60",
+      "weight": 0.55,
+      "x": 114105,
+      "y": 15713,
+      "z": 3059,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 11,
+      "note": "tier by build data 60-76 (TDD row: 40-60)"
+    },
+    {
+      "id": "tower-of-insolence-5",
+      "name": "Tower of Insolence [5]",
+      "source": "Tower of Insolence",
+      "zone": "Tower of Insolence (Middle Floors): Area 6",
+      "zones": [
+        "Tower of Insolence (Middle Floors): Area 6",
+        "Tower of Insolence: Area 8"
+      ],
+      "levels": [
+        67,
+        72
+      ],
+      "tier": "60-76",
+      "tierTdd": "40-60",
+      "weight": 0.55,
+      "x": 115207,
+      "y": 15700,
+      "z": 4106,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 11,
+      "note": "tier by build data 60-76 (TDD row: 40-60)"
+    },
+    {
+      "id": "tower-of-insolence-6",
+      "name": "Tower of Insolence [6]",
+      "source": "Tower of Insolence",
+      "zone": "Tower of Insolence (Middle Floors): Area 4",
+      "zones": [
+        "Tower of Insolence (Middle Floors): Area 4",
+        "Tower of Insolence: Area 6"
+      ],
+      "levels": [
+        67,
+        69
+      ],
+      "tier": "60-76",
+      "tierTdd": "40-60",
+      "weight": 0.55,
+      "x": 114517,
+      "y": 15823,
+      "z": 2010,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 10,
+      "note": "tier by build data 60-76 (TDD row: 40-60)"
+    },
+    {
+      "id": "tower-of-insolence-7",
+      "name": "Tower of Insolence [7]",
+      "source": "Tower of Insolence",
+      "zone": "Tower of Insolence (Upper Floors): Area 3",
+      "zones": [
+        "Tower of Insolence (Upper Floors): Area 3",
+        "Tower of Insolence: Area 11"
+      ],
+      "levels": [
+        71,
+        75
+      ],
+      "tier": "60-76",
+      "tierTdd": "40-60",
+      "weight": 0.55,
+      "x": 114702,
+      "y": 15688,
+      "z": 7058,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 10,
+      "note": "tier by build data 60-76 (TDD row: 40-60)"
+    },
+    {
+      "id": "tower-of-insolence-8",
+      "name": "Tower of Insolence [8]",
+      "source": "Tower of Insolence",
+      "zone": "Tower of Insolence: Area 12",
+      "zones": [
+        "Tower of Insolence: Area 12",
+        "Tower of Insolence (Upper Floors): Area 4"
+      ],
+      "levels": [
+        71,
+        75
+      ],
+      "tier": "60-76",
+      "tierTdd": "40-60",
+      "weight": 0.55,
+      "x": 114631,
+      "y": 16066,
+      "z": 8058,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 10,
+      "note": "tier by build data 60-76 (TDD row: 40-60)"
+    },
+    {
+      "id": "tower-of-insolence-9",
+      "name": "Tower of Insolence [9]",
+      "source": "Tower of Insolence",
+      "zone": "Tower of Insolence (Middle Floors): Area 1",
+      "zones": [
+        "Tower of Insolence (Middle Floors): Area 1",
+        "Tower of Insolence: Area 3",
+        "Tower of Insolence (Lower Floors): Area 1",
+        "Tower of Insolence: Area 1"
+      ],
+      "levels": [
+        60,
+        67
+      ],
+      "tier": "60-76",
+      "tierTdd": "40-60",
+      "weight": 0.55,
+      "x": 115090,
+      "y": 15330,
+      "z": -2714,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 9,
+      "note": "tier by build data 60-76 (TDD row: 40-60)"
+    },
+    {
+      "id": "tower-of-insolence-10",
+      "name": "Tower of Insolence [10]",
+      "source": "Tower of Insolence",
+      "zone": "Tower of Insolence: Area 4",
+      "zones": [
+        "Tower of Insolence: Area 4",
+        "Tower of Insolence (Middle Floors): Area 2"
+      ],
+      "levels": [
+        64,
+        67
+      ],
+      "tier": "60-76",
+      "tierTdd": "40-60",
+      "weight": 0.55,
+      "x": 113887,
+      "y": 14694,
+      "z": -596,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 9,
+      "note": "tier by build data 60-76 (TDD row: 40-60)"
+    },
+    {
+      "id": "tower-of-insolence-11",
+      "name": "Tower of Insolence [11]",
+      "source": "Tower of Insolence",
+      "zone": "Tower of Insolence (Lower Floors): Area 2",
+      "zones": [
+        "Tower of Insolence (Lower Floors): Area 2",
+        "Tower of Insolence: Area 2"
+      ],
+      "levels": [
+        60,
+        66
+      ],
+      "tier": "60-76",
+      "tierTdd": "40-60",
+      "weight": 0.55,
+      "x": 114474,
+      "y": 15546,
+      "z": -3551,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 7,
+      "note": "tier by build data 60-76 (TDD row: 40-60)"
+    },
+    {
+      "id": "tower-of-insolence-12",
+      "name": "Tower of Insolence [12]",
+      "source": "Tower of Insolence",
+      "zone": "Tower of Insolence (Upper Floors): Area 2",
+      "zones": [
+        "Tower of Insolence (Upper Floors): Area 2",
+        "Tower of Insolence: Area 10"
+      ],
+      "levels": [
+        71,
+        75
+      ],
+      "tier": "60-76",
+      "tierTdd": "40-60",
+      "weight": 0.55,
+      "x": 113324,
+      "y": 16598,
+      "z": 6053,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 6,
+      "note": "tier by build data 60-76 (TDD row: 40-60)"
+    },
+    {
+      "id": "tower-of-insolence-13",
+      "name": "Tower of Insolence [13]",
+      "source": "Tower of Insolence",
+      "zone": "Tower of Insolence: Area 10",
+      "zones": [
+        "Tower of Insolence: Area 10",
+        "Tower of Insolence (Upper Floors): Area 2"
+      ],
+      "levels": [
+        71,
+        75
+      ],
+      "tier": "60-76",
+      "tierTdd": "40-60",
+      "weight": 0.55,
+      "x": 115519,
+      "y": 13968,
+      "z": 6047,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 5,
+      "note": "tier by build data 60-76 (TDD row: 40-60)"
+    },
+    {
+      "id": "tower-of-insolence-14",
+      "name": "Tower of Insolence [14]",
+      "source": "Tower of Insolence",
+      "zone": "Tower of Insolence (Lower Floors): Area 1",
+      "zones": [
+        "Tower of Insolence (Lower Floors): Area 1",
+        "Tower of Insolence: Area 1"
+      ],
+      "levels": [
+        60,
+        66
+      ],
+      "tier": "60-76",
+      "tierTdd": "40-60",
+      "weight": 0.55,
+      "x": 113994,
+      "y": 16079,
+      "z": -5022,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 4,
+      "note": "tier by build data 60-76 (TDD row: 40-60)"
+    },
+    {
+      "id": "giants-cave",
+      "name": "Giants Cave",
+      "source": "Giants Cave",
+      "zone": "Giant's Cave Entrance: Area 1",
+      "zones": [
+        "Giant's Cave Entrance: Area 1",
+        "Giant's Cave Entrance: Area 2"
+      ],
+      "levels": [
+        55,
+        60
+      ],
+      "tier": "40-60",
+      "tierTdd": "40-60",
+      "weight": 0.6,
+      "x": 181735,
+      "y": 42355,
+      "z": -3787,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 9,
+      "note": ""
+    },
+    {
+      "id": "cemetery-1",
+      "name": "Cemetery [1]",
+      "source": "Cemetery",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "zones": [
+        "Cemetery (spawns/Aden/Cemetery.xml)"
+      ],
+      "levels": [
+        54,
+        55
+      ],
+      "tier": "40-60",
+      "tierTdd": "60-76",
+      "weight": 0.5,
+      "x": 181460,
+      "y": 23302,
+      "z": -3054,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 33,
+      "note": "anchor from raw spawns/Aden/Cemetery.xml; no generated hunting zone; tier by build data 40-60 (TDD row: 60-76)"
+    },
+    {
+      "id": "cemetery-2",
+      "name": "Cemetery [2]",
+      "source": "Cemetery",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "zones": [
+        "Cemetery (spawns/Aden/Cemetery.xml)"
+      ],
+      "levels": [
+        54,
+        55
+      ],
+      "tier": "40-60",
+      "tierTdd": "60-76",
+      "weight": 0.5,
+      "x": 181410,
+      "y": 17337,
+      "z": -3062,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 31,
+      "note": "anchor from raw spawns/Aden/Cemetery.xml; no generated hunting zone; tier by build data 40-60 (TDD row: 60-76)"
+    },
+    {
+      "id": "cemetery-3",
+      "name": "Cemetery [3]",
+      "source": "Cemetery",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "zones": [
+        "Cemetery (spawns/Aden/Cemetery.xml)"
+      ],
+      "levels": [
+        51,
+        60
+      ],
+      "tier": "40-60",
+      "tierTdd": "60-76",
+      "weight": 0.5,
+      "x": 170051,
+      "y": 17734,
+      "z": -3237,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 25,
+      "note": "anchor from raw spawns/Aden/Cemetery.xml; no generated hunting zone; tier by build data 40-60 (TDD row: 60-76)"
+    },
+    {
+      "id": "cemetery-4",
+      "name": "Cemetery [4]",
+      "source": "Cemetery",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "zones": [
+        "Cemetery (spawns/Aden/Cemetery.xml)"
+      ],
+      "levels": [
+        51,
+        60
+      ],
+      "tier": "40-60",
+      "tierTdd": "60-76",
+      "weight": 0.5,
+      "x": 170045,
+      "y": 22916,
+      "z": -3332,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 24,
+      "note": "anchor from raw spawns/Aden/Cemetery.xml; no generated hunting zone; tier by build data 40-60 (TDD row: 60-76)"
+    },
+    {
+      "id": "cemetery-5",
+      "name": "Cemetery [5]",
+      "source": "Cemetery",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "zones": [
+        "Cemetery (spawns/Aden/Cemetery.xml)"
+      ],
+      "levels": [
+        50,
+        51
+      ],
+      "tier": "40-60",
+      "tierTdd": "60-76",
+      "weight": 0.5,
+      "x": 171104,
+      "y": 7350,
+      "z": -2676,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 18,
+      "note": "anchor from raw spawns/Aden/Cemetery.xml; no generated hunting zone; tier by build data 40-60 (TDD row: 60-76)"
+    },
+    {
+      "id": "cemetery-6",
+      "name": "Cemetery [6]",
+      "source": "Cemetery",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "zones": [
+        "Cemetery (spawns/Aden/Cemetery.xml)"
+      ],
+      "levels": [
+        50,
+        51
+      ],
+      "tier": "40-60",
+      "tierTdd": "60-76",
+      "weight": 0.5,
+      "x": 171108,
+      "y": 11241,
+      "z": -2618,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 18,
+      "note": "anchor from raw spawns/Aden/Cemetery.xml; no generated hunting zone; tier by build data 40-60 (TDD row: 60-76)"
+    },
+    {
+      "id": "cemetery-7",
+      "name": "Cemetery [7]",
+      "source": "Cemetery",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "zones": [
+        "Cemetery (spawns/Aden/Cemetery.xml)"
+      ],
+      "levels": [
+        53,
+        54
+      ],
+      "tier": "40-60",
+      "tierTdd": "60-76",
+      "weight": 0.5,
+      "x": 175780,
+      "y": 20300,
+      "z": -3134,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 12,
+      "note": "anchor from raw spawns/Aden/Cemetery.xml; no generated hunting zone; tier by build data 40-60 (TDD row: 60-76)"
+    },
+    {
+      "id": "cemetery-8",
+      "name": "Cemetery [8]",
+      "source": "Cemetery",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "zones": [
+        "Cemetery (spawns/Aden/Cemetery.xml)"
+      ],
+      "levels": [
+        53,
+        54
+      ],
+      "tier": "40-60",
+      "tierTdd": "60-76",
+      "weight": 0.5,
+      "x": 173967,
+      "y": 17242,
+      "z": -3240,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 12,
+      "note": "anchor from raw spawns/Aden/Cemetery.xml; no generated hunting zone; tier by build data 40-60 (TDD row: 60-76)"
+    },
+    {
+      "id": "cemetery-9",
+      "name": "Cemetery [9]",
+      "source": "Cemetery",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "zones": [
+        "Cemetery (spawns/Aden/Cemetery.xml)"
+      ],
+      "levels": [
+        53,
+        54
+      ],
+      "tier": "40-60",
+      "tierTdd": "60-76",
+      "weight": 0.5,
+      "x": 177043,
+      "y": 17330,
+      "z": -3176,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 12,
+      "note": "anchor from raw spawns/Aden/Cemetery.xml; no generated hunting zone; tier by build data 40-60 (TDD row: 60-76)"
+    },
+    {
+      "id": "cemetery-10",
+      "name": "Cemetery [10]",
+      "source": "Cemetery",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "zones": [
+        "Cemetery (spawns/Aden/Cemetery.xml)"
+      ],
+      "levels": [
+        53,
+        54
+      ],
+      "tier": "40-60",
+      "tierTdd": "60-76",
+      "weight": 0.5,
+      "x": 173979,
+      "y": 23406,
+      "z": -3240,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 12,
+      "note": "anchor from raw spawns/Aden/Cemetery.xml; no generated hunting zone; tier by build data 40-60 (TDD row: 60-76)"
+    },
+    {
+      "id": "cemetery-11",
+      "name": "Cemetery [11]",
+      "source": "Cemetery",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "zones": [
+        "Cemetery (spawns/Aden/Cemetery.xml)"
+      ],
+      "levels": [
+        53,
+        54
+      ],
+      "tier": "40-60",
+      "tierTdd": "60-76",
+      "weight": 0.5,
+      "x": 177055,
+      "y": 23494,
+      "z": -3176,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 12,
+      "note": "anchor from raw spawns/Aden/Cemetery.xml; no generated hunting zone; tier by build data 40-60 (TDD row: 60-76)"
+    },
+    {
+      "id": "cemetery-12",
+      "name": "Cemetery [12]",
+      "source": "Cemetery",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "zones": [
+        "Cemetery (spawns/Aden/Cemetery.xml)"
+      ],
+      "levels": [
+        50,
+        51
+      ],
+      "tier": "40-60",
+      "tierTdd": "60-76",
+      "weight": 0.5,
+      "x": 172339,
+      "y": 28861,
+      "z": -3610,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 12,
+      "note": "anchor from raw spawns/Aden/Cemetery.xml; no generated hunting zone; tier by build data 40-60 (TDD row: 60-76)"
+    },
+    {
+      "id": "cemetery-13",
+      "name": "Cemetery [13]",
+      "source": "Cemetery",
+      "zone": "Cemetery (spawns/Aden/Cemetery.xml)",
+      "zones": [
+        "Cemetery (spawns/Aden/Cemetery.xml)"
+      ],
+      "levels": [
+        50,
+        51
+      ],
+      "tier": "40-60",
+      "tierTdd": "60-76",
+      "weight": 0.5,
+      "x": 178591,
+      "y": 28865,
+      "z": -3610,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 12,
+      "note": "anchor from raw spawns/Aden/Cemetery.xml; no generated hunting zone; tier by build data 40-60 (TDD row: 60-76)"
+    },
+    {
+      "id": "ancient-battleground",
+      "name": "Ancient Battleground",
+      "source": "Ancient Battleground",
+      "zone": "Ancient Battleground",
+      "zones": [
+        "Ancient Battleground"
+      ],
+      "levels": [
+        62,
+        66
+      ],
+      "tier": "60-76",
+      "tierTdd": "60-76",
+      "weight": 0.5,
+      "x": 108478,
+      "y": 139,
+      "z": -3474,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 8,
+      "note": ""
+    },
+    {
+      "id": "ketra-orc-outpost",
+      "name": "Ketra Orc Outpost",
+      "source": "Ketra Orc Outpost",
+      "zone": "Ketra Orc Outpost",
+      "zones": [
+        "Ketra Orc Outpost"
+      ],
+      "levels": [
+        72,
+        80
+      ],
+      "tier": "76+",
+      "tierTdd": "60-76",
+      "weight": 0.8,
+      "x": 144247,
+      "y": -72056,
+      "z": -4186,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 1,
+      "note": "tier by build data 76+ (TDD row: 60-76)"
+    },
+    {
+      "id": "varka-silenos-outpost-1",
+      "name": "Varka Silenos Outpost [1]",
+      "source": "Varka Silenos Outpost",
+      "zone": "Varka Silenos Stronghold: Area 2",
+      "zones": [
+        "Varka Silenos Stronghold: Area 2",
+        "Varka Silenos Stronghold: Area 3"
+      ],
+      "levels": [
+        76,
+        80
+      ],
+      "tier": "76+",
+      "tierTdd": "60-76",
+      "weight": 0.8,
+      "x": 122479,
+      "y": -42916,
+      "z": -3235,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 7,
+      "note": "tier by build data 76+ (TDD row: 60-76)"
+    },
+    {
+      "id": "varka-silenos-outpost-2",
+      "name": "Varka Silenos Outpost [2]",
+      "source": "Varka Silenos Outpost",
+      "zone": "Varka Silenos Stronghold: Area 1",
+      "zones": [
+        "Varka Silenos Stronghold: Area 1",
+        "Varka Silenos Stronghold: Area 4"
+      ],
+      "levels": [
+        76,
+        78
+      ],
+      "tier": "76+",
+      "tierTdd": "60-76",
+      "weight": 0.8,
+      "x": 128173,
+      "y": -41040,
+      "z": -3461,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 4,
+      "note": "tier by build data 76+ (TDD row: 60-76)"
+    },
+    {
+      "id": "valley-of-saints",
+      "name": "Valley of Saints",
+      "source": "Valley of Saints",
+      "zone": "Valley of Saints: Area 1",
+      "zones": [
+        "Valley of Saints: Area 1",
+        "Valley of Saints, Center: Area 1",
+        "Valley of Saints, Center: Area 3",
+        "Valley of Saints, Center: Area 2",
+        "Valley of Saints: Area 2",
+        "Valley of Saints, Center: Area 4"
+      ],
+      "levels": [
+        60,
+        65
+      ],
+      "tier": "60-76",
+      "tierTdd": "76+",
+      "weight": 1.0,
+      "x": 79177,
+      "y": -77403,
+      "z": -3620,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 16,
+      "note": "tier by build data 60-76 (TDD row: 76+)"
+    },
+    {
+      "id": "imperial-tomb-1",
+      "name": "Imperial Tomb [1]",
+      "source": "Imperial Tomb",
+      "zone": "Imperial Tomb (Outer Part): Area 1",
+      "zones": [
+        "Imperial Tomb (Outer Part): Area 1",
+        "Imperial Tomb (Outer Part): Area 3",
+        "Imperial Tomb (Outer Part): Area 7",
+        "Imperial Tomb (Outer Part): Area 5",
+        "Imperial Tomb (Outer Part): Area 6",
+        "Imperial Tomb (Outer Part): Area 2"
+      ],
+      "levels": [
+        75,
+        78
+      ],
+      "tier": "76+",
+      "tierTdd": "76+",
+      "weight": 1.0,
+      "x": 177546,
+      "y": -78192,
+      "z": -3192,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 8,
+      "note": ""
+    },
+    {
+      "id": "imperial-tomb-2",
+      "name": "Imperial Tomb [2]",
+      "source": "Imperial Tomb",
+      "zone": "Imperial Tomb: Area 2",
+      "zones": [
+        "Imperial Tomb: Area 2",
+        "Imperial Tomb (Outer Part): Area 4",
+        "Imperial Tomb: Area 4",
+        "Imperial Tomb: Area 6",
+        "Imperial Tomb: Area 5",
+        "Imperial Tomb: Area 3"
+      ],
+      "levels": [
+        76,
+        80
+      ],
+      "tier": "76+",
+      "tierTdd": "76+",
+      "weight": 1.0,
+      "x": 185823,
+      "y": -79420,
+      "z": -5679,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 7,
+      "note": ""
+    },
+    {
+      "id": "forge-of-the-gods-1",
+      "name": "Forge of the Gods [1]",
+      "source": "Forge of the Gods",
+      "zone": "Forge of the Gods, Top Level: Area 9",
+      "zones": [
+        "Forge of the Gods, Top Level: Area 9",
+        "Forge of the Gods: Area 9",
+        "Forge of the Gods: Area 6",
+        "Forge of the Gods, Top Level: Area 6"
+      ],
+      "levels": [
+        76,
+        80
+      ],
+      "tier": "76+",
+      "tierTdd": "76+",
+      "weight": 0.9,
+      "x": 185423,
+      "y": -110371,
+      "z": -5219,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 15,
+      "note": ""
+    },
+    {
+      "id": "forge-of-the-gods-2",
+      "name": "Forge of the Gods [2]",
+      "source": "Forge of the Gods",
+      "zone": "Forge of the Gods: Area 1",
+      "zones": [
+        "Forge of the Gods: Area 1",
+        "Forge of the Gods: Area 6",
+        "Forge of the Gods, Top Level: Area 6",
+        "Forge of the Gods, Top Level: Area 1",
+        "Forge of the Gods: Area 5",
+        "Forge of the Gods: Area 2"
+      ],
+      "levels": [
+        76,
+        80
+      ],
+      "tier": "76+",
+      "tierTdd": "76+",
+      "weight": 0.9,
+      "x": 178788,
+      "y": -112751,
+      "z": -4395,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 13,
+      "note": ""
+    },
+    {
+      "id": "forge-of-the-gods-3",
+      "name": "Forge of the Gods [3]",
+      "source": "Forge of the Gods",
+      "zone": "Forge of the Gods, Top Level: Area 4",
+      "zones": [
+        "Forge of the Gods, Top Level: Area 4",
+        "Forge of the Gods: Area 3",
+        "Forge of the Gods, Top Level: Area 8",
+        "Forge of the Gods: Area 9",
+        "Forge of the Gods, Top Level: Area 3",
+        "Forge of the Gods, Top Level: Area 9"
+      ],
+      "levels": [
+        76,
+        80
+      ],
+      "tier": "76+",
+      "tierTdd": "76+",
+      "weight": 0.9,
+      "x": 181680,
+      "y": -108908,
+      "z": -4991,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 10,
+      "note": ""
+    },
+    {
+      "id": "forge-of-the-gods-4",
+      "name": "Forge of the Gods [4]",
+      "source": "Forge of the Gods",
+      "zone": "Forge of the Gods, Top Level: Area 6",
+      "zones": [
+        "Forge of the Gods, Top Level: Area 6",
+        "Forge of the Gods, Top Level: Area 7",
+        "Forge of the Gods: Area 6",
+        "Forge of the Gods: Area 7"
+      ],
+      "levels": [
+        76,
+        80
+      ],
+      "tier": "76+",
+      "tierTdd": "76+",
+      "weight": 0.9,
+      "x": 184865,
+      "y": -114505,
+      "z": -4474,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 7,
+      "note": ""
+    },
+    {
+      "id": "forge-of-the-gods-5",
+      "name": "Forge of the Gods [5]",
+      "source": "Forge of the Gods",
+      "zone": "Forge of the Gods, Top Level: Area 5",
+      "zones": [
+        "Forge of the Gods, Top Level: Area 5",
+        "Forge of the Gods: Area 7",
+        "Forge of the Gods, Top Level: Area 7",
+        "Forge of the Gods: Area 5"
+      ],
+      "levels": [
+        76,
+        80
+      ],
+      "tier": "76+",
+      "tierTdd": "76+",
+      "weight": 0.9,
+      "x": 180157,
+      "y": -116707,
+      "z": -4503,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 5,
+      "note": ""
+    },
+    {
+      "id": "forge-of-the-gods-6",
+      "name": "Forge of the Gods [6]",
+      "source": "Forge of the Gods",
+      "zone": "Forge of the Gods, Top Level: Area 3",
+      "zones": [
+        "Forge of the Gods, Top Level: Area 3",
+        "Forge of the Gods: Area 4",
+        "Forge of the Gods: Area 3"
+      ],
+      "levels": [
+        76,
+        80
+      ],
+      "tier": "76+",
+      "tierTdd": "76+",
+      "weight": 0.9,
+      "x": 177698,
+      "y": -108426,
+      "z": -5058,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 3,
+      "note": ""
+    },
+    {
+      "id": "monastery-of-silence",
+      "name": "Monastery of Silence",
+      "source": "Monastery of Silence",
+      "zone": "Monastery of Silence",
+      "zones": [
+        "Monastery of Silence"
+      ],
+      "levels": [
+        78,
+        80
+      ],
+      "tier": "76+",
+      "tierTdd": "76+",
+      "weight": 0.8,
+      "x": 110433,
+      "y": -84798,
+      "z": -3405,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 7,
+      "note": ""
+    },
+    {
+      "id": "blazing-swamp",
+      "name": "Blazing Swamp",
+      "source": "Blazing Swamp",
+      "zone": "Blazing Swamp: Area 3",
+      "zones": [
+        "Blazing Swamp: Area 3",
+        "Blazing Swamp: Area 1",
+        "Blazing Swamp: Area 6",
+        "Blazing Swamp: Area 2",
+        "Blazing Swamp: Area 4",
+        "Blazing Swamp: Area 5"
+      ],
+      "levels": [
+        70,
+        75
+      ],
+      "tier": "60-76",
+      "tierTdd": "76+",
+      "weight": 0.8,
+      "x": 153784,
+      "y": -16003,
+      "z": -2870,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 7,
+      "note": "tier by build data 60-76 (TDD row: 76+)"
+    },
+    {
+      "id": "hot-springs",
+      "name": "Hot Springs",
+      "source": "Hot Springs",
+      "zone": "Hot Springs: Area 1",
+      "zones": [
+        "Hot Springs: Area 1",
+        "Hot Springs, Center: Area 1",
+        "Hot Springs: Area 2",
+        "Hot Springs, Center: Area 2"
+      ],
+      "levels": [
+        73,
+        76
+      ],
+      "tier": "60-76",
+      "tierTdd": "76+",
+      "weight": 0.7,
+      "x": 146907,
+      "y": -110135,
+      "z": -2668,
+      "radius": 1500,
+      "capacity": 3,
+      "spotCount": 7,
+      "note": "tier by build data 60-76 (TDD row: 76+)"
+    },
+    {
+      "id": "swamp-of-screams-1",
+      "name": "Swamp of Screams [1]",
+      "source": "Swamp of Screams",
+      "zone": "Swamp of Screams: Area 1",
+      "zones": [
+        "Swamp of Screams: Area 1",
+        "Swamp of Screams: Area 2"
+      ],
+      "levels": [
+        66,
+        69
+      ],
+      "tier": "60-76",
+      "tierTdd": "76+",
+      "weight": 0.6,
+      "x": 72782,
+      "y": -49613,
+      "z": -3123,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 8,
+      "note": "tier by build data 60-76 (TDD row: 76+)"
+    },
+    {
+      "id": "swamp-of-screams-2",
+      "name": "Swamp of Screams [2]",
+      "source": "Swamp of Screams",
+      "zone": "Swamp of Screams: Area 1",
+      "zones": [
+        "Swamp of Screams: Area 1"
+      ],
+      "levels": [
+        66,
+        69
+      ],
+      "tier": "60-76",
+      "tierTdd": "76+",
+      "weight": 0.6,
+      "x": 71277,
+      "y": -54771,
+      "z": -3129,
+      "radius": 1500,
+      "capacity": 2,
+      "spotCount": 3,
+      "note": "tier by build data 60-76 (TDD row: 76+)"
+    }
+  ]
+}

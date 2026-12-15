@@ -26,17 +26,28 @@ for f in "$ANCHORS" "$CORRIDORS"; do
 	[ -f "$f" ] || { echo "[FAIL] AC1: $f does not exist"; exit 1; }
 done
 
-RES=$(python3 - "$ANCHORS" "$CORRIDORS" <<'EOF'
+RES=$(python3 - "$ANCHORS" "$CORRIDORS" "$SERVER/dist/game/modules/living-population/data/zones.xml" <<'EOF'
 import json
 import sys
 import collections
+import xml.etree.ElementTree as ET
 
 errors = []
 
 with open(sys.argv[1]) as f:
-    anchors = json.load(f)
+    anchors = json.load(f)["anchors"]
 with open(sys.argv[2]) as f:
-    corridors = json.load(f)
+    corridors = json.load(f)["corridors"]
+
+# World bounds from the build's own spot data (+ margin), not hardcoded guesses.
+bx = []
+by = []
+bz = []
+for spot in ET.parse(sys.argv[3]).getroot().iter("spot"):
+    bx.append(int(spot.get("x")))
+    by.append(int(spot.get("y")))
+    bz.append(int(spot.get("z")))
+X0, X1, Y0, Y1, Z0, Z1 = min(bx) - 2000, max(bx) + 2000, min(by) - 2000, max(by) + 2000, min(bz) - 1500, max(bz) + 1500
 
 # --- AC2: §9.1 coverage -----------------------------------------------------
 REQUIRED = [
@@ -65,7 +76,7 @@ for a in anchors:
     if not (0 < a.get("weight", 0) <= 1):
         errors.append(f"anchor weight out of range: {a.get('id')}")
     x, y, z = a.get("x", 0), a.get("y", 0), a.get("z", 0)
-    if not (-140000 <= x <= 200000 and 10000 <= y <= 290000 and -9000 <= z <= 7000):
+    if not (X0 <= x <= X1 and Y0 <= y <= Y1 and Z0 <= z <= Z1):
         errors.append(f"anchor coordinates out of world bounds: {a.get('id')} ({x},{y},{z})")
     if not a.get("zone"):
         errors.append(f"anchor without build zone: {a.get('id')}")
@@ -136,11 +147,12 @@ else
 	fail "AC1/AC2/AC3/AC4: $RES"
 fi
 
-# --- AC5: server dist untouched --------------------------------------------
-if git -C "$ROOT" diff --quiet main -- "$SERVER/dist" 2>/dev/null; then
-	ok "AC5 server dist unchanged vs main"
+# --- AC5: server data/modules untouched -------------------------------------
+# (game+login Database.ini are the owner-approved Wi 0.1 stand switch, config not data)
+if git -C "$ROOT" diff --quiet main -- "$SERVER/dist/game/data" "$SERVER/dist/game/modules" "$SERVER/java" 2>/dev/null; then
+	ok "AC5 server data/modules/java unchanged vs main"
 else
-	fail "AC5: changes under server dist/ vs main"
+	fail "AC5: changes under server data/modules/java vs main"
 fi
 
 echo "== result: $FAILURES failure(s) =="

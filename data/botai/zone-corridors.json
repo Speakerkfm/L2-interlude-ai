@@ -1,0 +1,1588 @@
+{
+  "meta": {
+    "generator": "scripts/extract-anchors.py",
+    "inputs": [
+      "L2J_Mobius_CT_0_Interlude github/dist/game/modules/living-population/data/zones.xml",
+      "L2J_Mobius_CT_0_Interlude github/dist/game/data/spawns/Aden/Cemetery.xml"
+    ],
+    "spec": "docs/specs/phase-0/zone-anchors.md",
+    "tdd": "l2-livingworlds-pvp-ai-bots-tdd.md §9.1/§9.8"
+  },
+  "corridors": [
+    {
+      "from": "ruins-of-agony-1",
+      "to": "ruins-of-agony-2",
+      "tier": "20-40",
+      "travel": "geo",
+      "distance": 5640,
+      "waypoints": [
+        {
+          "x": -44844,
+          "y": 124062,
+          "z": -3066
+        },
+        {
+          "x": -43726,
+          "y": 118534,
+          "z": -3541
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "ruins-of-agony-1",
+      "to": "wastelands-3",
+      "tier": "20-40",
+      "travel": "gk",
+      "distance": 58173,
+      "waypoints": [
+        {
+          "x": -44844,
+          "y": 124062,
+          "z": -3066
+        },
+        {
+          "x": -55265,
+          "y": 181294,
+          "z": -4287
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "wastelands-3",
+      "to": "wastelands-2",
+      "tier": "20-40",
+      "travel": "geo",
+      "distance": 4945,
+      "waypoints": [
+        {
+          "x": -55265,
+          "y": 181294,
+          "z": -4287
+        },
+        {
+          "x": -57441,
+          "y": 185735,
+          "z": -4493
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "wastelands-3",
+      "to": "wastelands-4",
+      "tier": "20-40",
+      "travel": "geo",
+      "distance": 6050,
+      "waypoints": [
+        {
+          "x": -55265,
+          "y": 181294,
+          "z": -4287
+        },
+        {
+          "x": -61294,
+          "y": 180791,
+          "z": -4811
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "wastelands-3",
+      "to": "ant-nest-2",
+      "tier": "20-40",
+      "travel": "gk",
+      "distance": 40900,
+      "waypoints": [
+        {
+          "x": -55265,
+          "y": 181294,
+          "z": -4287
+        },
+        {
+          "x": -14427,
+          "y": 179042,
+          "z": -5296
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "ant-nest-2",
+      "to": "ant-nest-1",
+      "tier": "20-40",
+      "travel": "geo",
+      "distance": 1747,
+      "waypoints": [
+        {
+          "x": -14427,
+          "y": 179042,
+          "z": -5296
+        },
+        {
+          "x": -12683,
+          "y": 178946,
+          "z": -4666
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "ant-nest-1",
+      "to": "ant-nest-3",
+      "tier": "20-40",
+      "travel": "geo",
+      "distance": 3136,
+      "waypoints": [
+        {
+          "x": -12683,
+          "y": 178946,
+          "z": -4666
+        },
+        {
+          "x": -13457,
+          "y": 175907,
+          "z": -4779
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "ant-nest-1",
+      "to": "wastelands-5",
+      "tier": "20-40",
+      "travel": "geo",
+      "distance": 18894,
+      "waypoints": [
+        {
+          "x": -12683,
+          "y": 178946,
+          "z": -4666
+        },
+        {
+          "x": -10453,
+          "y": 197708,
+          "z": -3376
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "wastelands-5",
+      "to": "wastelands-1",
+      "tier": "20-40",
+      "travel": "geo",
+      "distance": 4894,
+      "waypoints": [
+        {
+          "x": -10453,
+          "y": 197708,
+          "z": -3376
+        },
+        {
+          "x": -14173,
+          "y": 200888,
+          "z": -3293
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "ant-nest-3",
+      "to": "partisan-hideaway-1",
+      "tier": "20-40",
+      "travel": "gk",
+      "distance": 30171,
+      "waypoints": [
+        {
+          "x": -13457,
+          "y": 175907,
+          "z": -4779
+        },
+        {
+          "x": 13809,
+          "y": 162989,
+          "z": -3612
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "partisan-hideaway-1",
+      "to": "partisan-hideaway-3",
+      "tier": "20-40",
+      "travel": "geo",
+      "distance": 4639,
+      "waypoints": [
+        {
+          "x": 13809,
+          "y": 162989,
+          "z": -3612
+        },
+        {
+          "x": 12559,
+          "y": 158522,
+          "z": -3194
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "partisan-hideaway-1",
+      "to": "partisan-hideaway-2",
+      "tier": "20-40",
+      "travel": "geo",
+      "distance": 5441,
+      "waypoints": [
+        {
+          "x": 13809,
+          "y": 162989,
+          "z": -3612
+        },
+        {
+          "x": 18919,
+          "y": 164858,
+          "z": -3496
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "partisan-hideaway-2",
+      "to": "execution-grounds-1",
+      "tier": "20-40",
+      "travel": "gk",
+      "distance": 30798,
+      "waypoints": [
+        {
+          "x": 18919,
+          "y": 164858,
+          "z": -3496
+        },
+        {
+          "x": 47245,
+          "y": 152768,
+          "z": -2800
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "execution-grounds-1",
+      "to": "execution-grounds-2",
+      "tier": "20-40",
+      "travel": "geo",
+      "distance": 5372,
+      "waypoints": [
+        {
+          "x": 47245,
+          "y": 152768,
+          "z": -2800
+        },
+        {
+          "x": 44870,
+          "y": 147949,
+          "z": -3573
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "execution-grounds-2",
+      "to": "execution-grounds-3",
+      "tier": "20-40",
+      "travel": "geo",
+      "distance": 4923,
+      "waypoints": [
+        {
+          "x": 44870,
+          "y": 147949,
+          "z": -3573
+        },
+        {
+          "x": 49551,
+          "y": 146424,
+          "z": -3508
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "execution-grounds-3",
+      "to": "death-pass",
+      "tier": "20-40",
+      "travel": "gk",
+      "distance": 33688,
+      "waypoints": [
+        {
+          "x": 49551,
+          "y": 146424,
+          "z": -3508
+        },
+        {
+          "x": 70295,
+          "y": 119880,
+          "z": -3569
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "partisan-hideaway-3",
+      "to": "cruma-tower-1",
+      "tier": "20-40",
+      "travel": "gk",
+      "distance": 48668,
+      "waypoints": [
+        {
+          "x": 12559,
+          "y": 158522,
+          "z": -3194
+        },
+        {
+          "x": 14155,
+          "y": 109880,
+          "z": -10320
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cruma-tower-2",
+      "to": "cruma-tower-9",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 3403,
+      "waypoints": [
+        {
+          "x": 13464,
+          "y": 112444,
+          "z": -8709
+        },
+        {
+          "x": 13107,
+          "y": 115828,
+          "z": -9019
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cruma-tower-9",
+      "to": "cruma-tower-5",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 2092,
+      "waypoints": [
+        {
+          "x": 13107,
+          "y": 115828,
+          "z": -9019
+        },
+        {
+          "x": 13926,
+          "y": 117753,
+          "z": -11752
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cruma-tower-2",
+      "to": "cruma-tower-4",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 4223,
+      "waypoints": [
+        {
+          "x": 13464,
+          "y": 112444,
+          "z": -8709
+        },
+        {
+          "x": 17673,
+          "y": 112792,
+          "z": -6111
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cruma-tower-4",
+      "to": "cruma-tower-6",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 3794,
+      "waypoints": [
+        {
+          "x": 17673,
+          "y": 112792,
+          "z": -6111
+        },
+        {
+          "x": 20827,
+          "y": 110684,
+          "z": -10186
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cruma-tower-6",
+      "to": "cruma-tower-3",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 1483,
+      "waypoints": [
+        {
+          "x": 20827,
+          "y": 110684,
+          "z": -10186
+        },
+        {
+          "x": 20816,
+          "y": 109201,
+          "z": -8196
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cruma-tower-6",
+      "to": "cruma-tower-8",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 3842,
+      "waypoints": [
+        {
+          "x": 20827,
+          "y": 110684,
+          "z": -10186
+        },
+        {
+          "x": 21906,
+          "y": 114371,
+          "z": -8125
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cruma-tower-8",
+      "to": "cruma-tower-7",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 2965,
+      "waypoints": [
+        {
+          "x": 21906,
+          "y": 114371,
+          "z": -8125
+        },
+        {
+          "x": 20917,
+          "y": 117166,
+          "z": -12100
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cruma-tower-7",
+      "to": "cruma-tower-10",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 1422,
+      "waypoints": [
+        {
+          "x": 20917,
+          "y": 117166,
+          "z": -12100
+        },
+        {
+          "x": 20830,
+          "y": 118585,
+          "z": -9044
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cruma-tower-8",
+      "to": "dragon-valley",
+      "tier": "40-60",
+      "travel": "gk",
+      "distance": 100186,
+      "waypoints": [
+        {
+          "x": 21906,
+          "y": 114371,
+          "z": -8125
+        },
+        {
+          "x": 122048,
+          "y": 111403,
+          "z": -3221
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "dragon-valley",
+      "to": "forest-of-mirrors-3",
+      "tier": "40-60",
+      "travel": "gk",
+      "distance": 31765,
+      "waypoints": [
+        {
+          "x": 122048,
+          "y": 111403,
+          "z": -3221
+        },
+        {
+          "x": 138115,
+          "y": 84001,
+          "z": -3507
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "forest-of-mirrors-3",
+      "to": "forest-of-mirrors-2",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 8424,
+      "waypoints": [
+        {
+          "x": 138115,
+          "y": 84001,
+          "z": -3507
+        },
+        {
+          "x": 146516,
+          "y": 83378,
+          "z": -3635
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "forest-of-mirrors-2",
+      "to": "forest-of-mirrors-4",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 16966,
+      "waypoints": [
+        {
+          "x": 146516,
+          "y": 83378,
+          "z": -3635
+        },
+        {
+          "x": 161973,
+          "y": 76383,
+          "z": -2997
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "forest-of-mirrors-4",
+      "to": "forest-of-mirrors-1",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 3102,
+      "waypoints": [
+        {
+          "x": 161973,
+          "y": 76383,
+          "z": -2997
+        },
+        {
+          "x": 164720,
+          "y": 74943,
+          "z": -2874
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "forest-of-mirrors-1",
+      "to": "forest-of-mirrors-5",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 4355,
+      "waypoints": [
+        {
+          "x": 164720,
+          "y": 74943,
+          "z": -2874
+        },
+        {
+          "x": 162371,
+          "y": 71276,
+          "z": -3302
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "forest-of-mirrors-5",
+      "to": "giants-cave",
+      "tier": "40-60",
+      "travel": "gk",
+      "distance": 34805,
+      "waypoints": [
+        {
+          "x": 162371,
+          "y": 71276,
+          "z": -3302
+        },
+        {
+          "x": 181735,
+          "y": 42355,
+          "z": -3787
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "giants-cave",
+      "to": "cemetery-13",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 13852,
+      "waypoints": [
+        {
+          "x": 181735,
+          "y": 42355,
+          "z": -3787
+        },
+        {
+          "x": 178591,
+          "y": 28865,
+          "z": -3610
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cemetery-13",
+      "to": "cemetery-11",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 5586,
+      "waypoints": [
+        {
+          "x": 178591,
+          "y": 28865,
+          "z": -3610
+        },
+        {
+          "x": 177055,
+          "y": 23494,
+          "z": -3176
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cemetery-11",
+      "to": "cemetery-10",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 3077,
+      "waypoints": [
+        {
+          "x": 177055,
+          "y": 23494,
+          "z": -3176
+        },
+        {
+          "x": 173979,
+          "y": 23406,
+          "z": -3240
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cemetery-11",
+      "to": "cemetery-7",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 3439,
+      "waypoints": [
+        {
+          "x": 177055,
+          "y": 23494,
+          "z": -3176
+        },
+        {
+          "x": 175780,
+          "y": 20300,
+          "z": -3134
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cemetery-7",
+      "to": "cemetery-9",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 3227,
+      "waypoints": [
+        {
+          "x": 175780,
+          "y": 20300,
+          "z": -3134
+        },
+        {
+          "x": 177043,
+          "y": 17330,
+          "z": -3176
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cemetery-9",
+      "to": "cemetery-8",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 3077,
+      "waypoints": [
+        {
+          "x": 177043,
+          "y": 17330,
+          "z": -3176
+        },
+        {
+          "x": 173967,
+          "y": 17242,
+          "z": -3240
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cemetery-8",
+      "to": "cemetery-3",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 3947,
+      "waypoints": [
+        {
+          "x": 173967,
+          "y": 17242,
+          "z": -3240
+        },
+        {
+          "x": 170051,
+          "y": 17734,
+          "z": -3237
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cemetery-10",
+      "to": "cemetery-4",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 3964,
+      "waypoints": [
+        {
+          "x": 173979,
+          "y": 23406,
+          "z": -3240
+        },
+        {
+          "x": 170045,
+          "y": 22916,
+          "z": -3332
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cemetery-9",
+      "to": "cemetery-2",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 4367,
+      "waypoints": [
+        {
+          "x": 177043,
+          "y": 17330,
+          "z": -3176
+        },
+        {
+          "x": 181410,
+          "y": 17337,
+          "z": -3062
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cemetery-11",
+      "to": "cemetery-1",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 4409,
+      "waypoints": [
+        {
+          "x": 177055,
+          "y": 23494,
+          "z": -3176
+        },
+        {
+          "x": 181460,
+          "y": 23302,
+          "z": -3054
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cemetery-10",
+      "to": "cemetery-12",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 5696,
+      "waypoints": [
+        {
+          "x": 173979,
+          "y": 23406,
+          "z": -3240
+        },
+        {
+          "x": 172339,
+          "y": 28861,
+          "z": -3610
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cemetery-3",
+      "to": "cemetery-6",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 6578,
+      "waypoints": [
+        {
+          "x": 170051,
+          "y": 17734,
+          "z": -3237
+        },
+        {
+          "x": 171108,
+          "y": 11241,
+          "z": -2618
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "cemetery-6",
+      "to": "cemetery-5",
+      "tier": "40-60",
+      "travel": "geo",
+      "distance": 3891,
+      "waypoints": [
+        {
+          "x": 171108,
+          "y": 11241,
+          "z": -2618
+        },
+        {
+          "x": 171104,
+          "y": 7350,
+          "z": -2676
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "tower-of-insolence-1",
+      "to": "tower-of-insolence-11",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 213,
+      "waypoints": [
+        {
+          "x": 114369,
+          "y": 15361,
+          "z": 979
+        },
+        {
+          "x": 114474,
+          "y": 15546,
+          "z": -3551
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "tower-of-insolence-11",
+      "to": "tower-of-insolence-7",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 269,
+      "waypoints": [
+        {
+          "x": 114474,
+          "y": 15546,
+          "z": -3551
+        },
+        {
+          "x": 114702,
+          "y": 15688,
+          "z": 7058
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "tower-of-insolence-7",
+      "to": "tower-of-insolence-2",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 152,
+      "waypoints": [
+        {
+          "x": 114702,
+          "y": 15688,
+          "z": 7058
+        },
+        {
+          "x": 114633,
+          "y": 15823,
+          "z": 5079
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "tower-of-insolence-2",
+      "to": "tower-of-insolence-6",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 116,
+      "waypoints": [
+        {
+          "x": 114633,
+          "y": 15823,
+          "z": 5079
+        },
+        {
+          "x": 114517,
+          "y": 15823,
+          "z": 2010
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "tower-of-insolence-2",
+      "to": "tower-of-insolence-8",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 243,
+      "waypoints": [
+        {
+          "x": 114633,
+          "y": 15823,
+          "z": 5079
+        },
+        {
+          "x": 114631,
+          "y": 16066,
+          "z": 8058
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "tower-of-insolence-11",
+      "to": "tower-of-insolence-4",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 405,
+      "waypoints": [
+        {
+          "x": 114474,
+          "y": 15546,
+          "z": -3551
+        },
+        {
+          "x": 114105,
+          "y": 15713,
+          "z": 3059
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "tower-of-insolence-4",
+      "to": "tower-of-insolence-14",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 382,
+      "waypoints": [
+        {
+          "x": 114105,
+          "y": 15713,
+          "z": 3059
+        },
+        {
+          "x": 113994,
+          "y": 16079,
+          "z": -5022
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "tower-of-insolence-7",
+      "to": "tower-of-insolence-5",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 505,
+      "waypoints": [
+        {
+          "x": 114702,
+          "y": 15688,
+          "z": 7058
+        },
+        {
+          "x": 115207,
+          "y": 15700,
+          "z": 4106
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "tower-of-insolence-5",
+      "to": "tower-of-insolence-9",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 388,
+      "waypoints": [
+        {
+          "x": 115207,
+          "y": 15700,
+          "z": 4106
+        },
+        {
+          "x": 115090,
+          "y": 15330,
+          "z": -2714
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "tower-of-insolence-1",
+      "to": "tower-of-insolence-10",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 823,
+      "waypoints": [
+        {
+          "x": 114369,
+          "y": 15361,
+          "z": 979
+        },
+        {
+          "x": 113887,
+          "y": 14694,
+          "z": -596
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "tower-of-insolence-14",
+      "to": "tower-of-insolence-12",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 848,
+      "waypoints": [
+        {
+          "x": 113994,
+          "y": 16079,
+          "z": -5022
+        },
+        {
+          "x": 113324,
+          "y": 16598,
+          "z": 6053
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "tower-of-insolence-8",
+      "to": "tower-of-insolence-3",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 1386,
+      "waypoints": [
+        {
+          "x": 114631,
+          "y": 16066,
+          "z": 8058
+        },
+        {
+          "x": 115245,
+          "y": 17309,
+          "z": 709
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "tower-of-insolence-9",
+      "to": "tower-of-insolence-13",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 1428,
+      "waypoints": [
+        {
+          "x": 115090,
+          "y": 15330,
+          "z": -2714
+        },
+        {
+          "x": 115519,
+          "y": 13968,
+          "z": 6047
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "tower-of-insolence-13",
+      "to": "ancient-battleground",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 15518,
+      "waypoints": [
+        {
+          "x": 115519,
+          "y": 13968,
+          "z": 6047
+        },
+        {
+          "x": 108478,
+          "y": 139,
+          "z": -3474
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "ancient-battleground",
+      "to": "blazing-swamp",
+      "tier": "60-76",
+      "travel": "gk",
+      "distance": 48096,
+      "waypoints": [
+        {
+          "x": 108478,
+          "y": 139,
+          "z": -3474
+        },
+        {
+          "x": 153784,
+          "y": -16003,
+          "z": -2870
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "ancient-battleground",
+      "to": "swamp-of-screams-1",
+      "tier": "60-76",
+      "travel": "gk",
+      "distance": 61233,
+      "waypoints": [
+        {
+          "x": 108478,
+          "y": 139,
+          "z": -3474
+        },
+        {
+          "x": 72782,
+          "y": -49613,
+          "z": -3123
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "swamp-of-screams-1",
+      "to": "swamp-of-screams-2",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 5373,
+      "waypoints": [
+        {
+          "x": 72782,
+          "y": -49613,
+          "z": -3123
+        },
+        {
+          "x": 71277,
+          "y": -54771,
+          "z": -3129
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "swamp-of-screams-2",
+      "to": "valley-of-saints",
+      "tier": "60-76",
+      "travel": "geo",
+      "distance": 23971,
+      "waypoints": [
+        {
+          "x": 71277,
+          "y": -54771,
+          "z": -3129
+        },
+        {
+          "x": 79177,
+          "y": -77403,
+          "z": -3620
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "valley-of-saints",
+      "to": "hot-springs",
+      "tier": "60-76",
+      "travel": "gk",
+      "distance": 75225,
+      "waypoints": [
+        {
+          "x": 79177,
+          "y": -77403,
+          "z": -3620
+        },
+        {
+          "x": 146907,
+          "y": -110135,
+          "z": -2668
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "ketra-orc-outpost",
+      "to": "imperial-tomb-1",
+      "tier": "76+",
+      "travel": "gk",
+      "distance": 33860,
+      "waypoints": [
+        {
+          "x": 144247,
+          "y": -72056,
+          "z": -4186
+        },
+        {
+          "x": 177546,
+          "y": -78192,
+          "z": -3192
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "imperial-tomb-1",
+      "to": "imperial-tomb-2",
+      "tier": "76+",
+      "travel": "geo",
+      "distance": 8368,
+      "waypoints": [
+        {
+          "x": 177546,
+          "y": -78192,
+          "z": -3192
+        },
+        {
+          "x": 185823,
+          "y": -79420,
+          "z": -5679
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "imperial-tomb-2",
+      "to": "forge-of-the-gods-3",
+      "tier": "76+",
+      "travel": "gk",
+      "distance": 29778,
+      "waypoints": [
+        {
+          "x": 185823,
+          "y": -79420,
+          "z": -5679
+        },
+        {
+          "x": 181680,
+          "y": -108908,
+          "z": -4991
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "forge-of-the-gods-3",
+      "to": "forge-of-the-gods-6",
+      "tier": "76+",
+      "travel": "geo",
+      "distance": 4011,
+      "waypoints": [
+        {
+          "x": 181680,
+          "y": -108908,
+          "z": -4991
+        },
+        {
+          "x": 177698,
+          "y": -108426,
+          "z": -5058
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "forge-of-the-gods-3",
+      "to": "forge-of-the-gods-1",
+      "tier": "76+",
+      "travel": "geo",
+      "distance": 4019,
+      "waypoints": [
+        {
+          "x": 181680,
+          "y": -108908,
+          "z": -4991
+        },
+        {
+          "x": 185423,
+          "y": -110371,
+          "z": -5219
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "forge-of-the-gods-1",
+      "to": "forge-of-the-gods-4",
+      "tier": "76+",
+      "travel": "geo",
+      "distance": 4171,
+      "waypoints": [
+        {
+          "x": 185423,
+          "y": -110371,
+          "z": -5219
+        },
+        {
+          "x": 184865,
+          "y": -114505,
+          "z": -4474
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "forge-of-the-gods-6",
+      "to": "forge-of-the-gods-2",
+      "tier": "76+",
+      "travel": "geo",
+      "distance": 4460,
+      "waypoints": [
+        {
+          "x": 177698,
+          "y": -108426,
+          "z": -5058
+        },
+        {
+          "x": 178788,
+          "y": -112751,
+          "z": -4395
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "forge-of-the-gods-2",
+      "to": "forge-of-the-gods-5",
+      "tier": "76+",
+      "travel": "geo",
+      "distance": 4186,
+      "waypoints": [
+        {
+          "x": 178788,
+          "y": -112751,
+          "z": -4395
+        },
+        {
+          "x": 180157,
+          "y": -116707,
+          "z": -4503
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "ketra-orc-outpost",
+      "to": "varka-silenos-outpost-2",
+      "tier": "76+",
+      "travel": "gk",
+      "distance": 34934,
+      "waypoints": [
+        {
+          "x": 144247,
+          "y": -72056,
+          "z": -4186
+        },
+        {
+          "x": 128173,
+          "y": -41040,
+          "z": -3461
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "varka-silenos-outpost-2",
+      "to": "varka-silenos-outpost-1",
+      "tier": "76+",
+      "travel": "geo",
+      "distance": 5995,
+      "waypoints": [
+        {
+          "x": 128173,
+          "y": -41040,
+          "z": -3461
+        },
+        {
+          "x": 122479,
+          "y": -42916,
+          "z": -3235
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    },
+    {
+      "from": "ketra-orc-outpost",
+      "to": "monastery-of-silence",
+      "tier": "76+",
+      "travel": "gk",
+      "distance": 36135,
+      "waypoints": [
+        {
+          "x": 144247,
+          "y": -72056,
+          "z": -4186
+        },
+        {
+          "x": 110433,
+          "y": -84798,
+          "z": -3405
+        }
+      ],
+      "vetted": false,
+      "note": "straight-line candidate; geo-vetting in Wi 0.5 (Прил. F)"
+    }
+  ]
+}

@@ -235,6 +235,31 @@ AI-видимость: `java/org/l2jmobius/gameserver/model/actor/Creature.java`
 
 Точки подключения §3.4 (сводка): спавн — `spawnLivingPopulationPhantom`; AI-таск — свой scheduler (образец `LivingPopulationLifecycle.schedule`); смерть/убийство — `ON_CREATURE_DEATH`/`ON_PLAYER_PVP_KILL`; события клана — `ON_PLAYER_CLAN_*`/`ON_CLAN_WAR_*`; чат — `FakePlayerChatManager`/brain_service; конфиги — `ConfigLoader.init` + `config/custom/BotAiConfig` (ini: `dist/game/config/Custom/`).
 
+## 15. Якоря зон §9.1/§9.8 (Wi 0.4)
+
+**Артефакты:** `data/botai/zone-anchors.json` (79 якорей), `data/botai/zone-corridors.json` (75 коридоров), генератор `scripts/extract-anchors.py`, валидатор `scripts/verify-anchors.sh`.
+
+**Метод:** координаты — из спавн-данных сборки: зоны+споты `dist/game/modules/living-population/data/zones.xml` (597 охотничьих зон); Cemetery — сырые спавны `dist/game/data/spawns/Aden/Cemetery.xml` (генератор зон не выделил «Cemetery» в отдельную зону; уровни мобов — `dist/game/data/stats/npcs/`). Кластеризация: жадная по xy (≤3000), Cruma/ToI — раздельно по z-этажам; якорь = центроид кластера. Тир — по фактическим уровням зон (средняя полоса), не по строке TDD; отклонения — в поле `note` каждого якоря и в таблице ниже. Радиус 1500 (Прил. E), вместимость: 2 (вес <0.7) / 3 (≥0.7).
+
+**Коридоры:** MST по тирам (связность гарантируется), `travel: geo` (≤25k) / `gk` (дальние — через города), waypoints — прямые кандидаты, все `vetted:false` → гео-веттинг Wi 0.5 (Прил. F).
+
+**Существенные отклонения фактических данных от таблицы §9.1** (данные побеждают, §0.1 п.7):
+
+| Спот §9.1 | Тир TDD | Тир по данным | Уровни по данным |
+|---|---|---|---|
+| Cruma Tower | 20–40 | 20–40 **и** 40–60 | 29–50 (этажи разноуровневые) |
+| Ant Nest | 40–60 | 20–40 | 28–35 |
+| Tower of Insolence | 40–60 (50–60) | 60–76 | 60–75 (этажей ниже 60 в данных нет) |
+| Cemetery (Aden) | 60–76 (70+) | 40–60 | 50–60 |
+| Ketra / Varka | 60–76 | 76+ | 72–80 / 76–80 |
+| Valley of Saints | 76+ | 60–76 | 60–65 |
+| Blazing Swamp / Hot Springs / Swamp of Screams | 76+ | 60–76 | 70–75 / 73–76 / 66–69 |
+| Death Pass | 28–34 | 20–40 | 35–37 |
+| Partisan Hideaway | 25–33 | 20–40 | 30–35 (зоны сборки: «Floran Agricultural Area») |
+| Ruins of Agony | 18–25 | 20–40 | 17–22 |
+
+Следствие для дизайна: фактический «верхний пояс 76+» = Imperial Tomb, Forge of the Gods, Monastery of Silence, Ketra, Varka; Valley of Saints фактически пояс 60–76. Нижний пояс 20–40 реален и плотен (30 якорей). Вопрос владельцу — принять данные тиры или скорректировать спот-лист (см. журнал).
+
 ## Открытые вопросы к владельцу (переносятся в журнал)
 
 1. **Hot/cold и масс-бои:** TDD предполагает ботов-`Player` in-process (N1); сборка материализует только ближних к игрокам (`HandoffActivationRadius=3000`, `HandoffAllHot=False`). Для масс-боёв §9 нужен выбор: (а) поднимать `HandoffAllHot`/`HandoffMaxHotBots` на время событий (дорого: CPU/RAM), (б) расширенная cold-модель масс-боя с материализацией только точки столкновения, (в) гибрид. Рекомендую (в); вопрос Фазы 1.
