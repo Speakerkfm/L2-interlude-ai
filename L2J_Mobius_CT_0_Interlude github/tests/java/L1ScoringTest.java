@@ -95,9 +95,9 @@ public class L1ScoringTest
 			final var farFocused = facts(1).distance(R).focus(true).build();
 			final var nearPlain = facts(2).distance(1).build();
 			com.livingworlds.botai.config.BotAiConfig.W_FOCUS = 0;
-			final boolean plainWins = pick(java.util.stream.Stream.of(farFocused, nearPlain), com.livingworlds.botai.layers.L1TargetScoring.Weights.fromConfig()).orElseThrow().targetId() == 2;
+			final boolean plainWins = pick(java.util.stream.Stream.of(farFocused, nearPlain), com.livingworlds.botai.layers.L1TargetScoring.fromConfig()).orElseThrow().targetId() == 2;
 			com.livingworlds.botai.config.BotAiConfig.W_FOCUS = 100;
-			final boolean focusedWins = pick(java.util.stream.Stream.of(farFocused, nearPlain), com.livingworlds.botai.layers.L1TargetScoring.Weights.fromConfig()).orElseThrow().targetId() == 1;
+			final boolean focusedWins = pick(java.util.stream.Stream.of(farFocused, nearPlain), com.livingworlds.botai.layers.L1TargetScoring.fromConfig()).orElseThrow().targetId() == 1;
 			check("config-override", plainWins && focusedWins, "w_focus override must flip the winner (plain=" + plainWins + " focused=" + focusedWins + ")");
 		}
 		finally
