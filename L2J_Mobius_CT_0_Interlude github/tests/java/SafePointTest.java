@@ -30,9 +30,9 @@ public class SafePointTest
 		check("same-plane", sp.y() == 0 && sp.z() == 0, "straight ray keeps the plane");
 		check("deterministic", sp.equals(com.livingworlds.botai.layers.SafePoint.of(0, 0, 0, 1000, 0, 0)), "same inputs, same point");
 
-		// hostile north-west: point goes south-east
+		// hostile north-east: point goes south-west
 		final var sp2 = com.livingworlds.botai.layers.SafePoint.of(5000, 5000, -100, 9000, 9000, -100);
-		check("diagonal", sp2.x() > 5000 && sp2.y() > 5000, "diagonal retreat (x=" + sp2.x() + " y=" + sp2.y() + ")");
+		check("diagonal", sp2.x() < 5000 && sp2.y() < 5000, "diagonal retreat away from the north-east hostile (x=" + sp2.x() + " y=" + sp2.y() + ")");
 
 		// bot exactly on the hostile: no direction — falls back to a deterministic offset, never NaN
 		final var sp3 = com.livingworlds.botai.layers.SafePoint.of(100, 100, 0, 100, 100, 0);

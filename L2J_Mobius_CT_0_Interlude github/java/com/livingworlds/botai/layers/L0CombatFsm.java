@@ -102,11 +102,13 @@ public final class L0CombatFsm
 			return new Transition(CombatState.RESPAWN_RUN, List.of(CombatAction.RESPAWN_RUN));
 		}
 
-		// 2. retreat outranks engagement (signal, or own HP while a fight is on —
+		// 2. retreat outranks engagement (signal or own HP while a fight is on —
 		// at peace the build's own rest cycle owns recovery, map §7); once started
 		// it is sticky until the safe point: a mid-run flip back would be the
-		// zergy oscillation §9 wants avoided, not a recovery
-		if (s.retreatSignal() || (current == CombatState.RETREAT) || (s.hostileNearby() && (s.selfHpPct() <= BotAiConfig.RETREAT_HP_PCT)))
+		// zergy oscillation §9 wants avoided, not a recovery. REGROUP holds the
+		// ground it reached: a fresh retreat from there is the loss-based call
+		// of the decision layer (Wi 1.6), not the same signal replayed.
+		if ((current != CombatState.REGROUP) && (s.retreatSignal() || (current == CombatState.RETREAT) || (s.hostileNearby() && (s.selfHpPct() <= BotAiConfig.RETREAT_HP_PCT))))
 		{
 			if (s.atSafePoint())
 			{

@@ -1,7 +1,9 @@
 package com.livingworlds.botai.layers;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Party focus broadcast (Wi 1.4, §12.2): the leader publishes the target the
@@ -17,9 +19,44 @@ public final class FocusBus
 	}
 
 	private final Map<Long, Focus> _focusByParty = new ConcurrentHashMap<>();
+	/** §12.4 overkill control: per party, per target — who attacks it and until when. */
+	private final Map<Long, Map<Long, List<Claim>>> _claimsByParty = new ConcurrentHashMap<>();
 
 	public FocusBus()
 	{
+	}
+
+	/** One attacker's slot on a target. */
+	private record Claim(long botId, long expiresAtMs)
+	{
+	}
+
+	/**
+	 * §12.4: asks for an attacker slot on the target. Granted while fewer than
+	 * {@code limit} live claims hold it (a holder re-claims its own slot);
+	 * denied for the surplus attacker, who switches to the next scoring
+	 * target. Claims expire like focus entries — cleanup is lazy, on read.
+	 */
+	public boolean claim(long partyId, long botId, long targetObjectId, int limit, long ttlMs)
+	{
+		if ((partyId == 0) || (limit <= 0) || (ttlMs <= 0))
+		{
+			return false;
+		}
+		final long now = System.currentTimeMillis();
+		final Map<Long, List<Claim>> partyClaims = _claimsByParty.computeIfAbsent(partyId, k -> new ConcurrentHashMap<>());
+		final List<Claim> claims = partyClaims.computeIfAbsent(targetObjectId, k -> new CopyOnWriteArrayList<>());
+		claims.removeIf(c -> c.expiresAtMs() <= now);
+		if (claims.stream().anyMatch(c -> c.botId() == botId))
+		{
+			claims.removeIf(c -> c.botId() == botId); // refresh own slot
+		}
+		else if (claims.size() >= limit)
+		{
+			return false;
+		}
+		claims.add(new Claim(botId, now + ttlMs));
+		return true;
 	}
 
 	/** Leader-side: publish or retarget the party's focus (refreshes the TTL). */

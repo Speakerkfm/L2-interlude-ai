@@ -28,7 +28,8 @@ public class RetreatSignalTest
 		check("calm", !com.livingworlds.botai.layers.RetreatSignal.shouldRetreat(100, true, 6, 6), "even fight holds");
 
 		// source 1: party HP
-		check("hp-at", com.livingworlds.botai.layers.RetreatSignal.shouldRetreat(hp, true, 6, 6), "party HP == threshold retreats (< semantics per §12.3)");
+		check("hp-at", !com.livingworlds.botai.layers.RetreatSignal.shouldRetreat(hp, true, 6, 6), "party HP == threshold holds (strict < per §12.3)");
+		check("hp-below", com.livingworlds.botai.layers.RetreatSignal.shouldRetreat(hp - 1, true, 6, 6), "party HP below threshold retreats");
 		check("hp-above", !com.livingworlds.botai.layers.RetreatSignal.shouldRetreat(hp + 1, true, 6, 6), "above threshold holds");
 		check("hp-zero", com.livingworlds.botai.layers.RetreatSignal.shouldRetreat(0, true, 6, 6), "wiped party retreats");
 

@@ -27,6 +27,9 @@ import com.livingworlds.botai.layers.FocusBus;
 import com.livingworlds.botai.layers.HostilityReason;
 import com.livingworlds.botai.layers.L0CombatFsm;
 import com.livingworlds.botai.layers.L1TargetScoring;
+import com.livingworlds.botai.layers.EngageJitter;
+import com.livingworlds.botai.layers.RetreatSignal;
+import com.livingworlds.botai.layers.SafePoint;
 import com.livingworlds.botai.layers.TargetFacts;
 import com.livingworlds.botai.layers.SelfTestScripts;
 import com.livingworlds.botai.observe.TickMonitor;
@@ -182,6 +185,11 @@ public final class BotAiBootstrap
 		private volatile TargetFacts _bestTarget;
 		private volatile long _intendedTargetId;
 		private volatile boolean _focusAdopted;
+		private volatile int _lastEnemyCount;
+		private volatile int[] _lastHostilePos;
+		private volatile SafePoint _safePoint;
+		private long _attackHoldUntilMs;
+		private CombatState _lastState = CombatState.IDLE;
 
 		LivingBotAdapter(long livingBotId)
 		{
@@ -238,6 +246,28 @@ public final class BotAiBootstrap
 				rescanTarget(player); // L1 (Wi 1.3) + focus protocol (Wi 1.4)
 			}
 			final L0CombatFsm.Transition t = _l0.step(_id, buildStimulus(player));
+			if (BotAiConfig.ASSIST_SELF_TEST && (t.state() != _lastState))
+			{
+				LOGGER.info("BotAi FSM bot=" + player.getName() + " " + _lastState + " -> " + t.state());
+				if (t.state() == CombatState.ENGAGE)
+				{
+					_attackHoldUntilMs = System.currentTimeMillis() + EngageJitter.ms(_id); // §12.4 jitter
+				}
+			}
+			if ((t.state() == CombatState.RETREAT) && (_safePoint == null))
+			{
+				// §12.3: pick the safe point once per retreat, keep it until arrival
+				final int[] hostileAt = (_lastHostilePos != null) ? _lastHostilePos : new int[]
+				{
+					player.getX() + 400, player.getY(), player.getZ()
+				};
+				_safePoint = SafePoint.of(player.getX(), player.getY(), player.getZ(), hostileAt[0], hostileAt[1], hostileAt[2]);
+			}
+			else if (t.state() != CombatState.RETREAT)
+			{
+				_safePoint = null;
+			}
+			_lastState = t.state();
 			execute(player, t);
 		}
 
@@ -252,8 +282,18 @@ public final class BotAiBootstrap
 		private void rescanTarget(Player player)
 		{
 			final List<TargetFacts> candidates = BotAiConfig.ASSIST_SELF_TEST ? syntheticCandidates(_id) : realCandidates(player);
+			_lastEnemyCount = (int) candidates.stream().filter(c -> c.hostility() != HostilityReason.NONE).count();
 			final TargetFacts best = L1TargetScoring.pickBest(candidates.stream(), L1TargetScoring.fromConfig(), BotAiConfig.MIN_PVP_LEVEL, BotAiConfig.ATTENTION_RADIUS).orElse(null);
 			_bestTarget = best;
+			if (best != null)
+			{
+				_lastHostilePos = BotAiConfig.ASSIST_SELF_TEST
+					? new int[]
+					{
+						player.getX() + best.distance(), player.getY(), player.getZ() // synthetic: east of the bot
+					}
+					: hostilePosOf(best.targetId());
+			}
 			applyFocusProtocol(player, best);
 			if (L1_LOGGED.compareAndSet(false, true))
 			{
@@ -306,6 +346,17 @@ public final class BotAiBootstrap
 				_focusAdopted = true;
 				_intendedTargetId = call.targetObjectId();
 			}
+			// §12.4 overkill: no more than OVERKILL_LIMIT attackers per target;
+			// the surplus attacker keeps its own (next-best) target instead.
+			if (_intendedTargetId != 0)
+			{
+				final FocusBus.Focus ownCall = _focusBus.current(partyKey);
+				final boolean focusTarget = (ownCall != null) && (_intendedTargetId == ownCall.targetObjectId());
+				if (!focusTarget && !_focusBus.claim(partyKey, _id, _intendedTargetId, BotAiConfig.OVERKILL_LIMIT, BotAiConfig.FOCUS_TTL_MS))
+				{
+					_intendedTargetId = (ownBest != null) ? ownBest.targetId() : 0;
+				}
+			}
 		}
 
 		/**
@@ -327,6 +378,15 @@ public final class BotAiBootstrap
 				candidates.add(TargetFacts.builder().targetId(farHeavy).level(60).gearTier(3).classWeight(0.9).distance(400).hpPct(85).hostility(HostilityReason.FLAGGED_PK).build());
 			}
 			return candidates;
+		}
+
+		private static int[] hostilePosOf(long targetObjectId)
+		{
+			final Player target = World.getInstance().getPlayer((int) targetObjectId);
+			return (target != null) ? new int[]
+			{
+				target.getX(), target.getY(), target.getZ()
+			} : null;
 		}
 
 		private static long partyKeyOf(Player player, long botId)
@@ -395,29 +455,66 @@ public final class BotAiBootstrap
 				.isHealer(HEALER_CLASS_IDS.contains(player.getBaseClass()))
 				.hostileNearby(_bestTarget != null)
 				.hostileDistance(_bestTarget != null ? _bestTarget.distance() : 9999)
-				.focusTargetPresent(_focusAdopted || (_bestTarget != null && _bestTarget.focus()));
+				.focusTargetPresent(_focusAdopted || (_bestTarget != null && _bestTarget.focus()))
+				.atSafePoint(arrivedAtSafePoint(player));
 			// Hostility comes from the L1 scan above (Wi 1.3); focus from the
-			// assist protocol (Wi 1.4): adoption flag or L1 leader-target match.
+			// assist protocol (Wi 1.4): adoption flag or L1 leader-target match;
+			// retreat + safe point from §12.3 (Wi 1.5).
 			final Party party = player.getParty();
+			int hpSum = 0;
+			int members = 0;
+			int lowest = 100;
+			int alive = 0;
+			boolean leaderAlive = true;
 			if (party != null)
 			{
-				int lowest = 100;
-				int alive = 0;
 				for (Player member : party.getMembers())
 				{
-					if ((member != null) && !member.isDead())
+					if (member == null)
+					{
+						continue;
+					}
+					members++;
+					hpSum += pct(member.getCurrentHp(), member.getMaxHp());
+					if (!member.isDead())
 					{
 						alive++;
 						lowest = Math.min(lowest, pct(member.getCurrentHp(), member.getMaxHp()));
 					}
+					if (party.getLeader() == member)
+					{
+						leaderAlive = !member.isDead();
+					}
 				}
-				b.partyLowestHpPct(lowest).partyAliveCount(alive);
 			}
 			else
 			{
-				b.partyLowestHpPct(pct(player.getCurrentHp(), player.getMaxHp())).partyAliveCount(player.isDead() ? 0 : 1);
+				members = 1;
+				hpSum = player.isDead() ? 0 : pct(player.getCurrentHp(), player.getMaxHp());
+				alive = player.isDead() ? 0 : 1;
+				lowest = hpSum;
+			}
+			b.partyLowestHpPct(lowest).partyAliveCount(alive);
+			if (BotAiConfig.ASSIST_SELF_TEST && (party == null) && (Math.floorMod(_id, 7) % 2 == 0))
+			{
+				// wounded synthetic party: forces the §12.3 HP source of the
+				// retreat signal so the RETREAT -> REGROUP edge is observable
+				b.retreatSignal(true);
+			}
+			else if (members > 0)
+			{
+				b.retreatSignal(RetreatSignal.shouldRetreat(hpSum / members, leaderAlive, alive, _lastEnemyCount));
 			}
 			return b.build();
+		}
+
+		private boolean arrivedAtSafePoint(Player player)
+		{
+			if (_safePoint == null)
+			{
+				return false;
+			}
+			return player.calculateDistance2D(new Location(_safePoint.x(), _safePoint.y(), _safePoint.z())) <= BotAiConfig.SAFE_POINT_RADIUS;
 		}
 
 		/** Maps FSM actions onto existing engine paths; un-wired casts are Wi 1.4. */
@@ -428,8 +525,10 @@ public final class BotAiBootstrap
 				switch (action)
 				{
 					case MOVE_AWAY:
-					case MOVE_TO_SAFE:
 						moveAwayFromNearestHostile(player);
+						break;
+					case MOVE_TO_SAFE:
+						moveToSafePoint(player);
 						break;
 					case USE_HP_POTION:
 						drinkPotion(player, HP_POTION_IDS);
@@ -451,6 +550,18 @@ public final class BotAiBootstrap
 						break; // NONE
 				}
 			}
+		}
+
+		/** §12.3: walk to the retreat's safe point (geo-validated, engine move). */
+		private void moveToSafePoint(Player player)
+		{
+			final SafePoint sp = _safePoint;
+			if (sp == null)
+			{
+				moveAwayFromNearestHostile(player);
+				return;
+			}
+			player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, new Location(sp.x(), sp.y(), sp.z())));
 		}
 
 		private void moveAwayFromNearestHostile(Player player)
@@ -510,6 +621,10 @@ public final class BotAiBootstrap
 				{
 					ASSIST_FOCUS.incrementAndGet();
 				}
+			}
+			if (System.currentTimeMillis() < _attackHoldUntilMs)
+			{
+				return; // §12.4 engage jitter: the world action waits, the decision still counts
 			}
 			if (!BotAiConfig.ASSIST_SELF_TEST)
 			{
