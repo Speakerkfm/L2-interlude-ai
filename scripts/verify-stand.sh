@@ -49,8 +49,14 @@ for ROUND in 1 2; do
 done
 
 # --- AC5: no core changes vs main -------------------------------------------
-if git -C "$ROOT" diff --quiet main -- "$SERVER/java" "$SERVER/dist/game/data" 2>/dev/null; then
-	ok "AC5 no changes in java/ and dist/game/data vs main"
+# Exclusions (owner-approved): the Wi 0.6 botai skeleton (new package + the
+# ConfigLoader import/load line). Wi 0.1 itself predates it.
+if git -C "$ROOT" diff --quiet main -- \
+	"$SERVER/java" \
+	":(exclude)$SERVER/java/com/livingworlds/botai" \
+	":(exclude)$SERVER/java/org/l2jmobius/gameserver/config/ConfigLoader.java" \
+	"$SERVER/dist/game/data" 2>/dev/null; then
+	ok "AC5 no changes in java/ and dist/game/data vs main beyond approved Wi 0.6 scope"
 else
 	fail "AC5: java/ or dist/game/data modified vs main"
 fi
