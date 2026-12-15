@@ -1,0 +1,9 @@
+{
+  "minutes": 60,
+  "bots": 14,
+  "leveledUp": 14,
+  "severeCount": 0,
+  "fatalCount": 0,
+  "stuckEvents": 0,
+  "serverAliveAtEnd": true
+}

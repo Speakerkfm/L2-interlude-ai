@@ -31,6 +31,7 @@ fi
 # harness later: drop its production class in PROD_SOURCES, its test in tests/java/, and the test's
 # main class name in JAVA_MAIN_CLASSES.
 PROD_SOURCES=(
+	"java/com/livingworlds/botai/config/BotAiConfig.java"
 	"java/org/l2jmobius/commons/util/ConfigUpdates.java"
 	"java/org/l2jmobius/commons/util/Rnd.java"
 	"java/org/l2jmobius/commons/time/TimeUtil.java"
@@ -239,6 +240,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/LivingChat.java"
 )
 JAVA_MAIN_CLASSES=(
+	"BotAiConfigTest"
 	"ConfigUpdatesTest"
 	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"
