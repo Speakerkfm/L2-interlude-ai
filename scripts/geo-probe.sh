@@ -77,16 +77,36 @@ done
 [ "$LOGIN_UP" = 1 ] || { echo "geo-probe: login did not open :9014" >&2; exit 1; }
 
 (cd "$SERVER/dist/game" && nohup java $(cat java.cfg) -Djava.awt.headless=true -jar ../libs/GameServer.jar >"$LOG" 2>&1 & echo $! >"$OUT/game.pid")
-echo "geo-probe: server up, running for ${PROBE_MINUTES} minutes..."
+echo "geo-probe: server starting, waiting for boot (hot materialization can be silent for minutes)..."
 
 game_alive()
 {
-	# LivingPopulation writes log lines at least every minute; virtual pids
-	# from the nohup-intercepting harness cannot be trusted for kill -0.
-	[ -n "$(find "$LOG" -mmin -3 2>/dev/null)" ]
+	# The JVM process itself: pgrep sees real processes ($! from the
+	# nohup-intercepting harness is virtual and lies). Log silence is NOT
+	# death — materializing 66 hot bots boots silently for minutes.
+	pgrep -f "headless.*GameServer\.jar" >/dev/null
 }
 
-sleep 60 # let it boot fully before counting probe time
+# Boot wait: readiness marker (up to 10 min — hot materialization is slow).
+BOOTED=""
+for _ in $(seq 1 120); do
+	if grep -q "Server loaded in" "$LOG" 2>/dev/null; then
+		BOOTED=1
+		break
+	fi
+	if ! game_alive; then
+		echo "geo-probe: gameserver died during boot" >&2
+		tail -20 "$LOG" >&2
+		exit 1
+	fi
+	sleep 5
+done
+if [ -z "$BOOTED" ]; then
+	echo "geo-probe: no readiness marker within 10 minutes" >&2
+	exit 1
+fi
+echo "geo-probe: booted; ${PROBE_MINUTES} minutes of probe time start now."
+
 KILL_AT=$((SECONDS + PROBE_MINUTES * 60))
 while [ $SECONDS -lt $KILL_AT ]; do
 	if ! game_alive; then
