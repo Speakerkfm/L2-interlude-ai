@@ -26,3 +26,6 @@ __pycache__/
 /L2J_Mobius_CT_0_Interlude github/dist/game/presence.json*
 /L2J_Mobius_CT_0_Interlude github/dist/game/log/server-center*
 /L2J_Mobius_CT_0_Interlude github/dist/login/log/server-center*
+
+# Dev stand runtime logs (Wi 0.1)
+/logs/

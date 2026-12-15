@@ -24,8 +24,9 @@ echo "== Wi 0.1 dev-stand acceptance =="
 
 # --- AC1: build -------------------------------------------------------------
 if "$ROOT/scripts/dev-build.sh" >/tmp/wi01-build.log 2>&1; then
-	JAR="$(ls "$SERVER"/build/*.jar 2>/dev/null | head -1)"
-	if [ -n "$JAR" ]; then ok "AC1 build ($JAR)"; else fail "AC1: build exited 0 but no jar in build/"; fi
+	# build.xml (${build}=../build) emits jars to repo-root build/dist/libs.
+	JAR="$(ls "$ROOT"/build/dist/libs/*.jar 2>/dev/null | head -1)"
+	if [ -n "$JAR" ]; then ok "AC1 build ($JAR)"; else fail "AC1: build exited 0 but no jar in $ROOT/build/dist/libs"; fi
 else
 	fail "AC1: dev-build.sh failed (see /tmp/wi01-build.log)"
 fi
