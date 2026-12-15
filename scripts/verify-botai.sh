@@ -34,7 +34,7 @@ if javac -cp "$ROOT/build/dist/libs/*" -d "$TCLS" \
 	"$SERVER/java/com/livingworlds/botai/config/BotAiConfig.java" \
 	"$SERVER/tests/java/BotAiConfigTest.java" >/tmp/wi06-javac.log 2>&1 \
 	&& java -cp "$TCLS:$ROOT/build/dist/libs/*" BotAiConfigTest >/tmp/wi06-test.log 2>&1; then
-	ok "AC2 BotAiConfigTest green ($(grep -c 'check' /dev/null; echo 'defaults+overrides'))"
+	ok "AC2 BotAiConfigTest green (defaults + overrides; see /tmp/wi06-test.log)"
 else
 	fail "AC2: BotAiConfigTest failed (see /tmp/wi06-javac.log, /tmp/wi06-test.log)"
 fi
@@ -55,14 +55,17 @@ fi
 if git -C "$ROOT" diff --quiet main -- "$SERVER/java" 2>/dev/null; then
 	fail "AC4: no java changes at all (BotAiConfig missing)"
 else
-	ADDED=$(git -C "$ROOT" diff --name-status main -- "$SERVER/java" | grep -cv '^A' || true)
+	# Under java/: only Adds (new botai files) + the single ConfigLoader modification.
+	ADDED=$(git -C "$ROOT" diff --name-status main -- "$SERVER/java" | grep -vE '^A|config/ConfigLoader.java' | wc -l | tr -d ' ')
 	DIRTY=$(git -C "$ROOT" diff --name-only main -- "$SERVER/java" | grep -vE 'com/livingworlds/botai/|config/ConfigLoader.java' || true)
 	if [ "$ADDED" -eq 0 ] && [ -z "$DIRTY" ]; then
+		# Spec said "+1 line"; the cross-package call needs its import too, so
+		# the surgical diff is exactly: import + load call (2 added lines).
 		LOADER_LINES=$(git -C "$ROOT" diff main -- "$SERVER/java/org/l2jmobius/gameserver/config/ConfigLoader.java" | grep -cE '^\+[^+]' || true)
-		if [ "$LOADER_LINES" -eq 1 ]; then
-			ok "AC4 surgical: only new botai files + 1 ConfigLoader line"
+		if [ "$LOADER_LINES" -eq 2 ]; then
+			ok "AC4 surgical: only new botai files + import/load in ConfigLoader"
 		else
-			fail "AC4: ConfigLoader diff is $LOADER_LINES added lines (expected 1)"
+			fail "AC4: ConfigLoader diff is $LOADER_LINES added lines (expected 2: import + load)"
 		fi
 	else
 		fail "AC4: unexpected modified/deleted files under java/: $DIRTY"

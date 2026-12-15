@@ -63,6 +63,7 @@ import org.l2jmobius.gameserver.config.custom.TransmogConfig;
 import org.l2jmobius.gameserver.config.custom.WalkerBotProtectionConfig;
 import org.l2jmobius.gameserver.config.custom.WarehouseSortingConfig;
 import org.l2jmobius.gameserver.config.custom.WeddingConfig;
+import com.livingworlds.botai.config.BotAiConfig;
 import org.l2jmobius.gameserver.fermata.FermataConfig;
 import org.l2jmobius.gameserver.fermata.atlas.FermataCatalogs;
 
@@ -107,6 +108,7 @@ public class ConfigLoader
 		CaptchaConfig.load(baseConfigPath);
 		ChampionMonstersConfig.load(baseConfigPath);
 		ChatModerationConfig.load(baseConfigPath);
+		BotAiConfig.load(baseConfigPath);
 		ClassBalanceConfig.load(baseConfigPath);
 		CommunityBoardConfig.load(baseConfigPath);
 		CustomMailManagerConfig.load(baseConfigPath);

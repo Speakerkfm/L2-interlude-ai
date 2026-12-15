@@ -1,0 +1,314 @@
+/*
+ * Living Worlds PvP AI overlay — configuration registry.
+ *
+ * Wi [PHASE-0.6] botai-skeleton. Every tunable of the TDD
+ * (l2-livingworlds-pvp-ai-bots-tdd.md, Прил. E) lives here; defaults are the
+ * TDD values. The owner tunes the server without code changes via
+ * dist/game/config/Custom/BotAi.ini (loaded by ConfigLoader.init).
+ *
+ * No behavior is attached to any of these fields yet: consumers appear in
+ * Phases 1-5. This class is data only.
+ */
+package com.livingworlds.botai.config;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import org.l2jmobius.commons.util.ConfigReader;
+
+public class BotAiConfig
+{
+	// E.1 Ticks and performance (§5)
+	public static int SHARD_COUNT = 8;
+	public static int L0_PERIOD_MS = 250;
+	public static int L0_IDLE_PERIOD_MS = 500;
+	public static int L0_BUDGET_MS = 5;
+	public static int L0_IDLE_BUDGET_MS = 3;
+	public static int L1_PERIOD_MS = 1000;
+	public static int L1_IDLE_PERIOD_MS = 2000;
+	public static int L2_PERIOD_MS = 30000;
+	public static int L2_IDLE_PERIOD_MS = 60000;
+	public static int ATTENTION_RADIUS = 2500;
+	public static int MAX_CONSECUTIVE_FAILS = 10;
+
+	// E.2 Combat and coordination (§4.2-4.3, §12)
+	public static double W_THREAT = 1.0;
+	public static double W_FOCUS = 2.0;
+	public static double W_DIST = 0.8;
+	public static double W_LOWHP = 0.6;
+	public static double W_GRUDGE = 0.5;
+	public static double W_CALL = 1.5;
+	public static int KITE_MIN_RANGE = 300;
+	public static int KITE_SAFE_RANGE = 600;
+	public static int HEAL_START_PCT = 30;
+	public static int HEAL_STOP_PCT = 70;
+	public static int RETREAT_HP_PCT = 35;
+	public static double RETREAT_ENEMY_ADVANTAGE = 1.5;
+	public static int REGROUP_MIN_ALIVE = 6;
+	public static int OVERKILL_LIMIT = 3;
+	public static int ENGAGE_JITTER_MIN_MS = 200;
+	public static int ENGAGE_JITTER_MAX_MS = 800;
+	public static int REACTION_DELAY_MIN_MS = 150;
+	public static int REACTION_DELAY_MAX_MS = 400;
+	public static int POTION_HP_PCT = 40;
+	public static int POTION_MP_PCT = 25;
+
+	// E.3 Grudges, wars, alliances (§6.2, §8.3-8.4)
+	public static int GRUDGE_HALFLIFE_DAYS = 3;
+	public static int TENSION_THRESHOLD = 25;
+	public static int WAR_DECLARE_THRESHOLD = 40;
+	public static double TENSION_GRUDGE_MULTIPLIER = 2.0;
+	public static int MIN_WAR_MEMBERS = 15;
+	public static int WAR_COOLDOWN_HOURS = 12;
+	public static int ALLIANCE_MAX = 2;
+	public static int ALLIANCE_BREAK_COOLDOWN_HOURS = 6;
+	public static int VENDETTA_IDLE_HOURS = 48;
+	public static int PEACE_GRACE_HOURS = 24;
+	public static long ATTRITION_PEACE_THRESHOLD = 200000;
+
+	// E.4 Clan council and LLM (§7)
+	public static int COOLDOWN_WAR_REVIEW_MIN = 120;
+	public static int COOLDOWN_POST_BATTLE_MIN = 30;
+	public static int COOLDOWN_DIPLOMACY_MIN = 15;
+	public static int COOLDOWN_ALLIANCE_MIN = 360;
+	public static int COOLDOWN_BUDGET_MIN = 60;
+	public static int COOLDOWN_RECRUIT_MIN = 10;
+	public static int COUNCIL_MAX_PER_DAY = 8;
+	public static double MIN_CONFIDENCE = 0.5;
+	public static int MAX_GUARDRAIL_REJECTS_IN_ROW = 2;
+	public static String LLM_LOCAL_MODEL = "gemma3:12b"; // brain_service default local model (config.py)
+	public static String LLM_API_MODEL = ""; // empty = off
+	public static int LLM_CACHE_TTL_MIN = 30;
+	public static long LLM_DAILY_TOKEN_BUDGET = 500000;
+	public static int LLM_BRIEF_MAX_TOKENS = 700;
+	public static int LLM_PERSONA_MAX_TOKENS = 120;
+	public static int LLM_REPLY_MAX_TOKENS = 200;
+	public static int CHAT_REPLIES_PER_HOUR = 4;
+	public static boolean CHAT_LOCAL_ONLY = true;
+
+	// E.5 Spots and economy (§9.1, §11)
+	public static int CONTEST_DENSITY_THRESHOLD = 8;
+	public static int CONTEST_RANGE = 1500;
+	public static double CHEST_SHARE_MIN = 0.10;
+	public static double CHEST_SHARE_MAX = 0.30;
+	public static long WAR_RESERVE = 100000;
+	public static long COMPENSATION_COST = 50000;
+	public static double MERC_REWARD_SHARE_MAX = 0.30;
+	public static int PRIME_TIME_START = 18;
+	public static int PRIME_TIME_END = 23;
+	public static double NIGHT_SLEEP_SHARE = 0.5;
+	private static final Map<String, Double> SPOT_WEIGHTS = new HashMap<>();
+	public static final double SPOT_WEIGHT_DEFAULT = 0.5;
+
+	// E.6 Director and newbie protection (§10)
+	public static int DIRECTOR_CYCLE_MINUTES = 30;
+	public static double GINI_ALERT = 0.45;
+	public static double GINI_TARGET = 0.35;
+	public static int POWER_TOP_PERCENTILE = 80;
+	public static int EVENTS_MAX_CONCURRENT = 1;
+	public static int MIN_PVP_LEVEL = 20;
+	public static double PLAYER_KILL_SHARE_ALERT = 0.40;
+	public static boolean PLAYER_AGGRO_AUTO_REGULATE = false;
+	public static double AMBUSH_AGGRESSION_THRESHOLD = 0.70;
+	public static int AMBUSH_COOLDOWN_MIN = 120;
+	public static int BAND_PROXIMITY_AMBUSH = 1;
+	public static double PK_HUNT_PER_PARTY_PER_HOUR = 0.15;
+	public static boolean PK_KARMA_AWARENESS = true;
+	public static int SNOWBALL_TOP_HOURS = 48;
+
+	// E.7 KPI targets (§14.1)
+	public static int KPI_PVP_INCIDENTS_PER_HOUR = 10;
+	public static int KPI_PVP_INCIDENTS_LOW_TIER_PER_HOUR = 4;
+	public static int KPI_PK_SKIRMISHES_PER_DAY = 6;
+	public static int KPI_MASS_BATTLES_PER_DAY = 12;
+	public static int KPI_MEDIAN_MASS_BATTLE_SIZE = 20;
+	public static int KPI_ACTIVE_WARS_MIN = 2;
+	public static int KPI_ACTIVE_WARS_MAX = 4;
+	public static int KPI_TOKENS_PER_DECISION = 2000;
+	public static int KPI_P95_L0_MS = 8;
+	public static double KPI_CPU_MAX = 0.60;
+	public static double KPI_BOTS_STABILITY = 0.98;
+	public static double KPI_PLAYER_KILL_SHARE_ALERT = 0.40;
+
+	// E.8 Zone convergence (§9.8)
+	public static int ZONE_RADIUS = 1500;
+	public static int ZONE_CAPACITY = 2;
+	public static int PRESENCE_TTL_SEC = 180;
+	public static int INTEL_DELAY_SEC = 60;
+	public static int PRESENCE_HEARTBEAT_SEC = 30;
+	public static int MIN_PARTIES_PER_BAND = 6;
+	public static int LONELY_PARTY_MINUTES = 20;
+	public static int ASSEMBLY_GRACE_MIN = 5;
+	public static int BATTLE_START_RADIUS = 1200;
+	public static int PURSUIT_MAX_SEC = 10;
+	public static int KPI_ENCOUNTER_RATE_PER_BAND = 3;
+	public static int KPI_ZONE_PARTY_DENSITY = 2;
+	public static int KPI_ASSEMBLY_TIME_MIN = 15;
+
+	// E.9 World chronicle (§14.4)
+	public static int EVENT_RING_BUFFER_SIZE = 1000;
+	public static double EVENT_PUBLISH_BUDGET_MS = 0.1;
+	public static int EVENT_FEED_LATENCY_MS = 1000;
+	public static int MASS_BATTLE_SUMMARY_SEC = 30;
+	public static int EVENT_BURST_PER_MIN = 30;
+	public static int EVENTS_DROPPED_ALERT = 0;
+
+	/** Weight of a spot anchor (slug from data/botai/zone-anchors.json), §9.1. */
+	public static double spotWeight(String slug)
+	{
+		return SPOT_WEIGHTS.getOrDefault(slug, SPOT_WEIGHT_DEFAULT);
+	}
+
+	public static void load(String baseConfigPath)
+	{
+		final ConfigReader r = new ConfigReader("./" + baseConfigPath + "/Custom/BotAi.ini");
+
+		SHARD_COUNT = r.getInt("shardCount", SHARD_COUNT);
+		L0_PERIOD_MS = r.getInt("l0PeriodMs", L0_PERIOD_MS);
+		L0_IDLE_PERIOD_MS = r.getInt("l0IdlePeriodMs", L0_IDLE_PERIOD_MS);
+		L0_BUDGET_MS = r.getInt("l0BudgetMs", L0_BUDGET_MS);
+		L0_IDLE_BUDGET_MS = r.getInt("l0IdleBudgetMs", L0_IDLE_BUDGET_MS);
+		L1_PERIOD_MS = r.getInt("l1PeriodMs", L1_PERIOD_MS);
+		L1_IDLE_PERIOD_MS = r.getInt("l1IdlePeriodMs", L1_IDLE_PERIOD_MS);
+		L2_PERIOD_MS = r.getInt("l2PeriodMs", L2_PERIOD_MS);
+		L2_IDLE_PERIOD_MS = r.getInt("l2IdlePeriodMs", L2_IDLE_PERIOD_MS);
+		ATTENTION_RADIUS = r.getInt("attentionRadius", ATTENTION_RADIUS);
+		MAX_CONSECUTIVE_FAILS = r.getInt("maxConsecutiveFails", MAX_CONSECUTIVE_FAILS);
+
+		W_THREAT = r.getDouble("w_threat", W_THREAT);
+		W_FOCUS = r.getDouble("w_focus", W_FOCUS);
+		W_DIST = r.getDouble("w_dist", W_DIST);
+		W_LOWHP = r.getDouble("w_lowhp", W_LOWHP);
+		W_GRUDGE = r.getDouble("w_grudge", W_GRUDGE);
+		W_CALL = r.getDouble("w_call", W_CALL);
+		KITE_MIN_RANGE = r.getInt("kiteMinRange", KITE_MIN_RANGE);
+		KITE_SAFE_RANGE = r.getInt("kiteSafeRange", KITE_SAFE_RANGE);
+		HEAL_START_PCT = r.getInt("healStartPct", HEAL_START_PCT);
+		HEAL_STOP_PCT = r.getInt("healStopPct", HEAL_STOP_PCT);
+		RETREAT_HP_PCT = r.getInt("retreatHpPct", RETREAT_HP_PCT);
+		RETREAT_ENEMY_ADVANTAGE = r.getDouble("retreatEnemyAdvantage", RETREAT_ENEMY_ADVANTAGE);
+		REGROUP_MIN_ALIVE = r.getInt("regroupMinAlive", REGROUP_MIN_ALIVE);
+		OVERKILL_LIMIT = r.getInt("overkillLimit", OVERKILL_LIMIT);
+		ENGAGE_JITTER_MIN_MS = r.getInt("engageJitterMinMs", ENGAGE_JITTER_MIN_MS);
+		ENGAGE_JITTER_MAX_MS = r.getInt("engageJitterMaxMs", ENGAGE_JITTER_MAX_MS);
+		REACTION_DELAY_MIN_MS = r.getInt("reactionDelayMinMs", REACTION_DELAY_MIN_MS);
+		REACTION_DELAY_MAX_MS = r.getInt("reactionDelayMaxMs", REACTION_DELAY_MAX_MS);
+		POTION_HP_PCT = r.getInt("potionHpPct", POTION_HP_PCT);
+		POTION_MP_PCT = r.getInt("potionMpPct", POTION_MP_PCT);
+
+		GRUDGE_HALFLIFE_DAYS = r.getInt("grudgeHalflifeDays", GRUDGE_HALFLIFE_DAYS);
+		TENSION_THRESHOLD = r.getInt("tensionThreshold", TENSION_THRESHOLD);
+		WAR_DECLARE_THRESHOLD = r.getInt("warDeclareThreshold", WAR_DECLARE_THRESHOLD);
+		TENSION_GRUDGE_MULTIPLIER = r.getDouble("tensionGrudgeMultiplier", TENSION_GRUDGE_MULTIPLIER);
+		MIN_WAR_MEMBERS = r.getInt("minWarMembers", MIN_WAR_MEMBERS);
+		WAR_COOLDOWN_HOURS = r.getInt("warCooldownHours", WAR_COOLDOWN_HOURS);
+		ALLIANCE_MAX = r.getInt("allianceMax", ALLIANCE_MAX);
+		ALLIANCE_BREAK_COOLDOWN_HOURS = r.getInt("allianceBreakCooldownHours", ALLIANCE_BREAK_COOLDOWN_HOURS);
+		VENDETTA_IDLE_HOURS = r.getInt("vendettaIdleHours", VENDETTA_IDLE_HOURS);
+		PEACE_GRACE_HOURS = r.getInt("peaceGraceHours", PEACE_GRACE_HOURS);
+		ATTRITION_PEACE_THRESHOLD = r.getLong("attritionPeaceThreshold", ATTRITION_PEACE_THRESHOLD);
+
+		COOLDOWN_WAR_REVIEW_MIN = r.getInt("cooldown.warReview", COOLDOWN_WAR_REVIEW_MIN);
+		COOLDOWN_POST_BATTLE_MIN = r.getInt("cooldown.postBattle", COOLDOWN_POST_BATTLE_MIN);
+		COOLDOWN_DIPLOMACY_MIN = r.getInt("cooldown.diplomacy", COOLDOWN_DIPLOMACY_MIN);
+		COOLDOWN_ALLIANCE_MIN = r.getInt("cooldown.alliance", COOLDOWN_ALLIANCE_MIN);
+		COOLDOWN_BUDGET_MIN = r.getInt("cooldown.budget", COOLDOWN_BUDGET_MIN);
+		COOLDOWN_RECRUIT_MIN = r.getInt("cooldown.recruit", COOLDOWN_RECRUIT_MIN);
+		COUNCIL_MAX_PER_DAY = r.getInt("councilMaxPerDay", COUNCIL_MAX_PER_DAY);
+		MIN_CONFIDENCE = r.getDouble("minConfidence", MIN_CONFIDENCE);
+		MAX_GUARDRAIL_REJECTS_IN_ROW = r.getInt("maxGuardrailRejectsInRow", MAX_GUARDRAIL_REJECTS_IN_ROW);
+		LLM_LOCAL_MODEL = r.getString("llm.localModel", LLM_LOCAL_MODEL);
+		LLM_API_MODEL = r.getString("llm.apiModel", LLM_API_MODEL);
+		LLM_CACHE_TTL_MIN = r.getInt("llm.cacheTtlMin", LLM_CACHE_TTL_MIN);
+		LLM_DAILY_TOKEN_BUDGET = r.getLong("llm.dailyTokenBudget", LLM_DAILY_TOKEN_BUDGET);
+		LLM_BRIEF_MAX_TOKENS = r.getInt("llm.briefMaxTokens", LLM_BRIEF_MAX_TOKENS);
+		LLM_PERSONA_MAX_TOKENS = r.getInt("llm.personaMaxTokens", LLM_PERSONA_MAX_TOKENS);
+		LLM_REPLY_MAX_TOKENS = r.getInt("llm.replyMaxTokens", LLM_REPLY_MAX_TOKENS);
+		CHAT_REPLIES_PER_HOUR = r.getInt("chat.repliesPerHour", CHAT_REPLIES_PER_HOUR);
+		CHAT_LOCAL_ONLY = r.getBoolean("chat.localOnly", CHAT_LOCAL_ONLY);
+
+		CONTEST_DENSITY_THRESHOLD = r.getInt("contestDensityThreshold", CONTEST_DENSITY_THRESHOLD);
+		CONTEST_RANGE = r.getInt("contestRange", CONTEST_RANGE);
+		CHEST_SHARE_MIN = r.getDouble("chestShareMin", CHEST_SHARE_MIN);
+		CHEST_SHARE_MAX = r.getDouble("chestShareMax", CHEST_SHARE_MAX);
+		WAR_RESERVE = r.getLong("warReserve", WAR_RESERVE);
+		COMPENSATION_COST = r.getLong("compensationCost", COMPENSATION_COST);
+		MERC_REWARD_SHARE_MAX = r.getDouble("mercRewardShareMax", MERC_REWARD_SHARE_MAX);
+		PRIME_TIME_START = r.getInt("primeTimeStart", PRIME_TIME_START);
+		PRIME_TIME_END = r.getInt("primeTimeEnd", PRIME_TIME_END);
+		NIGHT_SLEEP_SHARE = r.getDouble("nightSleepShare", NIGHT_SLEEP_SHARE);
+
+		DIRECTOR_CYCLE_MINUTES = r.getInt("director.cycleMinutes", DIRECTOR_CYCLE_MINUTES);
+		GINI_ALERT = r.getDouble("giniAlert", GINI_ALERT);
+		GINI_TARGET = r.getDouble("giniTarget", GINI_TARGET);
+		POWER_TOP_PERCENTILE = r.getInt("powerTopPercentile", POWER_TOP_PERCENTILE);
+		EVENTS_MAX_CONCURRENT = r.getInt("eventsMaxConcurrent", EVENTS_MAX_CONCURRENT);
+		MIN_PVP_LEVEL = r.getInt("minPvpLevel", MIN_PVP_LEVEL);
+		PLAYER_KILL_SHARE_ALERT = r.getDouble("playerKillShareAlert", PLAYER_KILL_SHARE_ALERT);
+		PLAYER_AGGRO_AUTO_REGULATE = r.getBoolean("playerAggroAutoRegulate", PLAYER_AGGRO_AUTO_REGULATE);
+		AMBUSH_AGGRESSION_THRESHOLD = r.getDouble("ambushAggressionThreshold", AMBUSH_AGGRESSION_THRESHOLD);
+		AMBUSH_COOLDOWN_MIN = r.getInt("ambushCooldownMin", AMBUSH_COOLDOWN_MIN);
+		BAND_PROXIMITY_AMBUSH = r.getInt("bandProximityAmbush", BAND_PROXIMITY_AMBUSH);
+		PK_HUNT_PER_PARTY_PER_HOUR = r.getDouble("pkHuntPerPartyPerHour", PK_HUNT_PER_PARTY_PER_HOUR);
+		PK_KARMA_AWARENESS = r.getBoolean("pkKarmaAwareness", PK_KARMA_AWARENESS);
+		SNOWBALL_TOP_HOURS = r.getInt("snowballTopHours", SNOWBALL_TOP_HOURS);
+
+		KPI_PVP_INCIDENTS_PER_HOUR = r.getInt("kpi.pvpIncidentsPerHour", KPI_PVP_INCIDENTS_PER_HOUR);
+		KPI_PVP_INCIDENTS_LOW_TIER_PER_HOUR = r.getInt("kpi.pvpIncidentsLowTierPerHour", KPI_PVP_INCIDENTS_LOW_TIER_PER_HOUR);
+		KPI_PK_SKIRMISHES_PER_DAY = r.getInt("kpi.pkSkirmishesPerDay", KPI_PK_SKIRMISHES_PER_DAY);
+		KPI_MASS_BATTLES_PER_DAY = r.getInt("kpi.massBattlesPerDay", KPI_MASS_BATTLES_PER_DAY);
+		KPI_MEDIAN_MASS_BATTLE_SIZE = r.getInt("kpi.medianMassBattleSize", KPI_MEDIAN_MASS_BATTLE_SIZE);
+		KPI_ACTIVE_WARS_MIN = r.getInt("kpi.activeWarsMin", KPI_ACTIVE_WARS_MIN);
+		KPI_ACTIVE_WARS_MAX = r.getInt("kpi.activeWarsMax", KPI_ACTIVE_WARS_MAX);
+		KPI_TOKENS_PER_DECISION = r.getInt("kpi.tokensPerDecision", KPI_TOKENS_PER_DECISION);
+		KPI_P95_L0_MS = r.getInt("kpi.p95L0Ms", KPI_P95_L0_MS);
+		KPI_CPU_MAX = r.getDouble("kpi.cpuMax", KPI_CPU_MAX);
+		KPI_BOTS_STABILITY = r.getDouble("kpi.botsStability", KPI_BOTS_STABILITY);
+		KPI_PLAYER_KILL_SHARE_ALERT = r.getDouble("kpi.playerKillShareAlert", KPI_PLAYER_KILL_SHARE_ALERT);
+
+		ZONE_RADIUS = r.getInt("zoneRadius", ZONE_RADIUS);
+		ZONE_CAPACITY = r.getInt("zoneCapacity", ZONE_CAPACITY);
+		PRESENCE_TTL_SEC = r.getInt("presenceTtlSec", PRESENCE_TTL_SEC);
+		INTEL_DELAY_SEC = r.getInt("intelDelaySec", INTEL_DELAY_SEC);
+		PRESENCE_HEARTBEAT_SEC = r.getInt("presenceHeartbeatSec", PRESENCE_HEARTBEAT_SEC);
+		MIN_PARTIES_PER_BAND = r.getInt("minPartiesPerBand", MIN_PARTIES_PER_BAND);
+		LONELY_PARTY_MINUTES = r.getInt("lonelyPartyMinutes", LONELY_PARTY_MINUTES);
+		ASSEMBLY_GRACE_MIN = r.getInt("assemblyGraceMin", ASSEMBLY_GRACE_MIN);
+		BATTLE_START_RADIUS = r.getInt("battleStartRadius", BATTLE_START_RADIUS);
+		PURSUIT_MAX_SEC = r.getInt("pursuitMaxSec", PURSUIT_MAX_SEC);
+		KPI_ENCOUNTER_RATE_PER_BAND = r.getInt("kpi.encounterRatePerBand", KPI_ENCOUNTER_RATE_PER_BAND);
+		KPI_ZONE_PARTY_DENSITY = r.getInt("kpi.zonePartyDensity", KPI_ZONE_PARTY_DENSITY);
+		KPI_ASSEMBLY_TIME_MIN = r.getInt("kpi.assemblyTimeMin", KPI_ASSEMBLY_TIME_MIN);
+
+		EVENT_RING_BUFFER_SIZE = r.getInt("eventRingBufferSize", EVENT_RING_BUFFER_SIZE);
+		EVENT_PUBLISH_BUDGET_MS = r.getDouble("eventPublishBudgetMs", EVENT_PUBLISH_BUDGET_MS);
+		EVENT_FEED_LATENCY_MS = r.getInt("eventFeedLatencyMs", EVENT_FEED_LATENCY_MS);
+		MASS_BATTLE_SUMMARY_SEC = r.getInt("massBattleSummarySec", MASS_BATTLE_SUMMARY_SEC);
+		EVENT_BURST_PER_MIN = r.getInt("eventBurstPerMin", EVENT_BURST_PER_MIN);
+		EVENTS_DROPPED_ALERT = r.getInt("eventsDroppedAlert", EVENTS_DROPPED_ALERT);
+
+		SPOT_WEIGHTS.clear();
+		SPOT_WEIGHTS.put("ruins-of-agony", r.getDouble("spotWeights.ruins-of-agony", 0.35));
+		SPOT_WEIGHTS.put("wastelands", r.getDouble("spotWeights.wastelands", 0.35));
+		SPOT_WEIGHTS.put("partisan-hideaway", r.getDouble("spotWeights.partisan-hideaway", 0.45));
+		SPOT_WEIGHTS.put("death-pass", r.getDouble("spotWeights.death-pass", 0.40));
+		SPOT_WEIGHTS.put("cruma-tower", r.getDouble("spotWeights.cruma-tower", 0.55));
+		SPOT_WEIGHTS.put("execution-grounds", r.getDouble("spotWeights.execution-grounds", 0.50));
+		SPOT_WEIGHTS.put("ant-nest", r.getDouble("spotWeights.ant-nest", 0.50));
+		SPOT_WEIGHTS.put("dragon-valley", r.getDouble("spotWeights.dragon-valley", 0.50));
+		SPOT_WEIGHTS.put("forest-of-mirrors", r.getDouble("spotWeights.forest-of-mirrors", 0.50));
+		SPOT_WEIGHTS.put("tower-of-insolence", r.getDouble("spotWeights.tower-of-insolence", 0.55));
+		SPOT_WEIGHTS.put("giants-cave", r.getDouble("spotWeights.giants-cave", 0.60));
+		SPOT_WEIGHTS.put("cemetery", r.getDouble("spotWeights.cemetery", 0.50));
+		SPOT_WEIGHTS.put("ancient-battleground", r.getDouble("spotWeights.ancient-battleground", 0.50));
+		SPOT_WEIGHTS.put("ketra-orc-outpost", r.getDouble("spotWeights.ketra-orc-outpost", 0.80));
+		SPOT_WEIGHTS.put("varka-silenos-outpost", r.getDouble("spotWeights.varka-silenos-outpost", 0.80));
+		SPOT_WEIGHTS.put("valley-of-saints", r.getDouble("spotWeights.valley-of-saints", 1.00));
+		SPOT_WEIGHTS.put("imperial-tomb", r.getDouble("spotWeights.imperial-tomb", 1.00));
+		SPOT_WEIGHTS.put("forge-of-the-gods", r.getDouble("spotWeights.forge-of-the-gods", 0.90));
+		SPOT_WEIGHTS.put("monastery-of-silence", r.getDouble("spotWeights.monastery-of-silence", 0.80));
+		SPOT_WEIGHTS.put("blazing-swamp", r.getDouble("spotWeights.blazing-swamp", 0.80));
+		SPOT_WEIGHTS.put("hot-springs", r.getDouble("spotWeights.hot-springs", 0.70));
+		SPOT_WEIGHTS.put("swamp-of-screams", r.getDouble("spotWeights.swamp-of-screams", 0.60));
+	}
+}

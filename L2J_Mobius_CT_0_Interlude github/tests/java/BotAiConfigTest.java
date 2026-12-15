@@ -22,6 +22,19 @@ public class BotAiConfigTest
 		}
 	}
 
+	private static void recursiveDelete(java.io.File dir)
+	{
+		final java.io.File[] files = dir.listFiles();
+		if (files != null)
+		{
+			for (java.io.File f : files)
+			{
+				recursiveDelete(f);
+			}
+		}
+		dir.delete();
+	}
+
 	public static void main(String[] args) throws Exception
 	{
 		// Defaults with no ini present (empty path -> ConfigReader logs a warning and keeps defaults).
@@ -105,11 +118,13 @@ public class BotAiConfigTest
 		check("E.5 spotWeights.ruins-of-agony", 0.35, com.livingworlds.botai.config.BotAiConfig.spotWeight("ruins-of-agony"));
 		check("E.5 spotWeights.unknown-default", 0.5, com.livingworlds.botai.config.BotAiConfig.spotWeight("no-such-spot"));
 
-		// Override from a temp ini
-		final java.nio.file.Path ini = java.nio.file.Files.createTempFile("botai-override", ".ini");
-		java.nio.file.Files.write(ini, ("shardCount = 4\nminPvpLevel = 25\nspotWeights.wastelands = 0.9\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-		com.livingworlds.botai.config.BotAiConfig.load(ini.toAbsolutePath().toString());
-		java.nio.file.Files.deleteIfExists(ini);
+		// Override from a temp ini. load() prefixes "./" (server CWD convention), so the
+		// base dir must be RELATIVE — an absolute path would become "./<abs>" and miss.
+		final java.nio.file.Path base = java.nio.file.Files.createTempDirectory(java.nio.file.Path.of("."), "botai-override");
+		java.nio.file.Files.createDirectories(base.resolve("Custom"));
+		java.nio.file.Files.write(base.resolve("Custom").resolve("BotAi.ini"), "shardCount = 4\nminPvpLevel = 25\nspotWeights.wastelands = 0.9\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+		com.livingworlds.botai.config.BotAiConfig.load(base.toString());
+		recursiveDelete(base.toFile());
 		check("override shardCount", 4, com.livingworlds.botai.config.BotAiConfig.SHARD_COUNT);
 		check("override minPvpLevel", 25, com.livingworlds.botai.config.BotAiConfig.MIN_PVP_LEVEL);
 		check("override spotWeights.wastelands", 0.9, com.livingworlds.botai.config.BotAiConfig.spotWeight("wastelands"));
