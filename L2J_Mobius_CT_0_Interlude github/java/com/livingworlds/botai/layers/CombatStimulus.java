@@ -10,7 +10,7 @@ package com.livingworlds.botai.layers;
  *
  * Defaults (builder): at peace, healthy, alone, not in town.
  */
-public record CombatStimulus(
+	public record CombatStimulus(
 	boolean hostileNearby,
 	int hostileDistance,
 	boolean isArcher,
@@ -24,7 +24,8 @@ public record CombatStimulus(
 	int selfMpPct,
 	boolean dead,
 	boolean inTown,
-	boolean shopDue)
+	boolean shopDue,
+	boolean pursuing)
 {
 	public CombatStimulus
 	{
@@ -54,6 +55,7 @@ public record CombatStimulus(
 		private boolean _dead = false;
 		private boolean _inTown = false;
 		private boolean _shopDue = false;
+		private boolean _pursuing = false;
 
 		public Builder hostileNearby(boolean v)
 		{
@@ -139,9 +141,16 @@ public record CombatStimulus(
 			return this;
 		}
 
+		/** Wi 1.6: the intended target left the knownlist but the chase is on. */
+		public Builder pursuing(boolean v)
+		{
+			_pursuing = v;
+			return this;
+		}
+
 		public CombatStimulus build()
 		{
-			return new CombatStimulus(_hostileNearby, _hostileDistance, _isArcher, _isHealer, _partyLowestHpPct, _retreatSignal, _focusTargetPresent, _atSafePoint, _partyAliveCount, _selfHpPct, _selfMpPct, _dead, _inTown, _shopDue);
+			return new CombatStimulus(_hostileNearby, _hostileDistance, _isArcher, _isHealer, _partyLowestHpPct, _retreatSignal, _focusTargetPresent, _atSafePoint, _partyAliveCount, _selfHpPct, _selfMpPct, _dead, _inTown, _shopDue, _pursuing);
 		}
 	}
 }

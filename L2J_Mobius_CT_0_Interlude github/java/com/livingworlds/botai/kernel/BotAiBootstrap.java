@@ -28,6 +28,7 @@ import com.livingworlds.botai.layers.HostilityReason;
 import com.livingworlds.botai.layers.L0CombatFsm;
 import com.livingworlds.botai.layers.L1TargetScoring;
 import com.livingworlds.botai.layers.EngageJitter;
+import com.livingworlds.botai.layers.Pursuit;
 import com.livingworlds.botai.layers.RetreatSignal;
 import com.livingworlds.botai.layers.SafePoint;
 import com.livingworlds.botai.layers.TargetFacts;
@@ -190,6 +191,10 @@ public final class BotAiBootstrap
 		private volatile SafePoint _safePoint;
 		private long _attackHoldUntilMs;
 		private CombatState _lastState = CombatState.IDLE;
+		private long _lastSeenAtMs;
+		private int[] _lastSeenPos;
+		private boolean _pursuing;
+		private boolean _pursuitLogged;
 
 		LivingBotAdapter(long livingBotId)
 		{
@@ -281,10 +286,11 @@ public final class BotAiBootstrap
 		 */
 		private void rescanTarget(Player player)
 		{
-			final List<TargetFacts> candidates = BotAiConfig.ASSIST_SELF_TEST ? syntheticCandidates(_id) : realCandidates(player);
+			final List<TargetFacts> candidates = BotAiConfig.ASSIST_SELF_TEST ? syntheticCandidates(_id, _l1Tick) : realCandidates(player);
 			_lastEnemyCount = (int) candidates.stream().filter(c -> c.hostility() != HostilityReason.NONE).count();
 			final TargetFacts best = L1TargetScoring.pickBest(candidates.stream(), L1TargetScoring.fromConfig(), BotAiConfig.MIN_PVP_LEVEL, BotAiConfig.ATTENTION_RADIUS).orElse(null);
 			_bestTarget = best;
+			updatePursuit(player, best);
 			if (best != null)
 			{
 				_lastHostilePos = BotAiConfig.ASSIST_SELF_TEST
@@ -317,11 +323,50 @@ public final class BotAiBootstrap
 		}
 
 		/**
-		 * §12.2: the leader publishes its pick to the {@link FocusBus}; a member
-		 * adopts the call with probability {@code discipline}. Adoption sets the
-		 * L0 stimulus's focus flag and retargets the intended attack; a member
-		 * that ignores the call fights its own L1 pick.
+		 * §9.8.2: while the intended target stays visible its last-seen stamp
+		 * refreshes; once it leaves the knownlist the bot keeps chasing that
+		 * position for pursuitMaxSec, then breaks off and the next scan's pick
+		 * takes over. One INFO line per chase, for the AC evidence.
 		 */
+		private void updatePursuit(Player player, TargetFacts best)
+		{
+			final boolean visible = (best != null) && (best.targetId() == _intendedTargetId);
+			if (visible)
+			{
+				_lastSeenAtMs = System.currentTimeMillis();
+				_lastSeenPos = (_lastHostilePos != null) ? _lastHostilePos : new int[]
+				{
+					player.getX() + 400, player.getY(), player.getZ()
+				};
+				if (_pursuing)
+				{
+					_pursuing = false;
+					_pursuitLogged = false;
+				}
+				return;
+			}
+			final long elapsed = (_lastSeenAtMs == 0) ? Long.MAX_VALUE : (System.currentTimeMillis() - _lastSeenAtMs);
+			final Pursuit.Verdict v = Pursuit.decide(false, _pursuing || (_lastSeenAtMs > 0), elapsed, BotAiConfig.PURSUIT_MAX_SEC);
+			if ((v == Pursuit.Verdict.CONTINUE) && (_lastSeenPos != null))
+			{
+				if (!_pursuing)
+				{
+					_pursuing = true;
+				}
+				if (!_pursuitLogged)
+				{
+					_pursuitLogged = true;
+					LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " lost, chasing last seen position");
+				}
+			}
+			else if (_pursuing)
+			{
+				_pursuing = false;
+				_pursuitLogged = false;
+				LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " broke off (pursuitMaxSec=" + BotAiConfig.PURSUIT_MAX_SEC + ")");
+			}
+		}
+
 		private void applyFocusProtocol(Player player, TargetFacts ownBest)
 		{
 			_focusAdopted = false;
@@ -366,9 +411,15 @@ public final class BotAiBootstrap
 		 * and the near wounded one (a member's own greedy pick). Perception is
 		 * synthetic; FocusBus/Discipline/FSM/executor are the real pipeline.
 		 */
-		private static List<TargetFacts> syntheticCandidates(long botId)
+		private static List<TargetFacts> syntheticCandidates(long botId, long tick)
 		{
 			final long partyKey = 1_000_000 + Math.floorMod(botId, 7);
+			// Blinking parties (1 in 4): targets visible 4 s, then gone 16 s —
+			// long enough to cross pursuitMaxSec so chases break off (Wi 1.6 AC3).
+			if ((Math.floorMod(partyKey, 4) == 1) && ((tick % 20) >= 4))
+			{
+				return new ArrayList<>();
+			}
 			final long farHeavy = 900_000 + partyKey;
 			final long nearWounded = 950_000 + partyKey;
 			final List<TargetFacts> candidates = new ArrayList<>();
@@ -453,10 +504,11 @@ public final class BotAiBootstrap
 				.selfMpPct(pct(player.getCurrentMp(), player.getMaxMp()))
 				.isArcher(ARCHER_CLASS_IDS.contains(player.getBaseClass()))
 				.isHealer(HEALER_CLASS_IDS.contains(player.getBaseClass()))
-				.hostileNearby(_bestTarget != null)
-				.hostileDistance(_bestTarget != null ? _bestTarget.distance() : 9999)
-				.focusTargetPresent(_focusAdopted || (_bestTarget != null && _bestTarget.focus()))
-				.atSafePoint(arrivedAtSafePoint(player));
+				.hostileNearby((_bestTarget != null) || _pursuing)
+				.hostileDistance((_bestTarget != null) ? _bestTarget.distance() : (_pursuing ? 600 : 9999))
+				.focusTargetPresent(_focusAdopted || ((_bestTarget != null) && _bestTarget.focus()))
+				.atSafePoint(arrivedAtSafePoint(player))
+				.pursuing(_pursuing);
 			// Hostility comes from the L1 scan above (Wi 1.3); focus from the
 			// assist protocol (Wi 1.4): adoption flag or L1 leader-target match;
 			// retreat + safe point from §12.3 (Wi 1.5).
@@ -525,7 +577,14 @@ public final class BotAiBootstrap
 				switch (action)
 				{
 					case MOVE_AWAY:
-						moveAwayFromNearestHostile(player);
+						if (_pursuing && (_lastSeenPos != null))
+						{
+							player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, new Location(_lastSeenPos[0], _lastSeenPos[1], _lastSeenPos[2])));
+						}
+						else
+						{
+							moveAwayFromNearestHostile(player);
+						}
 						break;
 					case MOVE_TO_SAFE:
 						moveToSafePoint(player);
