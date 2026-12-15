@@ -22,6 +22,8 @@ import com.livingworlds.botai.config.BotAiConfig;
 import com.livingworlds.botai.layers.CombatAction;
 import com.livingworlds.botai.layers.CombatState;
 import com.livingworlds.botai.layers.CombatStimulus;
+import com.livingworlds.botai.layers.Discipline;
+import com.livingworlds.botai.layers.FocusBus;
 import com.livingworlds.botai.layers.HostilityReason;
 import com.livingworlds.botai.layers.L0CombatFsm;
 import com.livingworlds.botai.layers.L1TargetScoring;
@@ -48,7 +50,10 @@ public final class BotAiBootstrap
 	private static TickMonitor _monitor;
 	private static ScheduledThreadPoolExecutor _exporter;
 	private static L0CombatFsm _l0;
+	private static FocusBus _focusBus;
 	private static ScheduledThreadPoolExecutor _selfTest;
+	private static final java.util.concurrent.atomic.AtomicLong ASSIST_TOTAL = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong ASSIST_FOCUS = new java.util.concurrent.atomic.AtomicLong();
 
 	private BotAiBootstrap()
 	{
@@ -63,6 +68,7 @@ public final class BotAiBootstrap
 		}
 		_monitor = new TickMonitor();
 		_l0 = new L0CombatFsm();
+		_focusBus = new FocusBus();
 		_kernel = new BehaviorKernel(_monitor);
 		_roster = new TickRoster(BotAiBootstrap::hotBots, LivingBotAdapter::new, _kernel, 5000L);
 		final java.nio.file.Path export = java.nio.file.Path.of("log", "BotAi-ticks.txt");
@@ -83,7 +89,12 @@ public final class BotAiBootstrap
 			{
 				LOGGER.warning("BotAi: tick export failed: " + e.getMessage());
 			}
-		}, 30, 30, TimeUnit.SECONDS);
+			final long total = ASSIST_TOTAL.get();
+			if (total > 0)
+			{
+				LOGGER.info("BotAi assist: share=" + (ASSIST_FOCUS.get() / (double) total) + "/" + total);
+			}
+		}, 60, 60, TimeUnit.SECONDS);
 		LOGGER.info("BotAi: enabled (" + BotAiConfig.SHARD_COUNT + " shards, L0 " + BotAiConfig.L0_PERIOD_MS + "/" + BotAiConfig.L0_IDLE_PERIOD_MS + " ms)");
 		if (BotAiConfig.SELF_TEST)
 		{
@@ -167,7 +178,10 @@ public final class BotAiBootstrap
 	{
 		private final long _id;
 		private long _l1LastMs;
+		private long _l1Tick;
 		private volatile TargetFacts _bestTarget;
+		private volatile long _intendedTargetId;
+		private volatile boolean _focusAdopted;
 
 		LivingBotAdapter(long livingBotId)
 		{
@@ -220,7 +234,8 @@ public final class BotAiBootstrap
 			if (now - _l1LastMs >= BotAiConfig.L1_PERIOD_MS)
 			{
 				_l1LastMs = now;
-				rescanTarget(player); // L1 (Wi 1.3): feeds the L0 stimulus below
+				_l1Tick++;
+				rescanTarget(player); // L1 (Wi 1.3) + focus protocol (Wi 1.4)
 			}
 			final L0CombatFsm.Transition t = _l0.step(_id, buildStimulus(player));
 			execute(player, t);
@@ -236,6 +251,18 @@ public final class BotAiBootstrap
 		 */
 		private void rescanTarget(Player player)
 		{
+			final List<TargetFacts> candidates = BotAiConfig.ASSIST_SELF_TEST ? syntheticCandidates(_id) : realCandidates(player);
+			final TargetFacts best = L1TargetScoring.pickBest(candidates.stream(), L1TargetScoring.fromConfig(), BotAiConfig.MIN_PVP_LEVEL, BotAiConfig.ATTENTION_RADIUS).orElse(null);
+			_bestTarget = best;
+			applyFocusProtocol(player, best);
+			if (L1_LOGGED.compareAndSet(false, true))
+			{
+				LOGGER.info("BotAi L1: first scan ok (bot=" + player.getName() + ", candidates=" + candidates.size() + ", best=" + (best == null ? "none" : best.targetId()) + ")");
+			}
+		}
+
+		private List<TargetFacts> realCandidates(Player player)
+		{
 			final long leaderTargetId = leaderTargetObjectId(player);
 			final List<TargetFacts> candidates = new ArrayList<>();
 			World.getInstance().forEachVisibleObjectInRange(player, Player.class, BotAiConfig.ATTENTION_RADIUS, p ->
@@ -246,12 +273,70 @@ public final class BotAiBootstrap
 				}
 				candidates.add(new TargetFacts(p.getObjectId(), p.getLevel(), gearTierOf(p), classWeightOf(p), (int) player.calculateDistance2D(p), pct(p.getCurrentHp(), p.getMaxHp()), hostilityOf(player, p), false, p.getObjectId() == leaderTargetId, false));
 			});
-			final TargetFacts best = L1TargetScoring.pickBest(candidates.stream(), L1TargetScoring.fromConfig(), BotAiConfig.MIN_PVP_LEVEL, BotAiConfig.ATTENTION_RADIUS).orElse(null);
-			_bestTarget = best;
-			if (L1_LOGGED.compareAndSet(false, true))
+			return candidates;
+		}
+
+		/**
+		 * §12.2: the leader publishes its pick to the {@link FocusBus}; a member
+		 * adopts the call with probability {@code discipline}. Adoption sets the
+		 * L0 stimulus's focus flag and retargets the intended attack; a member
+		 * that ignores the call fights its own L1 pick.
+		 */
+		private void applyFocusProtocol(Player player, TargetFacts ownBest)
+		{
+			_focusAdopted = false;
+			_intendedTargetId = (ownBest != null) ? ownBest.targetId() : 0;
+			final long partyKey = partyKeyOf(player, _id);
+			if (partyKey == 0)
 			{
-				LOGGER.info("BotAi L1: first scan ok (bot=" + player.getName() + ", candidates=" + candidates.size() + ", best=" + (best == null ? "none" : best.targetId()) + ")");
+				return; // party-less bots have no one to obey
 			}
+			final boolean isLeader = BotAiConfig.ASSIST_SELF_TEST ? (_id % 3) == 0 : (player.getParty() != null) && (player.getParty().getLeader() == player);
+			if (isLeader && (ownBest != null))
+			{
+				_focusBus.publish(partyKey, _id, ownBest.targetId(), BotAiConfig.FOCUS_TTL_MS);
+			}
+			final FocusBus.Focus call = _focusBus.current(partyKey);
+			if ((call == null) || (call.leaderId() == _id))
+			{
+				return;
+			}
+			if (Discipline.follows(_id, _l1Tick, BotAiConfig.DISCIPLINE_DEFAULT))
+			{
+				_focusAdopted = true;
+				_intendedTargetId = call.targetObjectId();
+			}
+		}
+
+		/**
+		 * Dev-stand assist smoke (Wi 1.4 AC4): deterministic synthetic parties
+		 * (key = 1_000_000 + botId%7, leader when botId%3==0) fighting a
+		 * synthetic pair — the far heavy target (the leader's threat-based pick)
+		 * and the near wounded one (a member's own greedy pick). Perception is
+		 * synthetic; FocusBus/Discipline/FSM/executor are the real pipeline.
+		 */
+		private static List<TargetFacts> syntheticCandidates(long botId)
+		{
+			final long partyKey = 1_000_000 + Math.floorMod(botId, 7);
+			final long farHeavy = 900_000 + partyKey;
+			final long nearWounded = 950_000 + partyKey;
+			final List<TargetFacts> candidates = new ArrayList<>();
+			candidates.add(TargetFacts.builder().targetId(nearWounded).level(45).gearTier(2).classWeight(0.5).distance(150).hpPct(25).hostility(HostilityReason.FLAGGED_PK).build());
+			if ((botId % 3) == 0)
+			{
+				candidates.add(TargetFacts.builder().targetId(farHeavy).level(60).gearTier(3).classWeight(0.9).distance(400).hpPct(85).hostility(HostilityReason.FLAGGED_PK).build());
+			}
+			return candidates;
+		}
+
+		private static long partyKeyOf(Player player, long botId)
+		{
+			if (BotAiConfig.ASSIST_SELF_TEST)
+			{
+				return 1_000_000 + Math.floorMod(botId, 7);
+			}
+			final Party party = player.getParty();
+			return (party != null) && (party.getLeader() != null) ? party.getLeader().getObjectId() : 0;
 		}
 
 		private static HostilityReason hostilityOf(Player self, Player other)
@@ -310,8 +395,9 @@ public final class BotAiBootstrap
 				.isHealer(HEALER_CLASS_IDS.contains(player.getBaseClass()))
 				.hostileNearby(_bestTarget != null)
 				.hostileDistance(_bestTarget != null ? _bestTarget.distance() : 9999)
-				.focusTargetPresent(_bestTarget != null && _bestTarget.focus());
-			// Hostility comes from the L1 scan above (Wi 1.3).
+				.focusTargetPresent(_focusAdopted || (_bestTarget != null && _bestTarget.focus()));
+			// Hostility comes from the L1 scan above (Wi 1.3); focus from the
+			// assist protocol (Wi 1.4): adoption flag or L1 leader-target match.
 			final Party party = player.getParty();
 			if (party != null)
 			{
@@ -353,11 +439,13 @@ public final class BotAiBootstrap
 						break;
 					case ATTACK_TARGET:
 					case ASSIST_FOCUS:
+						attackIntended(player);
+						break;
 					case HEAL_LOWEST:
 					case RESPAWN_RUN:
-						// Wi 1.4: casts/assist/focus via PhantomCombatActions with
-						// the L1-legal target; respawn stays with living-pop's own flow.
-						LOGGER.fine("BotAi L0 defers " + action + " for " + player.getName() + " (Wi 1.4)");
+						// Casts stay with the phantom combat engine's PlayState cycle
+						// (its owner is the build); respawn stays with living-pop's flow.
+						LOGGER.fine("BotAi L0 defers " + action + " for " + player.getName());
 						break;
 					default:
 						break; // NONE
@@ -403,6 +491,34 @@ public final class BotAiBootstrap
 			}
 			final int len = (int) Math.sqrt((dx * (long) dx) + (dy * (long) dy)) | 1; // |1: no zero length
 			player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, new Location(player.getX() + ((dx * run) / len), player.getY() + ((dy * run) / len), player.getZ())));
+		}
+
+		/**
+		 * §12.2 focus fire: count the attack decision against the party's focus
+		 * (share evidence), then attack through the engine's own AI — the same
+		 * path buddy bots use; in the assist smoke the synthetic ids resolve to
+		 * no Player, so only the counters move.
+		 */
+		private void attackIntended(Player player)
+		{
+			final long partyKey = partyKeyOf(player, _id);
+			final FocusBus.Focus call = (partyKey != 0) ? _focusBus.current(partyKey) : null;
+			if (call != null)
+			{
+				ASSIST_TOTAL.incrementAndGet();
+				if (_intendedTargetId == call.targetObjectId())
+				{
+					ASSIST_FOCUS.incrementAndGet();
+				}
+			}
+			if (!BotAiConfig.ASSIST_SELF_TEST)
+			{
+				final Player target = (_intendedTargetId != 0) ? World.getInstance().getPlayer((int) _intendedTargetId) : null;
+				if ((target != null) && target.isSpawned() && !target.isDead())
+				{
+					player.getAI().setIntention(Intention.ATTACK, target);
+				}
+			}
 		}
 
 		/** Same item-handler path the build's own party support uses (map §8). */

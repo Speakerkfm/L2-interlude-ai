@@ -25,6 +25,12 @@ public class BotAiConfig
 	public static boolean SELF_TEST = false;
 	/** How many hot bots the selftest injector drives (verify-fsm needs >= 10 distinct bots). */
 	public static int SELF_TEST_BOTS = 20;
+	/** Dev-stand only: assist-protocol pipeline smoke (Wi 1.4) — synthetic perception, real FocusBus/Discipline/FSM/executor. */
+	public static boolean ASSIST_SELF_TEST = false;
+	/** §12.2 order-following probability until traits arrive (Phase 2). */
+	public static double DISCIPLINE_DEFAULT = 0.9;
+	/** FocusBus entry lifetime; the leader refreshes by republishing (Wi 1.4). */
+	public static int FOCUS_TTL_MS = 5000;
 
 	// E.1 Ticks and performance (§5)
 	public static int SHARD_COUNT = 8;
@@ -174,6 +180,9 @@ public class BotAiConfig
 		BOT_AI_ENABLED = r.getBoolean("botAiEnabled", BOT_AI_ENABLED);
 		SELF_TEST = r.getBoolean("botAiSelfTest", SELF_TEST);
 		SELF_TEST_BOTS = r.getInt("botAiSelfTestBots", SELF_TEST_BOTS);
+		ASSIST_SELF_TEST = r.getBoolean("botAiAssistSelfTest", ASSIST_SELF_TEST);
+		DISCIPLINE_DEFAULT = r.getDouble("disciplineDefault", DISCIPLINE_DEFAULT);
+		FOCUS_TTL_MS = r.getInt("focusTtlMs", FOCUS_TTL_MS);
 		SHARD_COUNT = r.getInt("shardCount", SHARD_COUNT);
 		L0_PERIOD_MS = r.getInt("l0PeriodMs", L0_PERIOD_MS);
 		L0_IDLE_PERIOD_MS = r.getInt("l0IdlePeriodMs", L0_IDLE_PERIOD_MS);
