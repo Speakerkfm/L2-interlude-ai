@@ -55,6 +55,9 @@ public final class BotAiBootstrap
 	private static ScheduledThreadPoolExecutor _exporter;
 	private static L0CombatFsm _l0;
 	private static FocusBus _focusBus;
+	private static com.livingworlds.botai.events.BotEventBus _events;
+	private static java.io.BufferedWriter _eventJournal;
+	private static java.io.File _eventJournalFile;
 	private static ScheduledThreadPoolExecutor _selfTest;
 	private static final java.util.concurrent.atomic.AtomicLong ASSIST_TOTAL = new java.util.concurrent.atomic.AtomicLong();
 	private static final java.util.concurrent.atomic.AtomicLong ASSIST_FOCUS = new java.util.concurrent.atomic.AtomicLong();
@@ -73,6 +76,8 @@ public final class BotAiBootstrap
 		_monitor = new TickMonitor();
 		_l0 = new L0CombatFsm();
 		_focusBus = new FocusBus();
+		_events = new com.livingworlds.botai.events.BotEventBus();
+		startEventJournal();
 		_kernel = new BehaviorKernel(_monitor);
 		_roster = new TickRoster(BotAiBootstrap::hotBots, LivingBotAdapter::new, _kernel, 5000L);
 		final java.nio.file.Path export = java.nio.file.Path.of("log", "BotAi-ticks.txt");
@@ -98,6 +103,16 @@ public final class BotAiBootstrap
 			{
 				LOGGER.info("BotAi assist: share=" + (ASSIST_FOCUS.get() / (double) total) + "/" + total);
 			}
+			final StringBuilder metrics = new StringBuilder("BotAi events:");
+			for (Map.Entry<com.livingworlds.botai.events.BotEventType, Long> e : _events.snapshot().entrySet())
+			{
+				if (e.getValue() > 0)
+				{
+					metrics.append(' ').append(e.getKey()).append('=').append(e.getValue());
+				}
+			}
+			LOGGER.info(metrics.toString());
+			flushEventJournal();
 		}, 60, 60, TimeUnit.SECONDS);
 		LOGGER.info("BotAi: enabled (" + BotAiConfig.SHARD_COUNT + " shards, L0 " + BotAiConfig.L0_PERIOD_MS + "/" + BotAiConfig.L0_IDLE_PERIOD_MS + " ms)");
 		if (BotAiConfig.SELF_TEST)
@@ -150,6 +165,68 @@ public final class BotAiBootstrap
 			}
 		}, 15, 5, TimeUnit.SECONDS);
 		LOGGER.info("BotAi: FSM selftest on (" + BotAiConfig.SELF_TEST_BOTS + " bots, " + SelfTestScripts.SCRIPTS.size() + " scripts)");
+	}
+
+	/** Wi 1.7: jsonl journal with one-generation rotation, flushed by the export timer. */
+	private static void startEventJournal()
+	{
+		if (!BotAiConfig.EVENT_LOG_ENABLED)
+		{
+			return;
+		}
+		try
+		{
+			_eventJournalFile = java.nio.file.Path.of("log", "BotAi-events.jsonl").toFile();
+			_eventJournalFile.getParentFile().mkdirs();
+			_eventJournal = new java.io.BufferedWriter(new java.io.FileWriter(_eventJournalFile, true));
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning("BotAi: event journal disabled (" + e.getMessage() + ")");
+			_eventJournal = null;
+			return;
+		}
+		for (com.livingworlds.botai.events.BotEventType t : com.livingworlds.botai.events.BotEventType.values())
+		{
+			_events.subscribe(t, e -> journal(e));
+		}
+	}
+
+	private static void journal(com.livingworlds.botai.events.BotEvent event)
+	{
+		try
+		{
+			_eventJournal.write(event.toJson());
+			_eventJournal.newLine();
+			if (_eventJournalFile.length() > BotAiConfig.EVENT_LOG_MAX_BYTES)
+			{
+				_eventJournal.flush();
+				final java.io.File rotated = new java.io.File(_eventJournalFile.getParentFile(), "BotAi-events.jsonl.1");
+				rotated.delete();
+				_eventJournal.close();
+				_eventJournalFile.renameTo(rotated);
+				_eventJournal = new java.io.BufferedWriter(new java.io.FileWriter(_eventJournalFile, true));
+			}
+		}
+		catch (Exception e)
+		{
+			// never let the journal kill a tick; the bus already counts errors
+		}
+	}
+
+	private static void flushEventJournal()
+	{
+		try
+		{
+			if (_eventJournal != null)
+			{
+				_eventJournal.flush();
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning("BotAi: event journal flush failed: " + e.getMessage());
+		}
 	}
 
 	public static synchronized void shutdown()
@@ -251,6 +328,10 @@ public final class BotAiBootstrap
 				rescanTarget(player); // L1 (Wi 1.3) + focus protocol (Wi 1.4)
 			}
 			final L0CombatFsm.Transition t = _l0.step(_id, buildStimulus(player));
+			if (t.state() != _lastState)
+			{
+				event(_lastState == CombatState.DEAD ? null : transitionEvent(t.state()), 0);
+			}
 			if (BotAiConfig.ASSIST_SELF_TEST && (t.state() != _lastState))
 			{
 				LOGGER.info("BotAi FSM bot=" + player.getName() + " " + _lastState + " -> " + t.state());
@@ -328,6 +409,29 @@ public final class BotAiBootstrap
 		 * position for pursuitMaxSec, then breaks off and the next scan's pick
 		 * takes over. One INFO line per chase, for the AC evidence.
 		 */
+		private com.livingworlds.botai.events.BotEventType transitionEvent(CombatState to)
+		{
+			switch (to)
+			{
+				case DEAD:
+					return com.livingworlds.botai.events.BotEventType.DEATH;
+				case RETREAT:
+					return com.livingworlds.botai.events.BotEventType.RETREAT;
+				case REGROUP:
+					return com.livingworlds.botai.events.BotEventType.REGROUP;
+				default:
+					return null;
+			}
+		}
+
+		private void event(com.livingworlds.botai.events.BotEventType type, long targetId)
+		{
+			if (type != null)
+			{
+				_events.publish(new com.livingworlds.botai.events.BotEvent(type, _id, targetId, 0));
+			}
+		}
+
 		private void updatePursuit(Player player, TargetFacts best)
 		{
 			final boolean visible = (best != null) && (best.targetId() == _intendedTargetId);
@@ -357,6 +461,7 @@ public final class BotAiBootstrap
 				{
 					_pursuitLogged = true;
 					LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " lost, chasing last seen position");
+					event(com.livingworlds.botai.events.BotEventType.PURSUE_START, _intendedTargetId);
 				}
 			}
 			else if (_pursuing)
@@ -364,6 +469,7 @@ public final class BotAiBootstrap
 				_pursuing = false;
 				_pursuitLogged = false;
 				LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " broke off (pursuitMaxSec=" + BotAiConfig.PURSUIT_MAX_SEC + ")");
+				event(com.livingworlds.botai.events.BotEventType.PURSUE_BREAK, _intendedTargetId);
 			}
 		}
 
@@ -400,6 +506,7 @@ public final class BotAiBootstrap
 				if (!focusTarget && !_focusBus.claim(partyKey, _id, _intendedTargetId, BotAiConfig.OVERKILL_LIMIT, BotAiConfig.FOCUS_TTL_MS))
 				{
 					_intendedTargetId = (ownBest != null) ? ownBest.targetId() : 0;
+					event(com.livingworlds.botai.events.BotEventType.TARGET_SWITCH, _intendedTargetId);
 				}
 			}
 		}
@@ -591,9 +698,11 @@ public final class BotAiBootstrap
 						break;
 					case USE_HP_POTION:
 						drinkPotion(player, HP_POTION_IDS);
+						event(com.livingworlds.botai.events.BotEventType.POTION, 0);
 						break;
 					case USE_MP_POTION:
 						drinkPotion(player, MP_POTION_IDS);
+						event(com.livingworlds.botai.events.BotEventType.POTION, 1);
 						break;
 					case ATTACK_TARGET:
 					case ASSIST_FOCUS:
