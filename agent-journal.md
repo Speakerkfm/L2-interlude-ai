@@ -94,3 +94,12 @@
 **Отклонения от спеки:** якорей 79 против оценки ~21 (кластеризация даёт компактные якоря — соответствует §9.8 A1); коридоры-кандидаты — прямые линии, реальный гео-веттинг в Wi 0.5.
 **Регресс фазы:** verify-anchors.sh 2/2 OK; verify-map.sh зелёный (15 разделов).
 **Дальше:** по согласованному порядку Wi 0.6 botai-skeleton (спека на согласование), затем Wi 0.5 geo-probe.
+
+#### Отчёт Wi [PHASE-0.6] botai-skeleton — закрыт, ожидает приёмки владельца
+
+**Спека:** docs/specs/phase-0/botai-skeleton.md — согласована (2026-12-15).
+**Тесты:** acceptance `scripts/verify-botai.sh` — красный до (AC2/AC3/AC4 FAIL: класса/ini/изменений нет), зелёный после 5/5: build, харнесс (дефолты ≥3 на раздел E.1–E.9 + spotWeights + override), паритет ключей ini=137 ≥ класс=115 ≥ 90, хирургический diff (только новые botai-файлы + import/load в ConfigLoader), boot-проба с BotAi.ini чистая. Правки теста после красного: JDK-PATH в скрипте; AC4 счёт «не-Added» исключал законную M-строку ConfigLoader (логика исправлена, критерий тот же); AC4 ожидает 2 строки (import+load), не «+1» из спеки — отклонение задокументировано ниже; фикстура override — относительный базовый путь (load() префиксует «./», конвенция CWD сервера). Критерии не ослаблялись.
+**Реализация:** `java/com/livingworlds/botai/config/BotAiConfig.java` (115 полей, Прил. E.1–E.9, spotWeight(slug)), `dist/game/config/Custom/BotAi.ini` (137 ключей с §-ссылками), package-info ×9 (kernel/layers/mind/director/social/economy/llm/persistence/observe — назначение и фаза появления), регистрация в `ConfigLoader` (2 строки: import + load), харнесс в `tests/run_all.sh` (PROD_SOURCES + JAVA_MAIN_CLASSES). Ноль потребителей, ноль поведения. Коммиты: dee22049 (тесты) → ed2ea7ca (реализация).
+**Отклонения от спеки:** AC4 «+1 строка» → фактически 2 (import + вызов — межпакетный); тест считает 2.
+**Регресс фазы:** `tests/run_all.sh` — идентичен базлайну Wi 0.3 (только 2 pre-existing FAIL: ini-drift и релизный тулинг; BotAiConfigTest в Java-стадии PASS).
+**Дальше:** Wi 0.5 geo-probe — спека на согласование; затем Wi 0.7 soak-1h + закрытие фазы.
