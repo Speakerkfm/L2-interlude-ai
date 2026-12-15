@@ -34,6 +34,9 @@ import com.livingworlds.botai.layers.SafePoint;
 import com.livingworlds.botai.layers.TargetFacts;
 import com.livingworlds.botai.layers.SelfTestScripts;
 import com.livingworlds.botai.observe.TickMonitor;
+import com.livingworlds.botai.persistence.BotProfile;
+import com.livingworlds.botai.persistence.BotProfileDao;
+import com.livingworlds.botai.persistence.ProfileService;
 
 /**
  * Stand wiring of the BehaviorKernel (Wi 1.1): hot living-population bots are
@@ -52,6 +55,8 @@ public final class BotAiBootstrap
 	private static BehaviorKernel _kernel;
 	private static TickRoster _roster;
 	private static TickMonitor _monitor;
+	/** Wi 2.1: profiles on the server DB pool; null until init() (game-free tests never touch it). */
+	private static ProfileService _profiles;
 	private static ScheduledThreadPoolExecutor _exporter;
 	private static L0CombatFsm _l0;
 	private static FocusBus _focusBus;
@@ -79,6 +84,16 @@ public final class BotAiBootstrap
 		_events = new com.livingworlds.botai.events.BotEventBus();
 		startEventJournal();
 		_kernel = new BehaviorKernel(_monitor);
+		// Wi 2.1: profiles ride the server DB pool; a DB outage must not take
+		// the kernel down — bots run with seeded in-memory defaults instead.
+		try
+		{
+			_profiles = new ProfileService(new BotProfileDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection()));
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi profiles unavailable, running without persistence: " + t);
+		}
 		_roster = new TickRoster(BotAiBootstrap::hotBots, LivingBotAdapter::new, _kernel, 5000L);
 		final java.nio.file.Path export = java.nio.file.Path.of("log", "BotAi-ticks.txt");
 		_exporter = new ScheduledThreadPoolExecutor(1, r ->
@@ -258,6 +273,8 @@ public final class BotAiBootstrap
 	static final class LivingBotAdapter implements BotHandle
 	{
 		private final long _id;
+		/** Wi 2.1: deterministic personality; consumed by Wi 2.2 thresholds. */
+		private BotProfile _profile;
 		private long _l1LastMs;
 		private long _l1Tick;
 		private volatile TargetFacts _bestTarget;
@@ -276,6 +293,19 @@ public final class BotAiBootstrap
 		LivingBotAdapter(long livingBotId)
 		{
 			_id = livingBotId;
+			// Wi 2.1: load-or-seed the personality; DB hiccups degrade to
+			// in-memory defaults, never to a dead bot.
+			if (_profiles != null)
+			{
+				try
+				{
+					final Player p = hotBots().get(livingBotId);
+					_profile = _profiles.profileOf((int) livingBotId, p == null ? null : p.getName());
+				}
+				catch (Throwable ignored)
+				{
+				}
+			}
 		}
 
 		@Override
