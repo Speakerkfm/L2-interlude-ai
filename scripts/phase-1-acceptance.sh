@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Wi [PHASE-1.8] phase-acceptance (spec docs/specs/phase-1/phase-acceptance.md).
+#
+# Stage A: unit stages of all Wi verifiers (1.1-1.7 harnesses compile+run).
+# Stage B: watchdog soak — ASSIST=1 kernel-soak for PHASE1_MINUTES with a
+#          fail-fast watchdog every 5 min: process alive, SEVERE/FATAL=0,
+#          L0 ticks advancing, p95<=8/p50<=3, focus share >=0.8, event journal
+#          growing. Any violation kills the run and FAILs with the metric name.
+# Stage C: geo re-probe in REAL hot mode (living-measure), 0 stuck expected.
+# Stage D: full run_all regression.
+#
+# Owner decisions 2026-12-15: soak duration 1 h (deviation from TDD §14.3's
+# 4 h — documented); 10-min watchdog probe run first (same script, minutes=10).
+# =============================================================================
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SERVER="$ROOT/L2J_Mobius_CT_0_Interlude github"
+JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@25}"
+export PATH="$JAVA_HOME/bin:$PATH"
+PHASE1_MINUTES="${PHASE1_MINUTES:-60}"
+GEO_MINUTES="${GEO_MINUTES:-45}"
+RUN_GEO="${RUN_GEO:-1}"
+FAILURES=0
+
+fail() { echo "[FAIL] $1"; FAILURES=$((FAILURES + 1)); }
+ok() { echo "[OK] $1"; }
+
+# --- Stage A: all Wi harnesses (quick stages, no repeats of their smokes) ----
+TCLS="$SERVER/build/test-classes"
+mkdir -p "$TCLS"
+SOURCES=("$SERVER"/java/com/livingworlds/botai/config/BotAiConfig.java "$SERVER"/java/com/livingworlds/botai/layers/*.java "$SERVER"/java/com/livingworlds/botai/events/*.java "$SERVER"/java/com/livingworlds/botai/kernel/BehaviorKernel.java "$SERVER"/java/com/livingworlds/botai/kernel/BotHandle.java "$SERVER"/java/com/livingworlds/botai/kernel/TickContext.java "$SERVER"/java/com/livingworlds/botai/kernel/TickRoster.java "$SERVER"/java/com/livingworlds/botai/observe/TickMonitor.java)
+TESTS=(BehaviorKernelTest TickMonitorTest CombatFsmTest PotionThresholdsTest L1ScoringTest FocusBusTest DisciplineTest RetreatSignalTest OverkillTest SafePointTest PursuitTest EventBusTest BotAiConfigTest)
+if javac -cp "$ROOT/build/dist/libs/*" -d "$TCLS" "${SOURCES[@]}" "$SERVER"/tests/java/*.java >/tmp/p18-javac.log 2>&1; then
+	ALL_PASS=1
+	for t in "${TESTS[@]}"; do
+		if ! (cd "$SERVER" && java -cp "build/test-classes:../build/dist/libs/GameServer.jar" "$t" >/tmp/p18-$t.log 2>&1); then
+			ALL_PASS=0
+			fail "Stage A: $t"
+		fi
+	done
+	[ "$ALL_PASS" = 1 ] && ok "Stage A: all ${#TESTS[@]} harnesses green"
+else
+	fail "Stage A: compile failed (see /tmp/p18-javac.log)"
+fi
+
+# --- Stage B: watchdog soak ----------------------------------------------------
+SOAK_LOG="$ROOT/logs/kernel-soak/game-stdout.log"
+TICKS="$SERVER/dist/game/log/BotAi-ticks.txt"
+EVENTS="$SERVER/dist/game/log/BotAi-events.jsonl"
+rm -f "$EVENTS" "$SERVER/dist/game/log/BotAi-ticks.txt"
+LAST_COUNT=0
+LAST_EVENTS=0
+WATCHDOG_STATUS="starting"
+
+watchdog_report() { echo "watchdog[$(date +%H:%M:%S)]: $1"; }
+
+watchdog_check() {
+	if ! pgrep -f "headless.*Server\.jar" >/dev/null; then
+		WATCHDOG_STATUS="FAIL:server-dead"
+		return 1
+	fi
+	local severe fatal
+	severe=$(grep -c "SEVERE" "$SOAK_LOG" 2>/dev/null || true)
+	fatal=$(grep -c "FATAL" "$SOAK_LOG" 2>/dev/null || true)
+	if [ "${severe:-0}" != "0" ] || [ "${fatal:-0}" != "0" ]; then
+		WATCHDOG_STATUS="FAIL:severe=$severe fatal=$fatal"
+		return 1
+	fi
+	local line p50 p95 count
+	line=$(grep "^L0 " "$TICKS" 2>/dev/null | tail -1)
+	count=$(echo "$line" | sed -n 's/L0 count=\([0-9]*\).*/\1/p')
+	p50=$(echo "$line" | sed -n 's/.*p50=\([0-9.]*\).*/\1/p')
+	p95=$(echo "$line" | sed -n 's/.*p95=\([0-9.]*\).*/\1/p')
+	if [ -z "$count" ]; then
+		WATCHDOG_STATUS="WAIT:no-ticks-yet"
+		return 0
+	fi
+	if [ "$count" -le "$LAST_COUNT" ]; then
+		WATCHDOG_STATUS="FAIL:ticks-stalled(count=$count)"
+		return 1
+	fi
+	LAST_COUNT=$count
+	if awk -v p="$p95" 'BEGIN { exit !(p <= 8) }' && awk -v p="$p50" 'BEGIN { exit !(p <= 3) }'; then
+		:
+	else
+		WATCHDOG_STATUS="FAIL:p95=$p95 p50=$p50 (budget 8/3)"
+		return 1
+	fi
+	local ev
+	ev=$(wc -l < "$EVENTS" 2>/dev/null | tr -d ' ')
+	if [ "${ev:-0}" -lt "$LAST_EVENTS" ]; then
+		WATCHDOG_STATUS="FAIL:journal-shrank"
+		return 1
+	fi
+	LAST_EVENTS=${ev:-0}
+	local share
+	share=$(grep "BotAi assist: share=" "$SOAK_LOG" 2>/dev/null | tail -1 | sed -n 's/.*share=\([0-9.]*\)\/.*/\1/p')
+	if [ -n "$share" ] && ! awk -v s="$share" 'BEGIN { exit !(s >= 0.8) }'; then
+		WATCHDOG_STATUS="FAIL:focus-share=$share"
+		return 1
+	fi
+	WATCHDOG_STATUS="OK:p95=$p95 p50=$p50 count=$count events=$LAST_EVENTS share=${share:-n/a}"
+	return 0
+}
+
+echo "Stage B: ${PHASE1_MINUTES}-min watchdog soak starting"
+ASSIST=1 "$ROOT/scripts/kernel-soak.sh" "$PHASE1_MINUTES" >/tmp/p18-soak.log 2>&1 &
+SOAK_PID=$!
+sleep 90 # boot window: no ticks expected yet
+while kill -0 "$SOAK_PID" 2>/dev/null; do
+	if ! watchdog_check; then
+		watchdog_report "$WATCHDOG_STATUS"
+		pkill -f "headless.*Server\.jar" 2>/dev/null
+		kill "$SOAK_PID" 2>/dev/null
+		fail "Stage B soak aborted: $WATCHDOG_STATUS"
+		break
+	fi
+	watchdog_report "$WATCHDOG_STATUS"
+	sleep 300
+done
+wait "$SOAK_PID" 2>/dev/null
+SOAK_RC=$?
+if [ "$FAILURES" = 0 ]; then
+	if [ "$SOAK_RC" = 0 ] && watchdog_check >/dev/null 2>&1; then
+		ok "Stage B: ${PHASE1_MINUTES}-min soak clean ($WATCHDOG_STATUS)"
+	else
+		fail "Stage B: soak rc=$SOAK_RC watchdog=$WATCHDOG_STATUS"
+	fi
+fi
+
+# --- Stage C: geo re-probe in hot mode ------------------------------------------
+if [ "$RUN_GEO" = "1" ]; then
+	if "$ROOT/scripts/geo-probe.sh" "$GEO_MINUTES" >/tmp/p18-geo.log 2>&1; then
+		STUCK=$(python3 -c "import json;d=json.load(open('$ROOT/data/botai/geo-vetting.json'));print(len(d.get('blacklist',d.get('stuck',[]))))" 2>/dev/null || echo "parse-error")
+		if [ "$STUCK" = "0" ]; then
+			ok "Stage C: geo hot re-probe ${GEO_MINUTES} min, 0 stuck"
+		else
+			fail "Stage C: stuck=$STUCK (see data/botai/geo-vetting.json)"
+		fi
+	else
+		fail "Stage C: geo-probe failed (see /tmp/p18-geo.log)"
+	fi
+else
+	echo "Stage C skipped (RUN_GEO=0)"
+fi
+
+# --- Stage D: full regression ----------------------------------------------------
+if (cd "$SERVER" && JAVA_HOME="$JAVA_HOME" PATH="$JAVA_HOME/bin:$PWD/.venv/bin:$PATH" bash tests/run_all.sh >/tmp/p18-runall.log 2>&1); then
+	ok "Stage D: run_all fully green"
+else
+	BASELINE=$(grep -c "^  FAIL" /tmp/p18-runall.log || true)
+	if [ "$BASELINE" = "2" ]; then
+		ok "Stage D: run_all at documented baseline (2 pre-existing FAIL)"
+	else
+		fail "Stage D: run_all FAIL count=$BASELINE (baseline is 2)"
+	fi
+fi
+
+echo "== result: $FAILURES failure(s) =="
+exit "$FAILURES"
