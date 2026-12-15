@@ -34,8 +34,8 @@ public class TickMonitorTest
 		check("p50", s.p50Ms() == 50 || s.p50Ms() == 51, "p50 " + s.p50Ms());
 		check("p95", s.p95Ms() >= 94 && s.p95Ms() <= 96, "p95 " + s.p95Ms());
 		check("max", s.maxMs() == 100, "max " + s.maxMs());
-		// all 100 samples exceed the 5 ms budget
-		check("overruns", monitor.overruns("L0") == 100, "overruns " + monitor.overruns("L0"));
+		// samples 6..100 ms exceed the 5 ms budget
+		check("overruns", monitor.overruns("L0") == 95, "overruns " + monitor.overruns("L0"));
 
 		monitor.failure(42);
 		monitor.failure(42);

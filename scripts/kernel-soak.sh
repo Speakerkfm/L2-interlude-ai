@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Wi [PHASE-1.1] kernel-soak: run the stand with the BotAi kernel enabled over
+# a hot population and leave BotAi-ticks.txt behind for scripts/verify-kernel.sh.
+#
+# Profile (restored after): module.ini PopulationSize/BirthBatch/HandoffAllHot/
+# PhaseFile + Custom/BotAi.ini botAiEnabled=True.
+#
+# Usage: kernel-soak.sh [minutes]        (default 30)
+# =============================================================================
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SERVER="$ROOT/L2J_Mobius_CT_0_Interlude github"
+MODULE_INI="$SERVER/dist/game/modules/living-population/config/module.ini"
+MEASURE_INI="$SERVER/dist/game/modules/living-measure/config/module.ini"
+BOTAI_INI="$SERVER/dist/game/config/Custom/BotAi.ini"
+MINUTES="${1:-30}"
+OUT="$ROOT/logs/kernel-soak"
+
+JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@25}"
+export PATH="$JAVA_HOME/bin:$PATH"
+
+mkdir -p "$OUT"
+
+patch_ini()
+{
+	python3 - "$1" "$2" "$3" <<'EOF'
+import re
+import sys
+path, key, value = sys.argv[1], sys.argv[2], sys.argv[3]
+with open(path) as f:
+    text = f.read()
+new, n = re.subn(rf"(?m)^{re.escape(key)}\s*=.*$", f"{key} = {value}", text)
+if n == 0:
+    raise SystemExit(f"key {key} not found in {path}")
+with open(path, "w") as f:
+    f.write(new)
+EOF
+}
+
+cp "$MODULE_INI" "$OUT/module.ini.backup"
+cp "$MEASURE_INI" "$OUT/measure.ini.backup"
+cp "$BOTAI_INI" "$OUT/BotAi.ini.backup"
+restore()
+{
+	cp "$OUT/module.ini.backup" "$MODULE_INI"
+	cp "$OUT/measure.ini.backup" "$MEASURE_INI"
+	cp "$OUT/BotAi.ini.backup" "$BOTAI_INI"
+}
+trap restore EXIT
+
+patch_ini "$MODULE_INI" PopulationSize 100
+patch_ini "$MODULE_INI" BirthBatch 100
+patch_ini "$MODULE_INI" BirthIntervalMinutes 360
+patch_ini "$MODULE_INI" PhaseFile ""
+patch_ini "$BOTAI_INI" botAiEnabled True
+# Headless stand has no live player, and HandoffAllHot only works "while you
+# are online": the build's own test module living-measure forces bots hot
+# via manager.setBotHot (the .livingpop hot GM path) — same as run_measure.sh.
+patch_ini "$MEASURE_INI" Enabled True
+patch_ini "$MEASURE_INI" Mode hot
+patch_ini "$MEASURE_INI" Bots 100
+patch_ini "$MEASURE_INI" Minutes "$MINUTES"
+patch_ini "$MEASURE_INI" ShutdownWhenDone False
+
+rm -f "$SERVER/dist/game/log/BotAi-ticks.txt"
+mysql -uroot l2jmobiusinterlude_dev -e "TRUNCATE TABLE living_population_bots;"
+
+LOG="$OUT/game-stdout.log"
+: >"$LOG"
+mkdir -p "$SERVER/dist/game/log" "$SERVER/dist/login/log"
+(cd "$SERVER/dist/login" && nohup java $(cat java.cfg) -Djava.awt.headless=true -jar ../libs/LoginServer.jar >"$OUT/login-stdout.log" 2>&1 &)
+
+LOGIN_UP=0
+for _ in $(seq 1 30); do
+	nc -z 127.0.0.1 9014 2>/dev/null && LOGIN_UP=1 && break
+	sleep 2
+done
+[ "$LOGIN_UP" = 1 ] || { echo "kernel-soak: login did not open :9014" >&2; exit 1; }
+
+(cd "$SERVER/dist/game" && nohup java $(cat java.cfg) -Djava.awt.headless=true -jar ../libs/GameServer.jar >"$LOG" 2>&1 &)
+echo "kernel-soak: server starting, waiting for boot..."
+
+game_alive()
+{
+	pgrep -f "headless.*GameServer\.jar" >/dev/null
+}
+
+BOOTED=""
+for _ in $(seq 1 120); do
+	grep -q "Server loaded in" "$LOG" 2>/dev/null && BOOTED=1 && break
+	game_alive || { echo "kernel-soak: gameserver died during boot" >&2; tail -20 "$LOG" >&2; exit 1; }
+	sleep 5
+done
+[ -n "$BOOTED" ] || { echo "kernel-soak: no readiness marker within 10 minutes" >&2; exit 1; }
+grep -q "BotAi: enabled" "$LOG" || { echo "kernel-soak: BotAi did not enable (check Custom/BotAi.ini)" >&2; exit 1; }
+echo "kernel-soak: booted with BotAi; ${MINUTES} minutes start now."
+
+KILL_AT=$((SECONDS + MINUTES * 60))
+while [ $SECONDS -lt $KILL_AT ]; do
+	game_alive || { echo "kernel-soak: gameserver died mid-run" >&2; break; }
+	sleep 30
+done
+
+SEVERE=$(grep -c "SEVERE" "$LOG" || true)
+FATAL=$(grep -c "FATAL" "$LOG" || true)
+echo "kernel-soak: done: SEVERE=$SEVERE FATAL=$FATAL"
+
+pkill -TERM -f "headless.*GameServer\.jar" 2>/dev/null || true
+pkill -TERM -f "headless.*LoginServer\.jar" 2>/dev/null || true
+sleep 8
+pkill -KILL -f "headless.*GameServer\.jar" 2>/dev/null || true
+pkill -KILL -f "headless.*LoginServer\.jar" 2>/dev/null || true
+
+[ "$SEVERE" = "0" ] && [ "$FATAL" = "0" ] || exit 1
+[ -s "$SERVER/dist/game/log/BotAi-ticks.txt" ] || { echo "kernel-soak: BotAi-ticks.txt missing" >&2; exit 1; }
+echo "kernel-soak: OK"

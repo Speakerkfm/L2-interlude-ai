@@ -30,18 +30,25 @@ fi
 
 # --- AC2/AC3: harnesses ------------------------------------------------------
 # Compile game-free kernel sources + both harnesses (main()-convention).
+# Explicit list: BotAiBootstrap is stand-only (imports the gameserver).
 TCLS="$SERVER/build/test-classes"
 mkdir -p "$TCLS"
-KERNEL_SOURCES=$(ls "$SERVER"/java/com/livingworlds/botai/kernel/*.java "$SERVER"/java/com/livingworlds/botai/observe/*.java "$SERVER"/java/com/livingworlds/botai/config/BotAiConfig.java 2>/dev/null)
-if [ -n "$KERNEL_SOURCES" ] \
-	&& javac -cp "$ROOT/build/dist/libs/*" -d "$TCLS" $KERNEL_SOURCES \
-		"$SERVER/tests/java/BehaviorKernelTest.java" "$SERVER/tests/java/TickMonitorTest.java" >/tmp/wi11-javac.log 2>&1; then
-	if (cd "$SERVER" && java -cp "build/test-classes:../../build/dist/libs/GameServer.jar" BehaviorKernelTest >/tmp/wi11-kernel.log 2>&1); then
+KERNEL_SOURCES=(
+	"$SERVER/java/com/livingworlds/botai/kernel/BehaviorKernel.java"
+	"$SERVER/java/com/livingworlds/botai/kernel/BotHandle.java"
+	"$SERVER/java/com/livingworlds/botai/kernel/TickContext.java"
+	"$SERVER/java/com/livingworlds/botai/kernel/TickRoster.java"
+	"$SERVER/java/com/livingworlds/botai/observe/TickMonitor.java"
+	"$SERVER/java/com/livingworlds/botai/config/BotAiConfig.java"
+)
+if javac -cp "$ROOT/build/dist/libs/*" -d "$TCLS" "${KERNEL_SOURCES[@]}" \
+	"$SERVER/tests/java/BehaviorKernelTest.java" "$SERVER/tests/java/TickMonitorTest.java" >/tmp/wi11-javac.log 2>&1; then
+	if (cd "$SERVER" && java -cp "build/test-classes:../build/dist/libs/GameServer.jar" BehaviorKernelTest >/tmp/wi11-kernel.log 2>&1); then
 		ok "AC2 BehaviorKernelTest green"
 	else
 		fail "AC2: BehaviorKernelTest failed: $(grep FAIL /tmp/wi11-kernel.log | head -3)"
 	fi
-	if (cd "$SERVER" && java -cp "build/test-classes:../../build/dist/libs/GameServer.jar" TickMonitorTest >/tmp/wi11-monitor.log 2>&1); then
+	if (cd "$SERVER" && java -cp "build/test-classes:../build/dist/libs/GameServer.jar" TickMonitorTest >/tmp/wi11-monitor.log 2>&1); then
 		ok "AC3 TickMonitorTest green"
 	else
 		fail "AC3: TickMonitorTest failed: $(grep FAIL /tmp/wi11-monitor.log | head -3)"
@@ -51,6 +58,7 @@ else
 fi
 
 # --- AC4a: disabled flag -> no BotAI artifacts on boot ------------------------
+rm -f "$SERVER/dist/game/log/BotAi-ticks.txt" # stale artifacts from earlier runs
 if "$ROOT/scripts/dev-run.sh" --probe >/tmp/wi11-probe-off.log 2>&1; then
 	if [ ! -f "$SERVER/dist/game/log/BotAi-ticks.txt" ] && ! grep -q "BotAi: enabled" /tmp/wi11-probe-off.log && ! ls "$SERVER/dist/game/log/" 2>/dev/null | grep -q "BotAi-"; then
 		ok "AC4a disabled flag: clean boot, no BotAI artifacts"

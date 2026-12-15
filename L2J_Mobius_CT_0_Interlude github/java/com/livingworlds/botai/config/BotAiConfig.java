@@ -18,6 +18,10 @@ import org.l2jmobius.commons.util.ConfigReader;
 
 public class BotAiConfig
 {
+	// Master switch (Phase 1, owner decision 2026-12-15: the overlay is flag-gated
+	// for hot living-population bots only; not part of TDD Прил. E). Default: off.
+	public static boolean BOT_AI_ENABLED = false;
+
 	// E.1 Ticks and performance (§5)
 	public static int SHARD_COUNT = 8;
 	public static int L0_PERIOD_MS = 250;
@@ -163,6 +167,7 @@ public class BotAiConfig
 	{
 		final ConfigReader r = new ConfigReader("./" + baseConfigPath + "/Custom/BotAi.ini");
 
+		BOT_AI_ENABLED = r.getBoolean("botAiEnabled", BOT_AI_ENABLED);
 		SHARD_COUNT = r.getInt("shardCount", SHARD_COUNT);
 		L0_PERIOD_MS = r.getInt("l0PeriodMs", L0_PERIOD_MS);
 		L0_IDLE_PERIOD_MS = r.getInt("l0IdlePeriodMs", L0_IDLE_PERIOD_MS);

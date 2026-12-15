@@ -160,27 +160,36 @@ public class BehaviorKernelTest
 			check("isolation", cohortAlive, "cohort bots starved by throwing neighbor");
 
 			// suspension: exactly maxConsecutiveFails recorded, then the bot stops
-			final int maxFails = com.livingworlds.botai.config.BotAiConfig.MAX_CONSECUTIVE_FAILS;
-			final int f1 = monitor.failures(bad.botId());
+			final long maxFails = com.livingworlds.botai.config.BotAiConfig.MAX_CONSECUTIVE_FAILS;
+			final long f1 = monitor.failures(bad.botId());
 			check("failures-counted", f1 == maxFails, "failures " + f1 + " (expected exactly " + maxFails + " after suspend)");
 			check("suspended-ticks", bad._ticks.get() <= maxFails + 2, "ticks " + bad._ticks.get() + " after suspend");
 			Thread.sleep(300);
-			final int f2 = monitor.failures(bad.botId());
+			final long f2 = monitor.failures(bad.botId());
 			check("suspended", f2 == f1, "failures grew past suspend: " + f1 + " -> " + f2);
 
 			// overrun: slow bot's ticks exceeded the L0 budget (5 ms default)
 			check("overrun", monitor.overruns("L0") >= slow._ticks.get() / 2, "overruns " + monitor.overruns("L0") + " for " + slow._ticks.get() + " slow ticks");
 		}
 
-		// shutdown: threads gone
-		boolean botAiThreadAlive = false;
-		for (Thread t : Thread.getAllStackTraces().keySet())
+		// shutdown: threads gone (daemon threads may take a moment after shutdownNow)
+		boolean botAiThreadAlive = true;
+		for (int i = 0; i < 40; i++)
 		{
-			if (t.isAlive() && t.getName().startsWith("BotAI-"))
+			botAiThreadAlive = false;
+			for (Thread t : Thread.getAllStackTraces().keySet())
 			{
-				botAiThreadAlive = true;
+				if (t.isAlive() && t.getName().startsWith("BotAI-"))
+				{
+					botAiThreadAlive = true;
+					break;
+				}
+			}
+			if (!botAiThreadAlive)
+			{
 				break;
 			}
+			Thread.sleep(50);
 		}
 		check("shutdown", !botAiThreadAlive, "BotAI threads still alive after close()");
 

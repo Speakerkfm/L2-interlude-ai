@@ -32,6 +32,11 @@ fi
 # main class name in JAVA_MAIN_CLASSES.
 PROD_SOURCES=(
 	"java/com/livingworlds/botai/config/BotAiConfig.java"
+	"java/com/livingworlds/botai/kernel/BehaviorKernel.java"
+	"java/com/livingworlds/botai/kernel/BotHandle.java"
+	"java/com/livingworlds/botai/kernel/TickContext.java"
+	"java/com/livingworlds/botai/kernel/TickRoster.java"
+	"java/com/livingworlds/botai/observe/TickMonitor.java"
 	"java/org/l2jmobius/commons/util/ConfigUpdates.java"
 	"java/org/l2jmobius/commons/util/Rnd.java"
 	"java/org/l2jmobius/commons/time/TimeUtil.java"
@@ -241,6 +246,8 @@ PROD_SOURCES=(
 )
 JAVA_MAIN_CLASSES=(
 	"BotAiConfigTest"
+	"BehaviorKernelTest"
+	"TickMonitorTest"
 	"ConfigUpdatesTest"
 	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"
