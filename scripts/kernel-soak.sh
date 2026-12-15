@@ -57,6 +57,8 @@ patch_ini "$MODULE_INI" PhaseFile ""
 patch_ini "$BOTAI_INI" botAiEnabled True
 # SELFTEST=1 additionally enables the dev-only FSM stimulus injector (Wi 1.2).
 [ "${SELFTEST:-0}" = "1" ] && patch_ini "$BOTAI_INI" botAiSelfTest True
+# ASSIST=1 enables the dev-only assist-protocol pipeline smoke (Wi 1.4).
+[ "${ASSIST:-0}" = "1" ] && patch_ini "$BOTAI_INI" botAiAssistSelfTest True
 # Headless stand has no live player, and HandoffAllHot only works "while you
 # are online": the build's own test module living-measure forces bots hot
 # via manager.setBotHot (the .livingpop hot GM path) — same as run_measure.sh.
