@@ -237,6 +237,15 @@
 **События:** (1) тест использовал Class-литерал вместо типа (`Pursuit.class` в var P) — починено на прямые вызовы; (2) забыт импорт Pursuit в адаптере (серверный javac поймал).
 **Регресс фазы:** run_all — базлайн (2 pre-existing), PursuitTest PASS.
 **Дальше:** Wi 1.7 event-bus (гибкий порядок 1.2–1.6 — ставится последним для чистоты интеграции) → Wi 1.8 приёмка фазы. Спека 1.7 на гейт вместе с ревью 1.6.
+#### Отчёт Wi [PHASE-1.7] event-bus — закрыт (скоп согласован; приёмка на гейте)
+
+**Спека:** docs/specs/phase-1/event-bus.md — скоп согласован владельцем (без моста к EventDispatcher — Фаза 2).
+**Тесты:** acceptance `scripts/verify-events.sh` — красный до, зелёный после **6/6**: build; EventBusTest (доставка по типу/порядок, изоляция падающего подписчика + счётчик ошибок, снапшот счётчиков, no-op без подписчиков, конкурентная публикация 2×20k без потерь, toJson-формат); AC3 смоук 10 мин: **журнал 4916 строк, 7 типов событий, метрики в логе, 0 SEVERE/FATAL**; AC4 хирургия + master-флаги + конфиги.
+**Реализация:** `events/` game-free: BotEventType (9), BotEvent (record, atMs-компонент с дефолтом, toJson), BotEventBus (синхронная доставка, CopyOnWrite подписчики, AtomicLong-счётчики, изоляция исключений); BotAiBootstrap: журнал jsonl (буфер, флеш 60 с, ротация .1 по eventLogMaxBytes), строка метрик «BotAi events:» в экспорт-таймере; публикации: DEATH/RETREAT/REGROUP (переходы FSM), PURSUE_START/BREAK, TARGET_SWITCH (overkill-переназначение), POTION (0=HP,1=MP в meta); KILL оставлен на Фазу 2 (атрибуция урона требует моста). Ключи eventLogEnabled/eventLogMaxBytes закоммичены ДО soak (правило). Коммиты: 0aa5bb9f [SPEC+TESTS] → события+ключи → dc1d27ec [IMPL].
+**События:** record не может иметь доп. полей — atMs стал компонентом с дефолтом «сейчас» (тесты 4-аргные сохранились).
+**Регресс фазы:** run_all — базлайн (2 pre-existing), EventBusTest PASS.
+**Дальше:** Wi 1.8 phase-acceptance — финальный гейт Фазы 1: 4-часовой soak, geo-перепрогон hot-режимом (вопрос 6), DoD-метрики фазы из журналов/экспорта.
+
 
 
 
