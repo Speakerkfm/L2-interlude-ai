@@ -57,7 +57,9 @@ WATCHDOG_STATUS="starting"
 watchdog_report() { echo "watchdog[$(date +%H:%M:%S)]: $1"; }
 
 watchdog_check() {
-	if ! pgrep -f "headless.*Server\.jar" >/dev/null; then
+	# Liveness only matters DURING the soak; the final verdict after a clean
+	# exit reads artifacts, so allow the caller to skip the process check.
+	if [ "${1:-live}" = "live" ] && ! pgrep -f "headless.*Server\.jar" >/dev/null; then
 		WATCHDOG_STATUS="FAIL:server-dead"
 		return 1
 	fi
@@ -77,10 +79,9 @@ watchdog_check() {
 		WATCHDOG_STATUS="WAIT:no-ticks-yet"
 		return 0
 	fi
-	if [ "$count" -le "$LAST_COUNT" ]; then
-		WATCHDOG_STATUS="FAIL:ticks-stalled(count=$count)"
-		return 1
-	fi
+	# NOTE: the monitor's count is RING OCCUPANCY (fixed 1024 capacity), not a
+	# cumulative counter — it cannot signal liveness. Liveness = the event
+	# journal growing (ASSIST mode produces hundreds of events per minute).
 	LAST_COUNT=$count
 	if awk -v p="$p95" 'BEGIN { exit !(p <= 8) }' && awk -v p="$p50" 'BEGIN { exit !(p <= 3) }'; then
 		:
@@ -92,6 +93,10 @@ watchdog_check() {
 	ev=$(wc -l < "$EVENTS" 2>/dev/null | tr -d ' ')
 	if [ "${ev:-0}" -lt "$LAST_EVENTS" ]; then
 		WATCHDOG_STATUS="FAIL:journal-shrank"
+		return 1
+	fi
+	if [ "${1:-live}" = "live" ] && [ "$LAST_EVENTS" -gt 0 ] && [ "${ev:-0}" -eq "$LAST_EVENTS" ]; then
+		WATCHDOG_STATUS="FAIL:journal-stalled(events=$ev)"
 		return 1
 	fi
 	LAST_EVENTS=${ev:-0}
@@ -123,10 +128,10 @@ done
 wait "$SOAK_PID" 2>/dev/null
 SOAK_RC=$?
 if [ "$FAILURES" = 0 ]; then
-	if [ "$SOAK_RC" = 0 ] && watchdog_check >/dev/null 2>&1; then
-		ok "Stage B: ${PHASE1_MINUTES}-min soak clean ($WATCHDOG_STATUS)"
+	if [ "$SOAK_RC" = 0 ] && watchdog_check artifacts >/dev/null 2>&1; then
+		ok "Stage B: ${PHASE1_MINUTES}-min soak clean, artifacts verified ($WATCHDOG_STATUS)"
 	else
-		fail "Stage B: soak rc=$SOAK_RC watchdog=$WATCHDOG_STATUS"
+		fail "Stage B: soak rc=$SOAK_RC artifacts=$WATCHDOG_STATUS"
 	fi
 fi
 
