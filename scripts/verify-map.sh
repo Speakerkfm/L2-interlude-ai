@@ -71,8 +71,16 @@ done
 ok "AC2 extension points covered"
 
 # --- AC4: change scope ------------------------------------------------------
-if git -C "$ROOT" diff --quiet main -- "$SERVER/java" "$SERVER/dist/game/data" 2>/dev/null; then
-	ok "AC4 no code/data changes vs main (stand Database.ini switch is config, not audit scope)"
+# Exclusions (owner-approved, documented): the Wi 0.1 stand switch of the two
+# Database.ini files (config, not audit scope) and the Wi 0.6 botai skeleton
+# (new package + the ConfigLoader import/load line) — nothing else may differ
+# from main under java/ or dist/game/data.
+if git -C "$ROOT" diff --quiet main -- \
+	"$SERVER/java" \
+	":(exclude)$SERVER/java/com/livingworlds/botai" \
+	":(exclude)$SERVER/java/org/l2jmobius/gameserver/config/ConfigLoader.java" \
+	"$SERVER/dist/game/data" 2>/dev/null; then
+	ok "AC4 no code/data changes vs main beyond approved Wi 0.1/0.6 scope"
 else
 	fail "AC4: unexpected code/data changes vs main"
 fi

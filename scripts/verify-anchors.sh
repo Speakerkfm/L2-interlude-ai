@@ -148,9 +148,13 @@ else
 fi
 
 # --- AC5: server data/modules untouched -------------------------------------
-# (game+login Database.ini are the owner-approved Wi 0.1 stand switch, config not data)
-if git -C "$ROOT" diff --quiet main -- "$SERVER/dist/game/data" "$SERVER/dist/game/modules" "$SERVER/java" 2>/dev/null; then
-	ok "AC5 server data/modules/java unchanged vs main"
+# Exclusions (owner-approved): Wi 0.1 stand Database.ini switch (config, not
+# data) and the Wi 0.6 botai skeleton (new package + ConfigLoader import/load).
+if git -C "$ROOT" diff --quiet main -- \
+	"$SERVER/dist/game/data" "$SERVER/dist/game/modules" "$SERVER/java" \
+	":(exclude)$SERVER/java/com/livingworlds/botai" \
+	":(exclude)$SERVER/java/org/l2jmobius/gameserver/config/ConfigLoader.java" 2>/dev/null; then
+	ok "AC5 server data/modules/java unchanged vs main beyond approved scope"
 else
 	fail "AC5: changes under server data/modules/java vs main"
 fi

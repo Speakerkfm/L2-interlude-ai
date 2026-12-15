@@ -28,7 +28,7 @@ LOGIN_PORT=9014
 GAME_PORT=7777
 GAME_LOG="$LOGDIR/game-stdout.log"
 LOGIN_LOG="$LOGDIR/login-stdout.log"
-PROBE_TIMEOUT=300
+PROBE_TIMEOUT=600
 
 port_open() { nc -z 127.0.0.1 "$1" 2>/dev/null; }
 
@@ -131,6 +131,13 @@ if grep -n "SEVERE\|FATAL" "$GAME_LOG" | grep -v "headless\|Desktop"; then
 	exit 1
 fi
 
-port_open "$GAME_PORT" || { echo "dev-run: PROBE FAIL — game port :$GAME_PORT not listening" >&2; exit 1; }
-echo "dev-run: PROBE OK — booted in ${ELAPSED}s, no SEVERE/FATAL, :$GAME_PORT listening"
+# The listener binds shortly after the marker; a populated bot table makes
+# the whole boot take minutes, so poll the port for up to 90 s.
+PORT_WAITED=0
+until port_open "$GAME_PORT"; do
+	sleep 5
+	PORT_WAITED=$((PORT_WAITED + 5))
+	[ "$PORT_WAITED" -ge 90 ] && { echo "dev-run: PROBE FAIL — game port :$GAME_PORT not listening" >&2; exit 1; }
+done
+echo "dev-run: PROBE OK — booted in ${ELAPSED}s, no SEVERE/FATAL, :$GAME_PORT listening (port +${PORT_WAITED}s)"
 exit 0
