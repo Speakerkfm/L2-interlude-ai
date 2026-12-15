@@ -56,6 +56,15 @@ for anchor in "Связывание" "BehaviorKernel" "FakePlayer Core" "WorldEv
 done
 ok "AC2 binding table anchors present"
 
+# --- Wi 0.3 additions (map-llm-persist) --------------------------------------
+WI03_MISSING=0
+for anchor3 in "127.0.0.1:5000" "memory.json" "ровайдер" "ХикариCP\|DatabaseFactory\|ConnectionFactory" "run_all\|tests/run"; do
+	grep -q "$anchor3" "$MAP" || { fail "Wi0.3 AC2: anchor '$anchor3' missing from map"; WI03_MISSING=1; }
+done
+[ "$WI03_MISSING" -eq 0 ] && ok "Wi0.3 AC2 llm/persist/tests anchors present"
+SECTION3=$(grep -cE '^## 1[1-9]\. ' "$MAP")
+if [ "$SECTION3" -ge 4 ] 2>/dev/null; then ok "Wi0.3 AC2 extended sections ($SECTION3/4+)"; else fail "Wi0.3 AC2: $SECTION3/4 extended sections (## 11..14)"; fi
+
 for ep in "спавн" "AI-таск|AI таск|ai-таск" "doDie|onDeath" "killer|ON_PLAYER_PVP_KILL" "клана|Clan" "чат|Chat" "конфиг|Config"; do
 	grep -qiE "$ep" "$MAP" || fail "AC2: extension point '$ep' not covered"
 done
