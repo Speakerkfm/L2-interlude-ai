@@ -31,6 +31,10 @@ public class BotAiConfig
 	public static double DISCIPLINE_DEFAULT = 0.9;
 	/** FocusBus entry lifetime; the leader refreshes by republishing (Wi 1.4). */
 	public static int FOCUS_TTL_MS = 5000;
+	/** §12.3 safe point distance on the ray away from the hostile (Wi 1.5). */
+	public static int RETREAT_SAFE_DIST = 1500;
+	/** Arrival radius at the safe point that flips the stimulus's atSafePoint (Wi 1.5). */
+	public static int SAFE_POINT_RADIUS = 300;
 
 	// E.1 Ticks and performance (§5)
 	public static int SHARD_COUNT = 8;
@@ -183,6 +187,8 @@ public class BotAiConfig
 		ASSIST_SELF_TEST = r.getBoolean("botAiAssistSelfTest", ASSIST_SELF_TEST);
 		DISCIPLINE_DEFAULT = r.getDouble("disciplineDefault", DISCIPLINE_DEFAULT);
 		FOCUS_TTL_MS = r.getInt("focusTtlMs", FOCUS_TTL_MS);
+		RETREAT_SAFE_DIST = r.getInt("retreatSafeDist", RETREAT_SAFE_DIST);
+		SAFE_POINT_RADIUS = r.getInt("safePointRadius", SAFE_POINT_RADIUS);
 		SHARD_COUNT = r.getInt("shardCount", SHARD_COUNT);
 		L0_PERIOD_MS = r.getInt("l0PeriodMs", L0_PERIOD_MS);
 		L0_IDLE_PERIOD_MS = r.getInt("l0IdlePeriodMs", L0_IDLE_PERIOD_MS);
