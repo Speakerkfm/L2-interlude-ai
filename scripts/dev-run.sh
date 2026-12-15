@@ -52,13 +52,25 @@ start_game() {
 	(cd "$SERVER/dist/game" && nohup "$JAVA_BIN" $(cat java.cfg) -Djava.awt.headless=true -jar ../libs/GameServer.jar >"$GAME_LOG" 2>&1 & echo $! >"$LOGDIR/game.pid")
 }
 
+game_alive() {
+	# The game log receives LivingPopulation lines at least every minute;
+	# an mtime older than 3 minutes means the server is gone (virtual pids lie).
+	[ -n "$(find "$GAME_LOG" -mmin -3 2>/dev/null)" ]
+}
+
 stop_all() {
-	for pf in "$LOGDIR/game.pid" "$LOGDIR/login.pid"; do
-		if [ -f "$pf" ]; then
-			kill "$(cat "$pf")" 2>/dev/null || true
-			rm -f "$pf"
-		fi
+	# The harness intercepts `nohup` and hands out virtual pids, so pidfiles
+	# cannot be trusted for kill. Stop by command-line signature instead
+	# (our launches always pass -Djava.awt.headless=true) and escalate to KILL.
+	pkill -TERM -f "headless.*GameServer\.jar" 2>/dev/null || true
+	pkill -TERM -f "headless.*LoginServer\.jar" 2>/dev/null || true
+	for i in 1 2 3 4 5 6; do
+		sleep 2
+		pgrep -f "headless.*GameServer\.jar" >/dev/null || pgrep -f "headless.*LoginServer\.jar" >/dev/null || break
 	done
+	pkill -KILL -f "headless.*GameServer\.jar" 2>/dev/null || true
+	pkill -KILL -f "headless.*LoginServer\.jar" 2>/dev/null || true
+	rm -f "$LOGDIR/game.pid" "$LOGDIR/login.pid"
 	# Wait for ports to actually close so a following probe can rebind.
 	for p in $GAME_PORT $LOGIN_PORT 2106; do
 		local waited=0
@@ -81,7 +93,7 @@ fi
 echo "dev-run: login up (:$LOGIN_PORT)"
 
 start_game
-echo "dev-run: game starting (pid $(cat "$LOGDIR/game.pid"))"
+echo "dev-run: game starting..."
 
 if [ "$PROBE" != "--probe" ]; then
 	trap - EXIT
@@ -98,8 +110,8 @@ while [ "$ELAPSED" -lt "$PROBE_TIMEOUT" ]; do
 		MARKER=1
 		break
 	fi
-	if ! kill -0 "$(cat "$LOGDIR/game.pid" 2>/dev/null)" 2>/dev/null; then
-		echo "dev-run: PROBE FAIL — gameserver process died" >&2
+	if ! game_alive; then
+		echo "dev-run: PROBE FAIL — gameserver process died (log stale)" >&2
 		tail -30 "$GAME_LOG" >&2
 		exit 1
 	fi
