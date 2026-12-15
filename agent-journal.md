@@ -174,3 +174,18 @@
 - Фаза 0 принята владельцем по DoD, ветка слита (afa7a28c). Все 6 валидаторов зелёные; журнал и спеки phases-0 в main.
 - План Фазы 1 (Wi 1.1–1.8) предложен — ожидает согласования (гейт PLAN §0.2).
 - Код Фазы 1 не пишется до согласования плана и спек первого Wi.
+
+### Сессия 2026-12-15 (продолжение: Фаза 1, Wi 1.1)
+
+- План Фазы 1 согласован (порядок 1.1→…→1.8, 1.7 гибко); ветка `feature/phase-1-kernel`; спека Wi 1.1 согласована.
+- Wi 1.1 kernel-core закрыт (отчёт ниже); обнаружено и закрыто уточнение Фазы 0 (hot-пробы были cold — см. блок выше); стенд-материализация переведена на living-measure.
+
+#### Отчёт Wi [PHASE-1.1] kernel-core — закрыт, ожидает приёмки владельца
+
+**Спека:** docs/specs/phase-1/kernel-core.md — согласована (2026-12-15).
+**Тесты:** acceptance `scripts/verify-kernel.sh` — красный до (2/6: харнессы не компилировались, kernel-soak отсутствовал), зелёный после **6/6**: build; BehaviorKernelTest (аффинность шарда по имени потока, стаггер ≥20 мс, busy-skip, изоляция падающего бота, suspend ровно по MAX_CONSECUTIVE_FAILS, overrun-счётчик, shutdown); TickMonitorTest (p50/p95/max на известной выборке, overruns, атомарный экспорт); AC4a — выключенный флаг: чистый бут без артефактов BotAI; AC4b — 100 hot-ботов 30 мин через living-measure: **p50=0 мс, p95=0 мс**, 0 SEVERE/FATAL; AC4c — хирургический diff (botai/** + 1 строка GameServer).
+**Реализация:** `kernel/BehaviorKernel` (шарды BotAI-N, стаггер, busy-skip, per-bot изоляция+suspend, LOD-перепланирование), `kernel/BotHandle/TickContext/TickRoster` (game-free; ростер — crash-proof sync + heartbeat), `observe/TickMonitor` (кольцевые выборки, p50/p95/max, overruns/failures, атомарный BotAi-ticks.txt), `kernel/BotAiBootstrap` + 1 строка в GameServer, ключ `botAiEnabled` (дефолт False). Коммиты: [TESTS] (красный, см. историю) → 64f81032 (реализация).
+**События/правки тестов после красного:** (1) word-splitting на пробеле пути сервера в verify-kernel (массив источников); (2) путь classpath `../build`; (3) ассерт overruns 95≠100 — мой тест ошибся в математике выборки; (4) shutdown-ассерт — поллинг до 2 с (daemon-потоки умирают не мгновенно); (5) stale BotAi-ticks.txt чистится перед AC4a. Критерии не ослаблялись.
+**Ключевое открытие Wi:** `HandoffAllHot` требует живого игрока онлайн — см. «Важное уточнение Фазы 0» выше; стенд-система переведена на `living-measure` (штатный путь `setBotHot`). Первая 30-мин попытка AC4b дала 0 тиков — ростер молчал; после living-measure — 1024+ сэмпла L0 за 4 мин.
+**Регресс фазы:** `tests/run_all.sh` — базлайн (2 pre-existing FAIL; BehaviorKernelTest/TickMonitorTest в Java-стадии PASS).
+**Дальше:** Wi 1.2 l0-fsm — спека на согласование; вопрос владельцу п.6 (тайминг перепрогона geo-probe).
