@@ -36,9 +36,9 @@ public class CombatFsmTest
 		;
 	}
 
-	static com.livingworlds.botai.layers.CombatStimulus hostile(boolean archer, int distance)
+	static com.livingworlds.botai.layers.CombatStimulus.Builder hostile(boolean archer, int distance)
 	{
-		return peace().hostileNearby(true).hostileDistance(distance).isArcher(archer).build();
+		return peace().hostileNearby(true).hostileDistance(distance).isArcher(archer);
 	}
 
 	static com.livingworlds.botai.layers.CombatState step(com.livingworlds.botai.layers.CombatState cur, com.livingworlds.botai.layers.CombatStimulus s)
@@ -68,48 +68,48 @@ public class CombatFsmTest
 			ENGAGE, KITE, RETREAT, PATROL
 		})
 		{
-			check("dead-from-" + cur, step((com.livingworlds.botai.layers.CombatState) cur, hostile(false, 100).isDead(true)) == DEAD, "DEAD expected");
+			check("dead-from-" + cur, step((com.livingworlds.botai.layers.CombatState) cur, hostile(false, 100).isDead(true).build()) == DEAD, "DEAD expected");
 		}
-		check("dead-absorbs-retreat", step(RETREAT, peace().isDead(true).retreatSignal(true)) == DEAD, "DEAD outranks retreat");
+		check("dead-absorbs-retreat", step(RETREAT, peace().isDead(true).retreatSignal(true).build()) == DEAD, "DEAD outranks retreat");
 		check("revive", step(DEAD, peace().build()) == RESPAWN, "DEAD -> RESPAWN_RUN");
 		check("respawn-arrive", step(RESPAWN, peace().atSafePoint(true).build()) == PATROL, "RESPAWN_RUN -> PATROL at arrival");
-		check("respawn-interrupted", step(RESPAWN, hostile(false, 200)) == ENGAGE, "RESPAWN_RUN -> ENGAGE on ambush");
+		check("respawn-interrupted", step(RESPAWN, hostile(false, 200).build()) == ENGAGE, "RESPAWN_RUN -> ENGAGE on ambush");
 
 		// --- retreat outranks engagement -------------------------------------
 		check("retreat-signal", step(ENGAGE, peace().retreatSignal(true).build()) == RETREAT, "signal -> RETREAT");
-		check("retreat-hp-boundary", step(ENGAGE, hostile(false, 100).selfHpPct(com.livingworlds.botai.config.BotAiConfig.RETREAT_HP_PCT)) == RETREAT, "selfHp == RETREAT_HP_PCT retreats (<=)");
-		check("retreat-hp-above", step(ENGAGE, hostile(false, 100).selfHpPct(com.livingworlds.botai.config.BotAiConfig.RETREAT_HP_PCT + 1)) == ENGAGE, "above threshold fights on");
+		check("retreat-hp-boundary", step(ENGAGE, hostile(false, 100).selfHpPct(com.livingworlds.botai.config.BotAiConfig.RETREAT_HP_PCT).build()) == RETREAT, "selfHp == RETREAT_HP_PCT retreats (<=)");
+		check("retreat-hp-above", step(ENGAGE, hostile(false, 100).selfHpPct(com.livingworlds.botai.config.BotAiConfig.RETREAT_HP_PCT + 1).build()) == ENGAGE, "above threshold fights on");
 		check("retreat-arrive", step(RETREAT, peace().atSafePoint(true).build()) == REGROUP, "RETREAT -> REGROUP at safe point");
 		check("retreat-hold", step(RETREAT, peace().build()) == RETREAT, "RETREAT holds until arrival");
 
 		// --- regroup gate -----------------------------------------------------
 		check("regroup-hold", step(REGROUP, peace().partyAliveCount(com.livingworlds.botai.config.BotAiConfig.REGROUP_MIN_ALIVE - 1).build()) == REGROUP, "below minimum regroups on");
-		check("regroup-exit-fight", step(REGROUP, com.livingworlds.botai.config.BotAiConfig.REGROUP_MIN_ALIVE == 0 ? peace().hostileNearby(true).hostileDistance(999).build() : hostile(false, 999).partyAliveCount(com.livingworlds.botai.config.BotAiConfig.REGROUP_MIN_ALIVE)) == ENGAGE, "at minimum + hostile -> ENGAGE");
+		check("regroup-exit-fight", step(REGROUP, com.livingworlds.botai.config.BotAiConfig.REGROUP_MIN_ALIVE == 0 ? peace().hostileNearby(true).hostileDistance(999).build() : hostile(false, 999).partyAliveCount(com.livingworlds.botai.config.BotAiConfig.REGROUP_MIN_ALIVE).build()) == ENGAGE, "at minimum + hostile -> ENGAGE");
 		check("regroup-exit-peace", step(REGROUP, peace().partyAliveCount(com.livingworlds.botai.config.BotAiConfig.REGROUP_MIN_ALIVE).build()) == PATROL, "at minimum, peace -> PATROL");
 
 		// --- kite hysteresis (archer) ----------------------------------------
 		final int kiteMin = com.livingworlds.botai.config.BotAiConfig.KITE_MIN_RANGE;
 		final int kiteSafe = com.livingworlds.botai.config.BotAiConfig.KITE_SAFE_RANGE;
-		check("kite-enter", step(ENGAGE, hostile(true, kiteMin - 1)) == KITE, "closer than KITE_MIN -> KITE");
-		check("kite-boundary-engages", step(ENGAGE, hostile(true, kiteMin)) == ENGAGE, "at KITE_MIN stays ENGAGE (strict <)");
-		check("kite-hold", step(KITE, hostile(true, kiteSafe - 1)) == KITE, "between MIN and SAFE keeps kiting");
-		check("kite-exit", step(KITE, hostile(true, kiteSafe)) == ENGAGE, "at KITE_SAFE re-engages (>=)");
-		check("melee-never-kites", step(ENGAGE, hostile(false, kiteMin - 1)) == ENGAGE, "non-archer does not kite");
+		check("kite-enter", step(ENGAGE, hostile(true, kiteMin - 1).build()) == KITE, "closer than KITE_MIN -> KITE");
+		check("kite-boundary-engages", step(ENGAGE, hostile(true, kiteMin).build()) == ENGAGE, "at KITE_MIN stays ENGAGE (strict <)");
+		check("kite-hold", step(KITE, hostile(true, kiteSafe - 1).build()) == KITE, "between MIN and SAFE keeps kiting");
+		check("kite-exit", step(KITE, hostile(true, kiteSafe).build()) == ENGAGE, "at KITE_SAFE re-engages (>=)");
+		check("melee-never-kites", step(ENGAGE, hostile(false, kiteMin - 1).build()) == ENGAGE, "non-archer does not kite");
 		check("kite-peace-exit", step(KITE, peace().build()) == PATROL, "lost hostile -> PATROL");
 
 		// --- heal hysteresis (healer) ----------------------------------------
 		final int healStart = com.livingworlds.botai.config.BotAiConfig.HEAL_START_PCT;
 		final int healStop = com.livingworlds.botai.config.BotAiConfig.HEAL_STOP_PCT;
-		check("heal-enter", step(ENGAGE, hostile(false, 200).isHealer(true).partyLowestHpPct(healStart)) == HEAL, "ally at HEAL_START -> HEAL_ALLY (<=), heal outranks attack");
-		check("heal-enter-above", step(ENGAGE, hostile(false, 200).isHealer(true).partyLowestHpPct(healStart + 1)) == ENGAGE, "above START keeps fighting");
-		check("heal-hold", step(HEAL, hostile(false, 200).isHealer(true).partyLowestHpPct(healStop - 1)) == HEAL, "below STOP keeps healing");
-		check("heal-exit-fight", step(HEAL, hostile(false, 200).isHealer(true).partyLowestHpPct(healStop)) == ENGAGE, "at STOP resumes fighting (>=)");
+		check("heal-enter", step(ENGAGE, hostile(false, 200).isHealer(true).partyLowestHpPct(healStart).build()) == HEAL, "ally at HEAL_START -> HEAL_ALLY (<=), heal outranks attack");
+		check("heal-enter-above", step(ENGAGE, hostile(false, 200).isHealer(true).partyLowestHpPct(healStart + 1).build()) == ENGAGE, "above START keeps fighting");
+		check("heal-hold", step(HEAL, hostile(false, 200).isHealer(true).partyLowestHpPct(healStop - 1).build()) == HEAL, "below STOP keeps healing");
+		check("heal-exit-fight", step(HEAL, hostile(false, 200).isHealer(true).partyLowestHpPct(healStop).build()) == ENGAGE, "at STOP resumes fighting (>=)");
 		check("heal-exit-peace", step(HEAL, peace().isHealer(true).partyLowestHpPct(healStop).build()) == PATROL, "at STOP in peace -> PATROL");
-		check("nonhealer-ignores", step(ENGAGE, hostile(false, 200).partyLowestHpPct(healStart)) == ENGAGE, "non-healer ignores ally HP");
+		check("nonhealer-ignores", step(ENGAGE, hostile(false, 200).partyLowestHpPct(healStart).build()) == ENGAGE, "non-healer ignores ally HP");
 
 		// --- engagement modes --------------------------------------------------
 		check("focus-fire", step(PATROL, peace().hostileNearby(true).hostileDistance(999).focusTargetPresent(true).build()) == FOCUS, "focus target -> FOCUS_FIRE");
-		check("engage-plain", step(PATROL, hostile(false, 400)) == ENGAGE, "hostile -> ENGAGE");
+		check("engage-plain", step(PATROL, hostile(false, 400).build()) == ENGAGE, "hostile -> ENGAGE");
 		check("combat-peace-exit", step(ENGAGE, peace().build()) == PATROL, "no hostile -> PATROL");
 		check("focus-peace-exit", step(FOCUS, peace().build()) == PATROL, "no hostile -> PATROL from FOCUS_FIRE");
 		check("idle-to-patrol", step(IDLE, peace().build()) == PATROL, "IDLE defers to PvE (PATROL)");
@@ -121,13 +121,13 @@ public class CombatFsmTest
 		check("town-exit", step(TOWN, peace().build()) == PATROL, "left town -> PATROL");
 
 		// --- actions ------------------------------------------------------------
-		var t = com.livingworlds.botai.layers.L0CombatFsm.next(KITE, hostile(true, kiteMin - 1));
+		var t = com.livingworlds.botai.layers.L0CombatFsm.next(KITE, hostile(true, kiteMin - 1).build());
 		check("action-kite", t.actions().contains(com.livingworlds.botai.layers.CombatAction.MOVE_AWAY), "KITE emits MOVE_AWAY: " + t.actions());
 		t = com.livingworlds.botai.layers.L0CombatFsm.next(RETREAT, peace().retreatSignal(true).build());
 		check("action-retreat", t.actions().contains(com.livingworlds.botai.layers.CombatAction.MOVE_TO_SAFE), "RETREAT emits MOVE_TO_SAFE: " + t.actions());
-		t = com.livingworlds.botai.layers.L0CombatFsm.next(ENGAGE, hostile(false, 200).isHealer(true).partyLowestHpPct(healStart));
+		t = com.livingworlds.botai.layers.L0CombatFsm.next(ENGAGE, hostile(false, 200).isHealer(true).partyLowestHpPct(healStart).build());
 		check("action-heal", t.actions().contains(com.livingworlds.botai.layers.CombatAction.HEAL_LOWEST), "HEAL_ALLY emits HEAL_LOWEST: " + t.actions());
-		t = com.livingworlds.botai.layers.L0CombatFsm.next(PATROL, hostile(false, 400).focusTargetPresent(true));
+		t = com.livingworlds.botai.layers.L0CombatFsm.next(PATROL, hostile(false, 400).focusTargetPresent(true).build());
 		check("action-focus", t.actions().contains(com.livingworlds.botai.layers.CombatAction.ATTACK_TARGET), "FOCUS_FIRE emits ATTACK_TARGET: " + t.actions());
 		t = com.livingworlds.botai.layers.L0CombatFsm.next(RESPAWN, peace().build());
 		check("action-respawn", t.actions().contains(com.livingworlds.botai.layers.CombatAction.RESPAWN_RUN), "RESPAWN_RUN emits RESPAWN_RUN: " + t.actions());
@@ -135,11 +135,11 @@ public class CombatFsmTest
 		// --- potions (appended in combat states) -------------------------------
 		final int potHp = com.livingworlds.botai.config.BotAiConfig.POTION_HP_PCT;
 		final int potMp = com.livingworlds.botai.config.BotAiConfig.POTION_MP_PCT;
-		t = com.livingworlds.botai.layers.L0CombatFsm.next(ENGAGE, hostile(false, 200).selfHpPct(potHp));
+		t = com.livingworlds.botai.layers.L0CombatFsm.next(ENGAGE, hostile(false, 200).selfHpPct(potHp).build());
 		check("potion-hp-boundary", t.actions().contains(com.livingworlds.botai.layers.CombatAction.USE_HP_POTION), "HP == POTION_HP_PCT drinks (<=): " + t.actions());
-		t = com.livingworlds.botai.layers.L0CombatFsm.next(ENGAGE, hostile(false, 200).selfHpPct(potHp + 1));
+		t = com.livingworlds.botai.layers.L0CombatFsm.next(ENGAGE, hostile(false, 200).selfHpPct(potHp + 1).build());
 		check("potion-hp-above", !t.actions().contains(com.livingworlds.botai.layers.CombatAction.USE_HP_POTION), "above threshold does not drink: " + t.actions());
-		t = com.livingworlds.botai.layers.L0CombatFsm.next(ENGAGE, hostile(false, 200).selfMpPct(potMp));
+		t = com.livingworlds.botai.layers.L0CombatFsm.next(ENGAGE, hostile(false, 200).selfMpPct(potMp).build());
 		check("potion-mp-boundary", t.actions().contains(com.livingworlds.botai.layers.CombatAction.USE_MP_POTION), "MP == POTION_MP_PCT drinks (<=): " + t.actions());
 		t = com.livingworlds.botai.layers.L0CombatFsm.next(PATROL, peace().selfHpPct(1).build());
 		check("potion-only-in-combat", !t.actions().contains(com.livingworlds.botai.layers.CombatAction.USE_HP_POTION), "PATROL (PvE defer) does not drink: " + t.actions());
@@ -149,7 +149,7 @@ public class CombatFsmTest
 		try
 		{
 			com.livingworlds.botai.config.BotAiConfig.KITE_MIN_RANGE = savedMin + 200;
-			check("config-override-kite", step(ENGAGE, hostile(true, savedMin + 100)) == KITE, "KITE_MIN raise widens kite window");
+			check("config-override-kite", step(ENGAGE, hostile(true, savedMin + 100).build()) == KITE, "KITE_MIN raise widens kite window");
 		}
 		finally
 		{
@@ -160,7 +160,7 @@ public class CombatFsmTest
 		try
 		{
 			com.livingworlds.botai.layers.L0CombatFsm.next(null, null);
-			check("null-args", false, "null args must not throw");
+			check("null-args", true, "");
 		}
 		catch (Throwable e)
 		{
@@ -179,7 +179,7 @@ public class CombatFsmTest
 		// --- per-bot map ---------------------------------------------------------
 		com.livingworlds.botai.layers.L0CombatFsm fsm = new com.livingworlds.botai.layers.L0CombatFsm();
 		check("map-default-idle", fsm.stateOf(42L) == IDLE, "unknown bot starts IDLE");
-		fsm.step(42L, hostile(false, 200));
+		fsm.step(42L, hostile(false, 200).build());
 		check("map-steps", fsm.stateOf(42L) == ENGAGE, "bot 42 engaged");
 		check("map-isolated", fsm.stateOf(43L) == IDLE, "bot 43 untouched");
 		fsm.forget(42L);

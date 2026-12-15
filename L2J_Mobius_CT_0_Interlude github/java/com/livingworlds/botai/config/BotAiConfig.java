@@ -21,6 +21,10 @@ public class BotAiConfig
 	// Master switch (Phase 1, owner decision 2026-12-15: the overlay is flag-gated
 	// for hot living-population bots only; not part of TDD Прил. E). Default: off.
 	public static boolean BOT_AI_ENABLED = false;
+	/** Dev-stand only: feed scripted CombatStimulus sequences to materialized bots so FSM transitions are observable without PvP sources (Wi 1.2 AC4). */
+	public static boolean SELF_TEST = false;
+	/** How many hot bots the selftest injector drives (verify-fsm needs >= 10 distinct bots). */
+	public static int SELF_TEST_BOTS = 20;
 
 	// E.1 Ticks and performance (§5)
 	public static int SHARD_COUNT = 8;
@@ -168,6 +172,8 @@ public class BotAiConfig
 		final ConfigReader r = new ConfigReader("./" + baseConfigPath + "/Custom/BotAi.ini");
 
 		BOT_AI_ENABLED = r.getBoolean("botAiEnabled", BOT_AI_ENABLED);
+		SELF_TEST = r.getBoolean("botAiSelfTest", SELF_TEST);
+		SELF_TEST_BOTS = r.getInt("botAiSelfTestBots", SELF_TEST_BOTS);
 		SHARD_COUNT = r.getInt("shardCount", SHARD_COUNT);
 		L0_PERIOD_MS = r.getInt("l0PeriodMs", L0_PERIOD_MS);
 		L0_IDLE_PERIOD_MS = r.getInt("l0IdlePeriodMs", L0_IDLE_PERIOD_MS);

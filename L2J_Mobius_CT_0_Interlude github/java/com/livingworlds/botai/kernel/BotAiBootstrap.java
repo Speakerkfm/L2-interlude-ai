@@ -1,15 +1,28 @@
 package com.livingworlds.botai.kernel;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
 
+import org.l2jmobius.gameserver.ai.Intention;
+import org.l2jmobius.gameserver.geoengine.GeoEngine;
+import org.l2jmobius.gameserver.handler.ItemHandler;
+import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.model.Location;
+import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
-import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.model.item.instance.Item;
 
 import com.livingworlds.botai.config.BotAiConfig;
+import com.livingworlds.botai.layers.CombatAction;
+import com.livingworlds.botai.layers.CombatState;
+import com.livingworlds.botai.layers.CombatStimulus;
+import com.livingworlds.botai.layers.L0CombatFsm;
+import com.livingworlds.botai.layers.SelfTestScripts;
 import com.livingworlds.botai.observe.TickMonitor;
 
 /**
@@ -30,6 +43,8 @@ public final class BotAiBootstrap
 	private static TickRoster _roster;
 	private static TickMonitor _monitor;
 	private static ScheduledThreadPoolExecutor _exporter;
+	private static L0CombatFsm _l0;
+	private static ScheduledThreadPoolExecutor _selfTest;
 
 	private BotAiBootstrap()
 	{
@@ -43,6 +58,7 @@ public final class BotAiBootstrap
 			return;
 		}
 		_monitor = new TickMonitor();
+		_l0 = new L0CombatFsm();
 		_kernel = new BehaviorKernel(_monitor);
 		_roster = new TickRoster(BotAiBootstrap::hotBots, LivingBotAdapter::new, _kernel, 5000L);
 		final java.nio.file.Path export = java.nio.file.Path.of("log", "BotAi-ticks.txt");
@@ -65,6 +81,56 @@ public final class BotAiBootstrap
 			}
 		}, 30, 30, TimeUnit.SECONDS);
 		LOGGER.info("BotAi: enabled (" + BotAiConfig.SHARD_COUNT + " shards, L0 " + BotAiConfig.L0_PERIOD_MS + "/" + BotAiConfig.L0_IDLE_PERIOD_MS + " ms)");
+		if (BotAiConfig.SELF_TEST)
+		{
+			startSelfTest();
+		}
+	}
+
+	/**
+	 * Dev-stand only (Wi 1.2 AC4): walks scripted stimuli through a private FSM
+	 * for the first SELF_TEST_BOTS materialized bots and logs every transition.
+	 * With selftest on, the adapter tick stays dormant so one driver owns the
+	 * evidence. A throwing task would be cancelled silently by the executor —
+	 * same lesson as the roster: never die.
+	 */
+	private static void startSelfTest()
+	{
+		final L0CombatFsm fsm = new L0CombatFsm();
+		final AtomicLong tick = new AtomicLong();
+		_selfTest = new ScheduledThreadPoolExecutor(1, r ->
+		{
+			final Thread t = new Thread(r, "BotAi-SelfTest");
+			t.setDaemon(true);
+			return t;
+		});
+		_selfTest.setRemoveOnCancelPolicy(true);
+		_selfTest.scheduleWithFixedDelay(() ->
+		{
+			try
+			{
+				final long n = tick.getAndIncrement();
+				int driven = 0;
+				for (Map.Entry<Long, Player> e : hotBots().entrySet())
+				{
+					if (driven++ >= BotAiConfig.SELF_TEST_BOTS)
+					{
+						break;
+					}
+					final Player bot = e.getValue();
+					final List<CombatStimulus> script = SelfTestScripts.SCRIPTS.get(SelfTestScripts.scriptFor(e.getKey()));
+					final CombatStimulus stimulus = script.get((int) (n % script.size()));
+					final CombatState before = fsm.stateOf(e.getKey());
+					final L0CombatFsm.Transition t = fsm.step(e.getKey(), stimulus);
+					LOGGER.info("BotAi FSM selftest bot=" + bot.getName() + " " + before + " -> " + t.state() + " actions=" + t.actions());
+				}
+			}
+			catch (Throwable th)
+			{
+				LOGGER.warning("BotAi selftest tick failed: " + th);
+			}
+		}, 15, 5, TimeUnit.SECONDS);
+		LOGGER.info("BotAi: FSM selftest on (" + BotAiConfig.SELF_TEST_BOTS + " bots, " + SelfTestScripts.SCRIPTS.size() + " scripts)");
 	}
 
 	public static synchronized void shutdown()
@@ -80,6 +146,10 @@ public final class BotAiBootstrap
 		if (_exporter != null)
 		{
 			_exporter.shutdownNow();
+		}
+		if (_selfTest != null)
+		{
+			_selfTest.shutdownNow();
 		}
 	}
 
@@ -130,7 +200,161 @@ public final class BotAiBootstrap
 		@Override
 		public void tick(TickContext ctx)
 		{
-			// Wi 1.2+: L0 FSM. Wi 1.1 proves scheduling/monitoring only.
+			final Player player = hotBots().get(_id);
+			if (player == null)
+			{
+				_l0.forget(_id); // detached: a later attach restarts clean
+				return;
+			}
+			if (BotAiConfig.SELF_TEST || !player.isOnline())
+			{
+				return; // selftest owns the FSM evidence; Wi 1.1 proved scheduling alone
+			}
+			final L0CombatFsm.Transition t = _l0.step(_id, buildStimulus(player));
+			execute(player, t);
+		}
+
+		/** Distills the Player/Party world into the FSM's plain stimulus. */
+		private CombatStimulus buildStimulus(Player player)
+		{
+			final CombatStimulus.Builder b = CombatStimulus.builder()
+				.isDead(player.isDead())
+				.selfHpPct(pct(player.getCurrentHp(), player.getMaxHp()))
+				.selfMpPct(pct(player.getCurrentMp(), player.getMaxMp()))
+				.isArcher(ARCHER_CLASS_IDS.contains(player.getBaseClass()))
+				.isHealer(HEALER_CLASS_IDS.contains(player.getBaseClass()));
+			// Hostility is an L1 legality question — Wi 1.3 wires it in; until
+			// then the PvP contour stays dormant on the real stand.
+			final Party party = player.getParty();
+			if (party != null)
+			{
+				int lowest = 100;
+				int alive = 0;
+				for (Player member : party.getMembers())
+				{
+					if ((member != null) && !member.isDead())
+					{
+						alive++;
+						lowest = Math.min(lowest, pct(member.getCurrentHp(), member.getMaxHp()));
+					}
+				}
+				b.partyLowestHpPct(lowest).partyAliveCount(alive);
+			}
+			else
+			{
+				b.partyLowestHpPct(pct(player.getCurrentHp(), player.getMaxHp())).partyAliveCount(player.isDead() ? 0 : 1);
+			}
+			return b.build();
+		}
+
+		/** Maps FSM actions onto existing engine paths; un-wired casts are Wi 1.4. */
+		private void execute(Player player, L0CombatFsm.Transition t)
+		{
+			for (CombatAction action : t.actions())
+			{
+				switch (action)
+				{
+					case MOVE_AWAY:
+					case MOVE_TO_SAFE:
+						moveAwayFromNearestHostile(player);
+						break;
+					case USE_HP_POTION:
+						drinkPotion(player, HP_POTION_IDS);
+						break;
+					case USE_MP_POTION:
+						drinkPotion(player, MP_POTION_IDS);
+						break;
+					case ATTACK_TARGET:
+					case ASSIST_FOCUS:
+					case HEAL_LOWEST:
+					case RESPAWN_RUN:
+						// Wi 1.4: casts/assist/focus via PhantomCombatActions with
+						// the L1-legal target; respawn stays with living-pop's own flow.
+						LOGGER.fine("BotAi L0 defers " + action + " for " + player.getName() + " (Wi 1.4)");
+						break;
+					default:
+						break; // NONE
+				}
+			}
+		}
+
+		private void moveAwayFromNearestHostile(Player player)
+		{
+			// Nearest other player outside our party; L1 (Wi 1.3) replaces this
+			// scan with the legality-filtered target. Dormant on the dev stand.
+			final Player[] nearest =
+			{
+				null
+			};
+			final int[] best =
+			{
+				Integer.MAX_VALUE
+			};
+			World.getInstance().forEachVisibleObjectInRange(player, Player.class, BotAiConfig.ATTENTION_RADIUS, p ->
+			{
+				if ((p != player) && (p.getClient() != null) && ((player.getParty() == null) || (player.getParty().getMembers() == null) || !player.getParty().getMembers().contains(p)))
+				{
+					final int d = (int) player.calculateDistance2D(p);
+					if (d < best[0])
+					{
+						best[0] = d;
+						nearest[0] = p;
+					}
+				}
+			});
+			final Player hostile = nearest[0];
+			if (hostile == null)
+			{
+				return;
+			}
+			final int dx = player.getX() - hostile.getX();
+			final int dy = player.getY() - hostile.getY();
+			final int run = BotAiConfig.KITE_SAFE_RANGE - best[0];
+			if ((dx == 0) && (dy == 0))
+			{
+				return;
+			}
+			final int len = (int) Math.sqrt((dx * (long) dx) + (dy * (long) dy)) | 1; // |1: no zero length
+			player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, new Location(player.getX() + ((dx * run) / len), player.getY() + ((dy * run) / len), player.getZ())));
+		}
+
+		/** Same item-handler path the build's own party support uses (map §8). */
+		private void drinkPotion(Player player, int[] itemIds)
+		{
+			for (int id : itemIds)
+			{
+				final Item potion = player.getInventory().getItemByItemId(id);
+				if ((potion == null) || (potion.getCount() <= 0) || (potion.getEtcItem() == null) || !player.getInventory().canManipulateWithItemId(id))
+				{
+					continue;
+				}
+				final var handler = ItemHandler.getInstance().getHandler(potion.getEtcItem());
+				if ((handler != null) && potion.getTemplate().checkCondition(player, player, false) && (player.getItemRemainingReuseTime(potion.getObjectId()) <= 0))
+				{
+					if (handler.onItemUse(player, potion, false) && (potion.getReuseDelay() > 0))
+					{
+						player.addTimeStampItem(potion, potion.getReuseDelay());
+					}
+					return;
+				}
+			}
+		}
+
+		private static int pct(double current, double max)
+		{
+			return (max <= 0) ? 100 : (int) Math.round((current * 100.0) / max);
 		}
 	}
+
+	/** Interlude second-class ids; living bots are leveled past first class (approximation until Wi 1.4 roles). */
+	private static final java.util.Set<Integer> ARCHER_CLASS_IDS = java.util.Set.of(8, 23, 35); // Hawkeye, Silver Ranger, Phantom Ranger
+	private static final java.util.Set<Integer> HEALER_CLASS_IDS = java.util.Set.of(15, 16, 17, 29, 30, 43, 44); // Cleric line, Shillien Oracle line, Oracle line
+	private static final int[] HP_POTION_IDS =
+	{
+		1539, 1061, 1060
+	}; // Greater Healing, Healing, Lesser Healing
+	private static final int[] MP_POTION_IDS =
+	{
+		728, 726
+	}; // Mana Potion, Lesser
 }

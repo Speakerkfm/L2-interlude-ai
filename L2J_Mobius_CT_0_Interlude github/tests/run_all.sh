@@ -32,6 +32,11 @@ fi
 # main class name in JAVA_MAIN_CLASSES.
 PROD_SOURCES=(
 	"java/com/livingworlds/botai/config/BotAiConfig.java"
+	"java/com/livingworlds/botai/layers/CombatState.java"
+	"java/com/livingworlds/botai/layers/CombatAction.java"
+	"java/com/livingworlds/botai/layers/CombatStimulus.java"
+	"java/com/livingworlds/botai/layers/L0CombatFsm.java"
+	"java/com/livingworlds/botai/layers/SelfTestScripts.java"
 	"java/com/livingworlds/botai/kernel/BehaviorKernel.java"
 	"java/com/livingworlds/botai/kernel/BotHandle.java"
 	"java/com/livingworlds/botai/kernel/TickContext.java"
@@ -248,6 +253,8 @@ JAVA_MAIN_CLASSES=(
 	"BotAiConfigTest"
 	"BehaviorKernelTest"
 	"TickMonitorTest"
+	"CombatFsmTest"
+	"PotionThresholdsTest"
 	"ConfigUpdatesTest"
 	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"

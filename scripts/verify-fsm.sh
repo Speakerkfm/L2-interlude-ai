@@ -57,6 +57,11 @@ fi
 
 # --- AC4: stand smoke with selftest injector ---------------------------------
 SMOKE_MINUTES="${WI12_MINUTES:-15}"
+# Config cleanliness is "the run left them as it found them" (the Wi's own new
+# ini keys are legitimately uncommitted until the IMPL commit), so pin hashes.
+CONFIG_FILES=("$SERVER/dist/game/modules/living-population/config/module.ini" "$SERVER/dist/game/modules/living-measure/config/module.ini" "$SERVER/dist/game/config/Custom/BotAi.ini")
+config_hash() { shasum -a 256 "${CONFIG_FILES[@]}" | cut -d' ' -f1-99 | shasum -a 256 | cut -d' ' -f1; }
+CONFIG_BEFORE=$(config_hash)
 if SELFTEST=1 "$ROOT/scripts/kernel-soak.sh" "$SMOKE_MINUTES" >/tmp/wi12-smoke.log 2>&1; then
 	SOAK_LOG="$ROOT/logs/kernel-soak/game-stdout.log"
 	BOTS=$(grep -o "BotAi FSM selftest bot=[^ ]*" "$SOAK_LOG" | sort -u | wc -l | tr -d ' ')
@@ -87,10 +92,11 @@ if git -C "$ROOT" diff --quiet main -- \
 else
 	fail "AC5: java/ touched outside botai/** (see git diff main -- java)"
 fi
-if git -C "$ROOT" diff --quiet -- "$SERVER/dist/game/modules" "$SERVER/dist/game/config" 2>/dev/null; then
+CONFIG_AFTER=$(config_hash)
+if [ "$CONFIG_BEFORE" = "$CONFIG_AFTER" ]; then
 	ok "AC5 configs restored clean after smoke"
 else
-	fail "AC5: module/config files left dirty after smoke"
+	fail "AC5: configs changed by the smoke run (restore trap failed)"
 fi
 
 echo "== result: $FAILURES failure(s) =="
