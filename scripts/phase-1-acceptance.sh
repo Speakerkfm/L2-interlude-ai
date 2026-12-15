@@ -16,7 +16,19 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WORK="$(mktemp -d /tmp/phase1-accept.XXXXXX)"
+trap 'rm -rf "$WORK"' EXIT
 SERVER="$ROOT/L2J_Mobius_CT_0_Interlude github"
+
+# The stand is single-slot: one game port, one dev schema. Overlapping runs
+# kill each other's servers (incident: the 1h acceptance's geo cleanup shot
+# the 4h soak's server mid-run). Lock it for the whole acceptance.
+exec 9>/tmp/l2-stand.lock
+if ! flock -n 9; then
+	echo "[FAIL] another stand run holds /tmp/l2-stand.lock"
+	exit 1
+fi
+
 JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@25}"
 export PATH="$JAVA_HOME/bin:$PATH"
 PHASE1_MINUTES="${PHASE1_MINUTES:-60}"
@@ -32,17 +44,17 @@ TCLS="$SERVER/build/test-classes"
 mkdir -p "$TCLS"
 SOURCES=("$SERVER"/java/com/livingworlds/botai/config/BotAiConfig.java "$SERVER"/java/com/livingworlds/botai/layers/*.java "$SERVER"/java/com/livingworlds/botai/events/*.java "$SERVER"/java/com/livingworlds/botai/kernel/BehaviorKernel.java "$SERVER"/java/com/livingworlds/botai/kernel/BotHandle.java "$SERVER"/java/com/livingworlds/botai/kernel/TickContext.java "$SERVER"/java/com/livingworlds/botai/kernel/TickRoster.java "$SERVER"/java/com/livingworlds/botai/observe/TickMonitor.java)
 TESTS=(BehaviorKernelTest TickMonitorTest CombatFsmTest PotionThresholdsTest L1ScoringTest FocusBusTest DisciplineTest RetreatSignalTest OverkillTest SafePointTest PursuitTest EventBusTest BotAiConfigTest)
-if javac -cp "$ROOT/build/dist/libs/*" -d "$TCLS" "${SOURCES[@]}" "$SERVER"/tests/java/*.java >/tmp/p18-javac.log 2>&1; then
+if javac -cp "$ROOT/build/dist/libs/*" -d "$TCLS" "${SOURCES[@]}" "$SERVER"/tests/java/*.java >"$WORK"/p18-javac.log 2>&1; then
 	ALL_PASS=1
 	for t in "${TESTS[@]}"; do
-		if ! (cd "$SERVER" && java -cp "build/test-classes:../build/dist/libs/GameServer.jar" "$t" >/tmp/p18-$t.log 2>&1); then
+		if ! (cd "$SERVER" && java -cp "build/test-classes:../build/dist/libs/GameServer.jar" "$t" >"$WORK"/p18-$t.log 2>&1); then
 			ALL_PASS=0
 			fail "Stage A: $t"
 		fi
 	done
 	[ "$ALL_PASS" = 1 ] && ok "Stage A: all ${#TESTS[@]} harnesses green"
 else
-	fail "Stage A: compile failed (see /tmp/p18-javac.log)"
+	fail "Stage A: compile failed (see "$WORK"/p18-javac.log)"
 fi
 
 # --- Stage B: watchdog soak ----------------------------------------------------
@@ -111,7 +123,7 @@ watchdog_check() {
 }
 
 echo "Stage B: ${PHASE1_MINUTES}-min watchdog soak starting"
-ASSIST=1 "$ROOT/scripts/kernel-soak.sh" "$PHASE1_MINUTES" >/tmp/p18-soak.log 2>&1 &
+ASSIST=1 "$ROOT/scripts/kernel-soak.sh" "$PHASE1_MINUTES" >"$WORK"/p18-soak.log 2>&1 &
 SOAK_PID=$!
 sleep 90 # boot window: no ticks expected yet
 while kill -0 "$SOAK_PID" 2>/dev/null; do
@@ -137,7 +149,7 @@ fi
 
 # --- Stage C: geo re-probe in hot mode ------------------------------------------
 if [ "$RUN_GEO" = "1" ]; then
-	if "$ROOT/scripts/geo-probe.sh" "$GEO_MINUTES" >/tmp/p18-geo.log 2>&1; then
+	if "$ROOT/scripts/geo-probe.sh" "$GEO_MINUTES" >"$WORK"/p18-geo.log 2>&1; then
 		STUCK=$(python3 -c "import json;d=json.load(open('$ROOT/data/botai/geo-vetting.json'));print(len(d.get('blacklist',d.get('stuck',[]))))" 2>/dev/null || echo "parse-error")
 		if [ "$STUCK" = "0" ]; then
 			ok "Stage C: geo hot re-probe ${GEO_MINUTES} min, 0 stuck"
@@ -145,17 +157,17 @@ if [ "$RUN_GEO" = "1" ]; then
 			fail "Stage C: stuck=$STUCK (see data/botai/geo-vetting.json)"
 		fi
 	else
-		fail "Stage C: geo-probe failed (see /tmp/p18-geo.log)"
+		fail "Stage C: geo-probe failed (see "$WORK"/p18-geo.log)"
 	fi
 else
 	echo "Stage C skipped (RUN_GEO=0)"
 fi
 
 # --- Stage D: full regression ----------------------------------------------------
-if (cd "$SERVER" && JAVA_HOME="$JAVA_HOME" PATH="$JAVA_HOME/bin:$PWD/.venv/bin:$PATH" bash tests/run_all.sh >/tmp/p18-runall.log 2>&1); then
+if (cd "$SERVER" && JAVA_HOME="$JAVA_HOME" PATH="$JAVA_HOME/bin:$PWD/.venv/bin:$PATH" bash tests/run_all.sh >"$WORK"/p18-runall.log 2>&1); then
 	ok "Stage D: run_all fully green"
 else
-	BASELINE=$(grep -c "^  FAIL" /tmp/p18-runall.log || true)
+	BASELINE=$(grep -c "^  FAIL" "$WORK"/p18-runall.log || true)
 	if [ "$BASELINE" = "2" ]; then
 		ok "Stage D: run_all at documented baseline (2 pre-existing FAIL)"
 	else

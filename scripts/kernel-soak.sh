@@ -102,8 +102,13 @@ grep -q "BotAi: enabled" "$LOG" || { echo "kernel-soak: BotAi did not enable (ch
 echo "kernel-soak: booted with BotAi; ${MINUTES} minutes start now."
 
 KILL_AT=$((SECONDS + MINUTES * 60))
+DIED=0
 while [ $SECONDS -lt $KILL_AT ]; do
-	game_alive || { echo "kernel-soak: gameserver died mid-run" >&2; break; }
+	if ! game_alive; then
+		echo "kernel-soak: gameserver died mid-run" >&2
+		DIED=1
+		break
+	fi
 	sleep 30
 done
 
@@ -117,6 +122,7 @@ sleep 8
 pkill -KILL -f "headless.*GameServer\.jar" 2>/dev/null || true
 pkill -KILL -f "headless.*LoginServer\.jar" 2>/dev/null || true
 
+[ "$DIED" = "0" ] || { echo "kernel-soak: FAILED (gameserver died mid-run)" >&2; exit 1; }
 [ "$SEVERE" = "0" ] && [ "$FATAL" = "0" ] || exit 1
 [ -s "$SERVER/dist/game/log/BotAi-ticks.txt" ] || { echo "kernel-soak: BotAi-ticks.txt missing" >&2; exit 1; }
 echo "kernel-soak: OK"
