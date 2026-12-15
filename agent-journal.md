@@ -75,3 +75,12 @@
 - Wi 0.2 map-bot-core закрыт: `docs/codebase-map.md` (11 разделов + связывание), `scripts/verify-map.sh` красный→зелёный (93/93 файла). Коммиты a9b7769f, 1e33eb17.
 - Аудит выполнен 4 скаутами (spawn/AI/clan/infra) + собственное чтение LivingPopulationManager; ключевые находки и открытые вопросы — в карте и блоке «Вопросы владельцу» (пп. 3–4).
 - Дальше: REPORT-гейт Wi 0.2 у владельца + согласование спеки Wi 0.3 map-llm-persist.
+
+#### Отчёт Wi [PHASE-0.3] map-llm-persist — закрыт, ожидает приёмки владельца
+
+**Спека:** docs/specs/phase-0/map-llm-persist.md — согласована (2026-12-15).
+**Тесты:** acceptance `scripts/verify-map.sh` (расширен): красный до (4 FAIL — якоря llm/persist/tests + 0/4 секции), зелёный после (95/95 файла, 15 разделов, все якоря). Правка теста: безусловный ok → условный (косметика лога, критерии не менялись).
+**Реализация:** карта дополнена разделами 11–14: brain_service (единственный POST /chat на :5000; 7 провайдеров через OpenAI-протокол, ровно один активен, без роутинга/fallback-цепочки; вердикты §7.6: кэша/бюджетов/rate-limit НЕТ, лог — символы в консоль; fallback = тишина, «canned replies» из §1.1 TDD не подтверждены кодом); память реально `memory/fpc_memory.json` (не «memory.json»); админка — файловый канал (l2admin single-HTML, ServerCenterBridge → log/server-center.json); тесты — конвенция main()-харнессов tests/java/ без JUnit, `run_protocol.sh` хардкодит Linux JAVA_HOME; персистентность — DatabaseFactory (HikariCP), DAO-паттерн ColdBotDao, файловое состояние кланов в `dist/game/log/LivingPopulation-clans.txt`. Пробный smoke `run_all.sh` (AC3): Java все PASS, Node 8/8, Python 300/3 ошибок — все три в релизном тулинге test_publish_release.py (pre-existing, не чинится); ini-defaults drift тоже pre-existing на main. Установлен `.venv` (flask/openai/dotenv) для brain-тестов. Коммиты: edab81bc (тесты) → a951e0a3 (карта ч.2).
+**Отклонения от спеки:** нет. Противоречие скаутов по layout brain_service разрешено собственной проверкой (плоский пакет; core/java/js/protocol/server-center — подкаталоги tests/).
+**Регресс фазы:** verify-map.sh 7/7 OK; verify-stand.sh не запускался (стенд не менялся; AC4-инвариант нуля правок кода зелёный).
+**Дальше:** Wi 0.4 zone-anchors — спека на согласование.
