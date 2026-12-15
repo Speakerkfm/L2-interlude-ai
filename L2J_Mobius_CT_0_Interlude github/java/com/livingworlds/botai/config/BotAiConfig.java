@@ -35,6 +35,10 @@ public class BotAiConfig
 	public static int RETREAT_SAFE_DIST = 1500;
 	/** Arrival radius at the safe point that flips the stimulus's atSafePoint (Wi 1.5). */
 	public static int SAFE_POINT_RADIUS = 300;
+	/** Wi 1.7: jsonl event journal on/off (metrics of the phase rely on it). */
+	public static boolean EVENT_LOG_ENABLED = true;
+	/** Wi 1.7: rotate BotAi-events.jsonl to .1 beyond this size. */
+	public static int EVENT_LOG_MAX_BYTES = 10 * 1024 * 1024;
 
 	// E.1 Ticks and performance (§5)
 	public static int SHARD_COUNT = 8;
@@ -189,6 +193,8 @@ public class BotAiConfig
 		FOCUS_TTL_MS = r.getInt("focusTtlMs", FOCUS_TTL_MS);
 		RETREAT_SAFE_DIST = r.getInt("retreatSafeDist", RETREAT_SAFE_DIST);
 		SAFE_POINT_RADIUS = r.getInt("safePointRadius", SAFE_POINT_RADIUS);
+		EVENT_LOG_ENABLED = r.getBoolean("eventLogEnabled", EVENT_LOG_ENABLED);
+		EVENT_LOG_MAX_BYTES = r.getInt("eventLogMaxBytes", EVENT_LOG_MAX_BYTES);
 		SHARD_COUNT = r.getInt("shardCount", SHARD_COUNT);
 		L0_PERIOD_MS = r.getInt("l0PeriodMs", L0_PERIOD_MS);
 		L0_IDLE_PERIOD_MS = r.getInt("l0IdlePeriodMs", L0_IDLE_PERIOD_MS);
