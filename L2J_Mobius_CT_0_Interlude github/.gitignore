@@ -22,3 +22,6 @@
 # Generated at boot by living-population module
 /dist/game/modules/living-population/config/names.txt
 /dist/game/modules/living-population/config/titles.txt
+
+# Brain service Python venv (Wi 0.3 smoke)
+/.venv/

@@ -165,6 +165,57 @@ AI-видимость: `java/org/l2jmobius/gameserver/model/actor/Creature.java`
 
 ---
 
+## 11. brain_service — Python-сторона LLM (Wi 0.3)
+
+Пакет `brain_service/` — плоский (9 модулей, без подпакетов): `config.py`, `providers.py`, `routes.py`, `personas.py`, `memory.py`, `knowledge.py`, `contracts.py`, `diagnostics.py`, `__init__.py`; вход — `fpc_brain.py` (Flask, `127.0.0.1:5000`). Рефакторинг старого монолита: `fpc_brain.py` грузит knowledge + memory, поднимает Flask.
+
+**API:** единственный эндпоинт `POST /chat` (`brain_service/routes.py`): тело = текст сообщения, весь контекст — в X-заголовках (полный список: `X-FPC`, `X-Mode`, `X-Location`, `X-Human`, `X-Player`, `X-Activity`, `X-Deal`, `X-Role`, `X-Partied`, `X-Buddy-Level/Class/State`, `X-Bot-Level/Class/Race/Gear`, `X-Speaker`, `X-Living-Memory` (URL-encoded JSON: mood/style/facts/clan/stance/war…), `X-Meet-State/Spot`, `X-Deal-Side/Item/Count/Unit-Price/Total-Price/Needs-Count/Decision/Last-Counter/Limit-Price/Enchant`). Ответ — plain text; пустая строка = «молчать» (и при любой ошибке). Режимы `X-Mode`: ITEM, LFP, OFFER, NOSELL, PARTY, PARTYEVENT, BUDDY, BUDDYCHAT, WHISPER (+living-вариант), FRIEND, SAY, SHOUT/SHOUTAMBIENT, LIVINGTRADE, TRADE/AMBIENT.
+
+**Провайдеры** (`brain_service/config.py`): ровно 7, все через OpenAI-протокол (`openai` клиент): ollama (localhost:11434, дефолт gemma3:12b), koboldcpp (localhost:5001), deepseek (дефолт `PROVIDER`), openai (gpt-4o-mini), groq, openrouter, mistral. Ключи — env (`DEEPSEEK_API_KEY` и т.п., `.env` через python-dotenv). Роутинга НЕТ: активен один провайдер; fallback-цепочки нет; при недоступности — пустой ответ. Таймаут 40 с × (retries 0 + 1) + 3 с < 45 с Java-моста (инвариант `JAVA_BRIDGE_TIMEOUT_SECONDS`); ollama keep-warm каждые 120 с.
+
+**Персоны:** `GLOBAL_RULES` («конституция»: анти-инъекции, PG-13, факты мира) + детерминированный голос `_voice(md5(имя бота))`: тон (18) × интерес (8) × регистр (4) × филлеры (7) × опечатки (3), температура 0.8–1.25. Одно имя = одна личность через рестарты. Файлов персон нет.
+
+**Память:** файл `memory/fpc_memory.json` (НЕ «memory.json» из §1.1 TDD — имя связано в этой карте), атомарная запись; схема: `{<player lower>: {player, trade[], party[], social[]}}`, ≤18 фактов/категорию, обрезка 220 симв., дедуп. Память глобальна по игроку (боты делят). Эфемерно: conversations deque(20) с TTL 6 ч + локи на диалог; say/shout логи deque(12).
+
+**Знания:** `knowledge/*.txt` (курируемые 00–50 + генерируемые 60–90 через `tools/build_knowledge.py`), подбор тегами/уровнем.
+
+**Вердикты по §7.6 TDD (экономия токенов):**
+
+| Требование §7.6 | Статус |
+|---|---|
+| Кэш ответов | **нет** — каждый /chat = новый вызов LLM |
+| Суточные бюджеты токенов | **нет** — только тайм-бюджет (40 с/вызов) |
+| Лог токенов на вызов | **частично** — `diagnostics.py` пишет в консоль латентность/длины (символы, не токены; `BRAIN_LOG_CONTENT`); персистентного `llm_call_log` нет |
+| Роутинг local/API | **нет** — один провайдер |
+| Rate limiting | **нет** |
+| Лимиты промпта | частично — `max_tokens` зашиты по режимам (20–80) |
+| Fallback без LLM | **нет заготовленных реплик** — только тишина (комментарий в коде о «canned chat» устарел) |
+
+Для LLM Gateway TDD (Фаза 3): заготовленный fallback-слой, кэш, бюджет и `llm_call_log` — всё новое; точка входа Java уже есть (`callBridge`/`BrainExecutor`, см. §9 карты).
+
+## 12. Веб-админка и наблюдаемость (Wi 0.3)
+
+- **l2admin** — `tools/l2admin/` : самодостаточный HTML (`index.html`, исходники `src/`), без бэкенда; данные — файлами через File System Access API (браузер) или WebView2 + `native-bridge.js` (пакетный режим). Панели: ini-редакторы (Rates/Phantoms/Phantom PvP/Olympiad/RB), Phantom Playstyles (ротации скиллов), Bot Clans, карта популяции (geodata-рельеф, круги, маршруты), Living Population (Overview/World map/Bots с paperdoll и Give item/Rankings/Clans/Custom/Market/History — реплей analysis-экспорта).
+- **Server center** — `dist/launcher-app/` (C# WPF) + Java-мост `java/org/l2jmobius/commons/ui/ServerCenterBridge.java` (`-Dlivingworld.serverCenter=true`): пишет `log/server-center.json` (pid, heap, players, livingBots) каждые 2 с + журналы `server-center.{0,1}.jsonl` (2×4 МиБ). Портов нет — только файлы.
+- **GM-панель модуля** — `.livingpop` (4 вкладки Sim/Bots/Stuck/Pilot), команды watch/goto/hot/cold/speed; канал данных тот же analysis-экспорт (§9 карты).
+- Для «Хроники мира» TDD (§14.4): готового SSE/HTTP-канала нет; наблюдаемый паттерн — файлы рядом со снапшотом (`dist/game/log/`) + файловая интеграция l2admin. Решение о канале (файлы/SSE) — спека Фазы 5.
+
+## 13. Существующие тесты (Wi 0.3)
+
+- **`tests/run_all.sh`** — главный регресс: (а) компиляция ~200 прод-классов + ~110 Java main-классов из `tests/java/` (стандартная конвенция: без JUnit, тест = класс с `main()`, pass = exit 0; новые классы добавляются в `PROD_SOURCES`/`JAVA_MAIN_CLASSES`); (б) Node-тесты l2admin (`tests/js/`, пропуск без node); (в) `python3 tools/gen_ini_defaults.py --check`; (г) Python unittest с моком LLM (`PROVIDER=ollama`, call_llm мокается). Не нужны: сервер, БД, ant. Время: минуты.
+- **`tests/run_protocol.sh`** — клиентский протокол (P110*, ~70 тестов): компилирует всё `java/` javac'ом. ⚠️ хардкод `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64` (Linux-раннер) — на macOS требует правки окружения; официальный прогон — `tests/run_protocol.ps1`.
+- Семейства: `run_living_population.py` (characterization движка по built-core), `run_living_population_database.py` (docker-контейнер БД), `run_scenarios.sh` (real server + MariaDB), `run_measure.sh` (hot-vs-cold замер), `run_phantom_*.py`, `run_module_*.py`, `run_party_defense.py`, `run_skill_checks.py`, `run_cast_outcome.py`, `run_living_economy.py`, `quest_reach.py`; `brain_eval.py` — единственный, кому нужен живой LLM.
+- **Пробный прогон на стенде (Wi 0.3, 2026-12-15):** `JAVA_HOME=<openjdk@25> PATH=<jdk>/bin:<server>/.venv/bin:$PATH bash tests/run_all.sh` → Java-харнессы все PASS; Node 8/8 PASS; Python brain 300 тестов / 3 ошибки (все `tests/test_publish_release.py` — релизный тулинг `dist/launcher/publish-release.sh`, требует окружение публикации; pre-existing, не чиним — §0.1 п.3); `gen_ini_defaults.py --check` — drift `tools/l2admin/src/config.js` против .ini существует на main (pre-existing). Вывод: регресс-база работоспособна; эталонная команда запуска — с JAVA_HOME + `.venv` (мозгу нужны flask/openai/python-dotenv: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`).
+- Для botai-тестов: конвенция main()-харнессов `tests/java/` + приёмочные скрипты `scripts/verify-*.sh` (уже используются в Фазе 0); интеграционные — по образцу `run_scenarios.sh`.
+
+## 14. Персистентность: таблицы и DAO (Wi 0.3)
+
+- **Пул БД:** `java/org/l2jmobius/commons/database/DatabaseFactory.java` (HikariCP `HikariDataSource`); DAO-паттерн: `try (Connection con = DatabaseFactory.getConnection())` — образец `java/org/l2jmobius/gameserver/livingpop/ColdBotDao.java`.
+- **Таблицы модулей Living Worlds:** только 2 — `living_population_bots`, `living_town_listings` (`dist/game/modules/living-population/sql/install.sql`; удаление — remove.sql; менеджер модулей ставит их сам).
+- **Файловое состояние** (рядом со снапшотом, каталог `dist/game/log/`): `LivingPopulation-clans.txt` (ClanRules.Book — кланы+обиды, атомарная запись), `-sieges.txt`, `-clanquests.txt`, `-clock.txt` (sim-время), `-strife.txt`, `-market.json`, `-buyorders.txt`, анализ: `-samples.csv`/`-decisions.jsonl`/`-fights.jsonl`/`-economy.jsonl`, l2admin: `-requests.json`/`-give-results.json`.
+- **Ядерные таблицы** (db_installer, 99 файлов SQL): `characters`, `items`, `clan_data`, `clan_wars`, `clanhall*`, `olympiads` и т.д. — полный список `dist/db_installer/sql/game/`.
+- Новые таблицы TDD (Прил. B: `bot_profile`, `bot_grudge`, …): по паттерну ColdBotDao + HikariCP; размещение DDL — решение спеки Фазы 2 (module sql vs db_installer).
+
 ## Связывание: компоненты TDD §3.1/§3.2 → реальный код и точки расширения §3.4
 
 | Компонент TDD | Реальная опора в сборке | Новый код botai |
