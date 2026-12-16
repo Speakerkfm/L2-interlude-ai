@@ -353,6 +353,14 @@ public final class BotAiBootstrap
 				{
 					targetName = t.getName();
 				}
+				// Owner decision: enemy casts only — self/party buffs, potions
+				// and toggles (Soul Cry, auras) drowned the signal.
+				final boolean enemy = (t != caster)
+					&& ((t instanceof org.l2jmobius.gameserver.model.actor.Attackable) || ((t instanceof org.l2jmobius.gameserver.model.actor.Player) && pvp));
+				if (!enemy)
+				{
+					return;
+				}
 				final StringBuilder js = new StringBuilder(160);
 				js.append("{\"ts\":").append(System.currentTimeMillis()).append(",\"type\":\"SKILL_USE\",\"botId\":").append(botId).append(",\"bot\":\"").append(caster.getName()).append('"');
 				if (s != null)
@@ -495,6 +503,9 @@ public final class BotAiBootstrap
 		private volatile SafePoint _safePoint;
 		private long _attackHoldUntilMs;
 		private long _attackedTargetId;
+		/** P1: unresolved-fight watchdog — potion stalemates must disengage. */
+		private long _fightStartMs;
+		private final java.util.Map<Long, Long> _pairCooldownUntil = new java.util.concurrent.ConcurrentHashMap<>();
 		private CombatState _lastState = CombatState.IDLE;
 		private long _lastSeenAtMs;
 		private int[] _lastSeenPos;
@@ -693,7 +704,8 @@ public final class BotAiBootstrap
 			final long window = System.currentTimeMillis() / 60_000L;
 			if (com.livingworlds.botai.mind.AmbushRoll.triggers(aggression, advantage, risk, grudge, myLevel, theirLevel, tierGap, window + (_id & 0xFFFF)))
 			{
-				LOGGER.info("BotAi ambush: bot=" + self.getName() + " party rolls against " + other.getName());
+				// P4: the stdout roll line fired 12k+/15min; conversions are
+				// already visible as attack lines with best=AMBUSH. Event only.
 				event(com.livingworlds.botai.events.BotEventType.AMBUSH_STARTED, other.getObjectId());
 				return HostilityReason.AMBUSH;
 			}
@@ -1376,11 +1388,40 @@ public final class BotAiBootstrap
 					// corpse we merely scanned may have died to a monster).
 					if (_attackedTargetId == target.getObjectId())
 					{
-						LOGGER.info("BotAi kill: bot=" + player.getName() + " (id=" + _id + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ")");
+						// P3: victim flag state at the kill — a white victim means
+						// the killer went PK/red and the §8.6 karma gate engages.
+						LOGGER.info("BotAi kill: bot=" + player.getName() + " (id=" + _id + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ", victimFlag=" + target.getPvpFlag() + ", victimKarma=" + target.getKarma() + ", killerKarma=" + player.getKarma() + ")");
 						event(com.livingworlds.botai.events.BotEventType.KILL, target.getObjectId());
 					}
+					_fightStartMs = 0;
 					_intendedTargetId = 0;
 					_attackedTargetId = 0;
+					return;
+				}
+				final long now = System.currentTimeMillis();
+				final Long cd = _pairCooldownUntil.get(target.getObjectId());
+				if ((cd != null) && (now < cd))
+				{
+					_intendedTargetId = 0;
+					_attackedTargetId = 0;
+					return;
+				}
+				// P1: unresolved-fight watchdog — two potion-stocked bots can
+				// trade heals forever; disengage and cool the pair off.
+				if (_fightStartMs == 0)
+				{
+					_fightStartMs = now;
+				}
+				else if ((now - _fightStartMs) > BotAiConfig.FIGHT_MAX_MS)
+				{
+					_pairCooldownUntil.put(Long.valueOf(target.getObjectId()), Long.valueOf(now + BotAiConfig.PAIR_COOLDOWN_MS));
+					LOGGER.info("BotAi disengage: bot=" + player.getName() + " (id=" + _id + ") vs " + target.getName() + " after " + ((now - _fightStartMs) / 1000) + "s (stalemate), cooldown " + (BotAiConfig.PAIR_COOLDOWN_MS / 60000) + "min");
+					_fightStartMs = 0;
+					_intendedTargetId = 0;
+					_attackedTargetId = 0;
+					player.getAI().setIntention(Intention.ACTIVE);
+					player.setTarget(null);
+					repickAnchor(player);
 					return;
 				}
 				if (target.isSpawned())
@@ -1391,6 +1432,7 @@ public final class BotAiBootstrap
 					if (_attackedTargetId != target.getObjectId())
 					{
 						_attackedTargetId = target.getObjectId();
+						_fightStartMs = now;
 						LOGGER.info("BotAi attack: bot=" + player.getName() + " (id=" + _id + ") -> player=" + target.getName() + " (objectId=" + target.getObjectId() + ", best=" + (_bestTarget == null ? "?" : _bestTarget.hostility()) + ")");
 					}
 					player.setTarget(target);

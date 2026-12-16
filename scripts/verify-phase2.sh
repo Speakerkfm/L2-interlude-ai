@@ -144,7 +144,8 @@ PYEOF
 ok "C2 evidence (see $WORK/tertiles.txt): $(tail -1 "$WORK/tertiles.txt")"
 
 # C3 real ambush from the scan (not synthetic parties): line without 'synthetic'
-REAL_AMBUSH=$(grep -c "BotAi ambush: bot=" "$LOG" || true)
+# P4: roll lines removed (12k+/15min noise); real conversions are attack lines.
+REAL_AMBUSH=$(grep -c "BotAi attack: bot=" "$LOG" || true)
 [ "${REAL_AMBUSH:-0}" -ge 1 ] && ok "C3 real ambush observed ($REAL_AMBUSH)" || fail "C3 real ambush: ${REAL_AMBUSH:-0}"
 # C3b Wi 2.9b: per-cast combat journal must show bot->bot skills (owner-facing).
 PVP_CASTS=$(grep -c '"pvp":true' "$SERVER/dist/game/log/BotAi-combat.jsonl" 2>/dev/null || echo 0)

@@ -39,8 +39,12 @@ public class BotAiConfig
 	public static boolean EVENT_LOG_ENABLED = true;
 	/** Wi 2.9b: per-cast combat journal (log/BotAi-combat.jsonl). */
 	public static boolean COMBAT_JOURNAL = false;
-	/** Wi 2.9b: stand keep-warm — re-hot cooled healthy rows so the roster holds. */
+	/** Wi 2.9b stand keep-warm — re-hot cooled healthy rows so the roster holds. */
 	public static boolean STAND_KEEP_WARM = false;
+	/** P1: unresolved-fight watchdog — disengage beyond this many ms. */
+	public static long FIGHT_MAX_MS = 45_000L;
+	/** P1: pair cooldown after a stalemate disengage. */
+	public static long PAIR_COOLDOWN_MS = 180_000L;
 	/** Wi 2.7 rotate BotAi-events.jsonl to .1 beyond this size. */
 	public static int EVENT_LOG_MAX_BYTES = 10 * 1024 * 1024;
 	/** Baseline loot pickup radius before traits (Wi 2.2 fallback). */
@@ -218,6 +222,8 @@ public class BotAiConfig
 		EVENT_LOG_ENABLED = r.getBoolean("eventLogEnabled", EVENT_LOG_ENABLED);
 		COMBAT_JOURNAL = r.getBoolean("combatJournal", COMBAT_JOURNAL);
 		STAND_KEEP_WARM = r.getBoolean("standKeepWarm", STAND_KEEP_WARM);
+		FIGHT_MAX_MS = (long) (r.getDouble("fightMaxSec", FIGHT_MAX_MS / 1000.0) * 1000.0);
+		PAIR_COOLDOWN_MS = (long) (r.getDouble("pairCooldownMin", PAIR_COOLDOWN_MS / 60000.0) * 60000.0);
 		EVENT_LOG_MAX_BYTES = r.getInt("eventLogMaxBytes", EVENT_LOG_MAX_BYTES);
 		LOOT_RADIUS = r.getInt("lootRadius", LOOT_RADIUS);
 		PK_KARMA_THRESHOLD = r.getInt("pkKarmaThreshold", PK_KARMA_THRESHOLD);
