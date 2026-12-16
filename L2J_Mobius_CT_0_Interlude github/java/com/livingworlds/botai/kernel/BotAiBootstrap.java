@@ -493,6 +493,7 @@ public final class BotAiBootstrap
 			}
 			if (perClan.size() < 2)
 			{
+				LOGGER.info("BotAi council: " + perClan.size() + " hot clan(s) in play — waiting");
 				return; // no clan politics without at least two clans in play
 			}
 			// engine clans with facts
@@ -569,10 +570,11 @@ public final class BotAiBootstrap
 					}
 					final org.l2jmobius.gameserver.model.clan.Clan engine = engineClans.get(self.clanId());
 					final java.util.List<Player> members = perClan.get(self.clanId());
-					if ((engine == null) || (members == null) || (members.size() < BotAiConfig.MIN_WAR_MEMBERS))
+					if ((engine == null) || (members == null))
 					{
 						continue;
 					}
+					LOGGER.info("BotAi council: WAR_REVIEW clan=" + engine.getName() + " members=" + members.size() + " grudge=" + g.getValue() + " vs " + engineClans.get(enemyId).getName());
 					final String persona = leaderPersona(engine, byName);
 					final var allFacts = new java.util.ArrayList<>(facts.values());
 					_council.advise(self.clanId(), "WAR_REVIEW", self, allFacts, members.size(), engine.getLevel(), enemyId, persona)

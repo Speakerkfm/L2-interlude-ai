@@ -29,7 +29,8 @@ SMOKE_RC=$?
 LOG="$SERVER/logs/kernel-soak/game-stdout.log"
 
 # health
-SEVERE=$(grep -c "SEVERE" "$LOG" || true)
+SEVERE=$(grep -c "SEVERE" "$LOG")
+[ -z "$SEVERE" ] && SEVERE=0
 [ "$SEVERE" -eq 0 ] && ok "AC1 SEVERE=0" || fail "AC1 SEVERE=$SEVERE"
 
 # AC1: council met (any verdict) — with the LLM: APPLIED/REJECTED/FALLBACK, without: FALLBACK
@@ -42,8 +43,10 @@ fi
 
 # AC1b: war evidence
 WARROWS=$(mysql -uroot l2jmobiusinterlude_dev -N -e "SELECT COUNT(*) FROM clan_wars" 2>/dev/null || echo "?")
-EVENTS=$(grep -c '"CLAN_WAR_STARTED"' "$SERVER/dist/game/log/BotAi-events.jsonl" 2>/dev/null || echo 0)
-ANNOUNCE=$(grep -c "BotAi council:" "$LOG" 2>/dev/null || echo 0)
+EVENTS=$(grep -c '"CLAN_WAR_STARTED"' "$SERVER/dist/game/log/BotAi-events.jsonl" 2>/dev/null)
+[ -z "$EVENTS" ] && EVENTS=0
+ANNOUNCE=$(grep -c "BotAi council:" "$LOG" 2>/dev/null)
+[ -z "$ANNOUNCE" ] && ANNOUNCE=0
 if [ "${EVENTS:-0}" -ge 1 ] || [ "${ANNOUNCE:-0}" -ge 1 ]; then
 	ok "AC1b war declared: events=$EVENTS announce=$ANNOUNCE clan_wars=$WARROWS"
 else
