@@ -60,12 +60,15 @@ public class CouncilTest
 		check("recruit_accept".equals(FallbackPolicy.decide(strong, 0, 10).action()), "AC1 fallback: undermanned -> recruit");
 
 		// ---- AC1 ledger ----
-		final CouncilLedger ledger = new CouncilLedger(() -> 0L);
+		final long[] clockNow = { 0L };
+		final CouncilLedger ledger = new CouncilLedger(() -> clockNow[0]);
 		for (int i = 0; i < 8; i++)
 		{
+			clockNow[0] += 125 * 60_000L; // past the 2h point cooldown, all inside one UTC day
 			check(ledger.mayCall(10, "WAR_REVIEW"), "AC1 ledger call " + (i + 1) + " allowed");
 			ledger.record(10, "WAR_REVIEW", true);
 		}
+		clockNow[0] += 125 * 60_000L;
 		check(!ledger.mayCall(10, "WAR_REVIEW"), "AC1 ledger daily cap 8");
 		final CouncilLedger cd = new CouncilLedger(() -> 0L);
 		cd.record(20, "WAR_REVIEW", true);

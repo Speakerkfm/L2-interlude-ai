@@ -298,6 +298,8 @@ JAVA_MAIN_CLASSES=(
 	"HostilityClassifierTest"
 	"GrudgeFlowTest"
 	"LlmGatewayTest"
+	"CouncilTest"
+	"CouncilFlowTest"
 	"KarmaPolicyTest"
 	"GrudgePkWeightTest"
 	"AmbushRollTest"
