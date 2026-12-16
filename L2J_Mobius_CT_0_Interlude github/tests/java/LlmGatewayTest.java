@@ -83,7 +83,17 @@ public class LlmGatewayTest
 		{
 			// dev MySQL, pattern of PersistenceDaoTest (root socket auth)
 			final Connection db = DriverManager.getConnection("jdbc:mysql://localhost/l2jmobiusinterlude_dev", "root", "");
-			final LlmCallDao dao = new LlmCallDao(() -> db);
+			final LlmCallDao dao = new LlmCallDao(() ->
+			{
+				try
+				{
+					return DriverManager.getConnection("jdbc:mysql://localhost/l2jmobiusinterlude_dev", "root", "");
+				}
+				catch (Exception e)
+				{
+					throw new RuntimeException(e);
+				}
+			});
 			final LlmGateway gw = LlmGateway.forTest("http://127.0.0.1:18901/v4", "glm-4.5-flash", "sk-SECRET-KEY-123", dao);
 
 			// AC1.1 request shape + parse (cache TTL big enough for AC1.2)

@@ -45,6 +45,13 @@ public class BotAiConfig
 	public static long FIGHT_MAX_MS = 45_000L;
 	/** P1: pair cooldown after a stalemate disengage. */
 	public static long PAIR_COOLDOWN_MS = 180_000L;
+	/** Wi 3.1 master gate: council calls leave the process only when true. */
+	public static boolean LLM_ENABLED = false;
+	/** Wi 3.1 gateway transport (model itself lives in LLM_API_MODEL, Прил. E). */
+	public static String LLM_BASE_URL = "https://open.bigmodel.cn/api/paas/v4";
+	public static String LLM_API_KEY = ""; // env BOTAI_LLM_API_KEY wins; never a real key here
+	public static int LLM_TIMEOUT_MS = 60_000; // measured: glm-4.5-flash ~14s trivial, reasoning overhead
+	public static int LLM_EXECUTOR_THREADS = 2;
 	/** Wi 2.7 rotate BotAi-events.jsonl to .1 beyond this size. */
 	public static int EVENT_LOG_MAX_BYTES = 10 * 1024 * 1024;
 	/** Baseline loot pickup radius before traits (Wi 2.2 fallback). */
@@ -125,7 +132,7 @@ public class BotAiConfig
 	public static double MIN_CONFIDENCE = 0.5;
 	public static int MAX_GUARDRAIL_REJECTS_IN_ROW = 2;
 	public static String LLM_LOCAL_MODEL = "gemma3:12b"; // brain_service default local model (config.py)
-	public static String LLM_API_MODEL = ""; // empty = off
+	public static String LLM_API_MODEL = "glm-4.5-flash"; // owner 2026-12-16: bigmodel v4; empty = local-only
 	public static int LLM_CACHE_TTL_MIN = 30;
 	public static long LLM_DAILY_TOKEN_BUDGET = 500000;
 	public static int LLM_BRIEF_MAX_TOKENS = 700;
@@ -224,6 +231,11 @@ public class BotAiConfig
 		STAND_KEEP_WARM = r.getBoolean("standKeepWarm", STAND_KEEP_WARM);
 		FIGHT_MAX_MS = (long) (r.getDouble("fightMaxSec", FIGHT_MAX_MS / 1000.0) * 1000.0);
 		PAIR_COOLDOWN_MS = (long) (r.getDouble("pairCooldownMin", PAIR_COOLDOWN_MS / 60000.0) * 60000.0);
+		LLM_ENABLED = r.getBoolean("llmEnabled", LLM_ENABLED);
+		LLM_BASE_URL = r.getString("llmBaseUrl", LLM_BASE_URL);
+		LLM_API_KEY = r.getString("llmApiKey", LLM_API_KEY);
+		LLM_TIMEOUT_MS = r.getInt("llmTimeoutMs", LLM_TIMEOUT_MS);
+		LLM_EXECUTOR_THREADS = r.getInt("llmExecutorThreads", LLM_EXECUTOR_THREADS);
 		EVENT_LOG_MAX_BYTES = r.getInt("eventLogMaxBytes", EVENT_LOG_MAX_BYTES);
 		LOOT_RADIUS = r.getInt("lootRadius", LOOT_RADIUS);
 		PK_KARMA_THRESHOLD = r.getInt("pkKarmaThreshold", PK_KARMA_THRESHOLD);

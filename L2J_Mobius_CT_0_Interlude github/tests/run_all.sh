@@ -297,6 +297,7 @@ JAVA_MAIN_CLASSES=(
 	"TraitTuningTest"
 	"HostilityClassifierTest"
 	"GrudgeFlowTest"
+	"LlmGatewayTest"
 	"KarmaPolicyTest"
 	"GrudgePkWeightTest"
 	"AmbushRollTest"

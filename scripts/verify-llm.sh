@@ -14,8 +14,10 @@ cd "$ROOT"
 bash scripts/botai-migrate.sh >/dev/null 2>&1 && ok "AC0 migrations applied" || fail "AC0 migrations"
 
 # AC1+AC2 unit harness (fake server; deterministic, no network beyond localhost)
-SOURCES=(java/com/livingworlds/botai/config/BotAiConfig.java java/com/livingworlds/botai/llm/*.java java/com/livingworlds/botai/persistence/LlmCallDao.java)
-if (cd "$SERVER" && /opt/homebrew/opt/openjdk@25/bin/javac -cp "dist/libs/mysql-connector-j-9.5.0.jar" -d build/test-classes "${SOURCES[@]}" tests/java/LlmGatewayTest.java 2>/tmp/wi31-javac.log && java -cp "build/test-classes:dist/libs/mysql-connector-j-9.5.0.jar:dist/libs/slf4j-api-2.0.17.jar" LlmGatewayTest); then
+# explicit files: a glob inside a quoted array element never expands
+LLM_SOURCES=(java/com/livingworlds/botai/llm/LlmGateway.java java/com/livingworlds/botai/llm/LlmCache.java java/com/livingworlds/botai/llm/TokenBudget.java java/com/livingworlds/botai/llm/LlmRequest.java java/com/livingworlds/botai/llm/LlmReply.java)
+SOURCES=(java/com/livingworlds/botai/config/BotAiConfig.java "${LLM_SOURCES[@]}" java/com/livingworlds/botai/persistence/LlmCallDao.java)
+if (cd "$SERVER" && /opt/homebrew/opt/openjdk@25/bin/javac -cp "dist/libs/GameServer.jar:dist/libs/mysql-connector-j-9.5.0.jar" -d build/test-classes "${SOURCES[@]}" tests/java/LlmGatewayTest.java 2>/tmp/wi31-javac.log && java -cp "build/test-classes:dist/libs/mysql-connector-j-9.5.0.jar:dist/libs/slf4j-api-2.0.17.jar" LlmGatewayTest); then
 	ok "AC1+AC2 LlmGatewayTest green"
 else
 	fail "AC1+AC2 LlmGatewayTest (see /tmp/wi31-javac.log)"
