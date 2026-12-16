@@ -60,7 +60,15 @@ STALLS=0
 while kill -0 $SOAK_PID 2>/dev/null; do
 	sleep 300
 	if ! pgrep -f "headless.*GameServer\.jar" >/dev/null; then
-		fail "Stage B watchdog: server process gone at $(date +%H:%M:%S)"
+		# End-of-window races are benign (soak kills the server, this loop may
+		# poll before kill -0 notices): gone + soak rc=0 = clean finish.
+		for i in 1 2 3 4 5 6 7 8 9; do kill -0 $SOAK_PID 2>/dev/null || break; sleep 10; done
+		if ! kill -0 $SOAK_PID 2>/dev/null; then
+			wait $SOAK_PID; rc=$?
+			[ $rc -eq 0 ] && echo "watchdog: window closed cleanly at $(date +%H:%M:%S)" || fail "Stage B watchdog: server gone, soak rc=$rc"
+		else
+			fail "Stage B watchdog: server process gone at $(date +%H:%M:%S), soak still running"
+		fi
 		break
 	fi
 	SEVERE_SO_FAR=$(grep -c "SEVERE" logs/kernel-soak/game-stdout.log 2>/dev/null || echo 0)

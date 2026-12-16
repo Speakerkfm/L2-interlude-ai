@@ -708,7 +708,10 @@ public final class BotAiBootstrap
 				return 1_000_000 + Math.floorMod(botId, 7);
 			}
 			final Party party = player.getParty();
-			return (party != null) && (party.getLeader() != null) ? party.getLeader().getObjectId() : 0;
+			// A partyless bot IS a party of one: keying it as 0 collapsed all
+			// solo bots into a single presence record (anchors=1 forever,
+			// C5 evidence lost — found in Phase 2 shakedown).
+			return (party != null) && (party.getLeader() != null) ? party.getLeader().getObjectId() : botId;
 		}
 
 		private static HostilityReason hostilityOf(Player self, Player other)
