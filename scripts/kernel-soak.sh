@@ -50,8 +50,11 @@ restore()
 }
 trap restore EXIT
 
-patch_ini "$MODULE_INI" PopulationSize 100
-patch_ini "$MODULE_INI" BirthBatch 100
+# PopulationSize must cover the full seed too: the module only manages (and
+# lets living-measure hot) at most PopulationSize bots — 474 seeds under a
+# 100 cap left 372 rows inert ("cold bots" on the owner's screen).
+patch_ini "$MODULE_INI" PopulationSize "${HOT_BOTS:-474}"
+patch_ini "$MODULE_INI" BirthBatch "${HOT_BOTS:-474}"
 patch_ini "$MODULE_INI" BirthIntervalMinutes 360
 patch_ini "$MODULE_INI" PhaseFile ""
 patch_ini "$BOTAI_INI" botAiEnabled True
