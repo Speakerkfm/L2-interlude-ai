@@ -86,6 +86,8 @@ else:
                 vals = f"'{name}', '{races[i % 5]}', 0, {level}, 0, 0, 1000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}'"
             updates.append(f"INSERT INTO living_population_bots ({cols}) VALUES ({vals});")
 
+# Feed the SQL via stdin: the cloned stats_json payloads blow past the
+# kernel argv limit (E2ARG at ~1MB with 237 seeded rows).
 sql = "\n".join(updates)
-subprocess.run(["mysql", "-uroot", DB, "-e", sql], check=True)
+subprocess.run(["mysql", "-uroot", DB], input=sql, text=True, check=True)
 print(f"seeded {len(updates)} mature bots across {len(anchors)} anchors ({per_anchor}/anchor)")
