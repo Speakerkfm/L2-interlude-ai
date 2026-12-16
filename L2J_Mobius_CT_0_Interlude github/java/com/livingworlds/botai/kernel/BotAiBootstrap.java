@@ -470,11 +470,13 @@ public final class BotAiBootstrap
 	{
 		if (_council == null)
 		{
+			LOGGER.warning("BotAi council: no council stack (init failed?)");
 			return;
 		}
 		try
 		{
 			final Map<Long, Player> hot = hotBots();
+			LOGGER.info("BotAi council: sense pass (hot=" + hot.size() + ")");
 			if (hot.isEmpty())
 			{
 				return;
@@ -1629,6 +1631,14 @@ public final class BotAiBootstrap
 						// the killer went PK/red and the §8.6 karma gate engages.
 						LOGGER.info("BotAi kill: bot=" + player.getName() + " (id=" + _id + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ", victimFlag=" + target.getPvpFlag() + ", victimKarma=" + target.getKarma() + ", killerKarma=" + player.getKarma() + ")");
 						event(com.livingworlds.botai.events.BotEventType.KILL, target.getObjectId());
+						// Wi 3.4: write the grudge HERE — the FSM DEATH events
+						// carry targetId=0 and GrudgeService rightly drops them,
+						// so the runtime pipeline never recorded anything.
+						if (_grudges != null)
+						{
+							final Party mine = player.getParty();
+							_grudges.onBotDeath((int) botIdOf(target), player.getObjectId(), false, _anchor == null ? "field" : _anchor.name(), (mine != null) && (mine.getMemberCount() > 1), player.getKarma());
+						}
 					}
 					_fightStartMs = 0;
 					_intendedTargetId = 0;
