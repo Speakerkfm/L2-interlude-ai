@@ -95,22 +95,3 @@ subprocess.run(["mysql", "-uroot", DB], input=sql, text=True, check=True)
 print(f"seeded {len(updates)} mature bots across {len(anchors)} anchors ({per_anchor}/anchor)")
 
 
-# Wi 3.4 stand determinism: spread seed bots that have characters rows
-# across the engine's restored clans (~15 members each = the guardrail
-# minimum). Idempotent: only bots with clanid=0 are assigned.
-clans = [l.split("\t")[0] for l in subprocess.run(
-    ["mysql", "-uroot", DB, "-N", "-e", "SELECT clan_id FROM clan_data ORDER BY clan_id"],
-    capture_output=True, text=True).stdout.strip().splitlines() if l.strip()]
-if clans:
-    chars = subprocess.run(
-        ["mysql", "-uroot", DB, "-N", "-e",
-         "SELECT b.char_id FROM living_population_bots b JOIN characters c ON c.charId=b.char_id "
-         "WHERE b.level >= 17 AND c.clanid = 0 AND b.char_id IS NOT NULL ORDER BY b.id"],
-        capture_output=True, text=True).stdout.strip().splitlines()
-    stmts = [f"UPDATE characters SET clanid={clans[i % len(clans)]}, subpledge=0 WHERE charId={cid};"
-             for i, cid in enumerate(c for c in chars if c.strip())]
-    if stmts:
-        subprocess.run(["mysql", "-uroot", DB], input="\n".join(stmts), text=True, check=True)
-    print(f"clan-assign: {len(stmts)} bots across {len(clans)} clans")
-else:
-    print("clan-assign: no engine clans found, skipped")

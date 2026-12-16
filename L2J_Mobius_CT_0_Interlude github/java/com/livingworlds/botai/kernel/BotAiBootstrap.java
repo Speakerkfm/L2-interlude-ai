@@ -480,16 +480,27 @@ public final class BotAiBootstrap
 				return;
 			}
 			// hot botId -> engine data
+			// Stand politics: membership is a deterministic botId->engine-clan
+			// map (wearing the clan in-world corrupted the phantom lifecycle:
+			// roster collapsed 474->13). Engine clans are real; the tag over
+			// the head waits for the module's organic joins (Phase 5).
+			final java.util.List<Integer> clanIds = new java.util.ArrayList<>();
+			for (org.l2jmobius.gameserver.model.clan.Clan c : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClans())
+			{
+				clanIds.add(c.getId());
+			}
+			java.util.Collections.sort(clanIds);
 			final Map<Integer, java.util.List<Player>> perClan = new java.util.HashMap<>();
 			final Map<String, Player> byName = new java.util.HashMap<>();
-			for (Player p : hot.values())
+			for (Map.Entry<Long, Player> en : hot.entrySet())
 			{
-				final int clanId = p.getClanId();
-				if (clanId > 0)
+				if (clanIds.isEmpty())
 				{
-					perClan.computeIfAbsent(clanId, k -> new java.util.ArrayList<>()).add(p);
-					byName.put(p.getName(), p);
+					break;
 				}
+				final int clanId = clanIds.get((int) Math.floorMod(en.getKey(), clanIds.size()));
+				perClan.computeIfAbsent(clanId, k -> new java.util.ArrayList<>()).add(en.getValue());
+				byName.put(en.getValue().getName(), en.getValue());
 			}
 			if (perClan.size() < 2)
 			{
@@ -751,28 +762,6 @@ public final class BotAiBootstrap
 					_profile = _profiles.profileOf((int) livingBotId, p == null ? null : p.getName());
 				if (p != null)
 				{
-					// Wi 3.4 stand determinism: the fork's own bot-membership
-					// hooks assign the bot to an engine clan (in-memory) so
-					// clan politics have members without waiting for the
-					// module's organic director passes.
-					if (BotAiConfig.STAND_CLANS && (p.getClan() == null))
-					{
-						try
-						{
-							final java.util.List<org.l2jmobius.gameserver.model.clan.Clan> all = new java.util.ArrayList<>(org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClans());
-							if (!all.isEmpty())
-							{
-								final org.l2jmobius.gameserver.model.clan.Clan clan = all.get((int) (Math.floorMod(livingBotId, all.size())));
-								final org.l2jmobius.gameserver.model.clan.ClanMember member = new org.l2jmobius.gameserver.model.clan.ClanMember(clan, p.getName(), p.getLevel(), p.getBaseClass(), p.getObjectId(), false, p.getRace().ordinal());
-								clan.addBotMember(member);
-								p.setClan(clan);
-							}
-						}
-						catch (Throwable t)
-						{
-							LOGGER.warning("BotAi stand-clans join failed for " + p.getName() + ": " + t);
-						}
-					}
 					// Wi 2.6: level-fitting anchor; presence-weighted
 					// re-picking arrives with the Wi 2.7 registry.
 					_anchor = com.livingworlds.botai.mind.SpotPicker.pick(_anchors, p.getLevel(), java.util.Map.of(), p.getX(), p.getY(), p.getZ());
