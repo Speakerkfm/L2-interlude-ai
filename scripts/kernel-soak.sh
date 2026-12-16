@@ -73,6 +73,14 @@ patch_ini "$MEASURE_INI" ShutdownWhenDone False
 rm -f "$SERVER/dist/game/log/BotAi-ticks.txt"
 mysql -uroot l2jmobiusinterlude_dev -e "TRUNCATE TABLE living_population_bots;"
 
+# SEED_MATURE=1: seed AFTER the truncate but BEFORE boot — the module
+# preserves existing rows and only tops the population up to its target;
+# post-boot updates get overwritten by its first cold-sim persist.
+if [ "${SEED_MATURE:-0}" = "1" ]; then
+	python3 "$ROOT/scripts/seed-mature-bots.py" "${SEED_PER_ANCHOR:-3}"
+	echo "kernel-soak: mature bots seeded at anchors"
+fi
+
 LOG="$OUT/game-stdout.log"
 : >"$LOG"
 mkdir -p "$SERVER/dist/game/log" "$SERVER/dist/login/log"
