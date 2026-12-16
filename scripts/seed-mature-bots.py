@@ -53,7 +53,7 @@ else:
     try:
         donors = subprocess.run(
             ["mysql", "-uroot", "l2jmobiusinterlude", "-N", "-e",
-             "SELECT level, adena, gear, gear_tier, soulshots, potions, stats_json FROM living_population_bots WHERE gear IS NOT NULL AND gear != ''"],
+             "SELECT level, adena, race, class_id, gear, gear_tier, soulshots, potions, stats_json FROM living_population_bots WHERE gear IS NOT NULL AND gear != ''"],
             capture_output=True, text=True).stdout.strip().splitlines()
         donors = [l.split("\t") for l in donors]
     except Exception:
@@ -76,11 +76,13 @@ else:
             d = donor_for(level)
             # The measure module's hot filter requires activity='hunting' and a
             # non-null zone; the anchor id doubles as the zone marker.
-            if d and len(d) >= 7:
-                # prod strings carry apostrophes ("Pa'agrian Axe") — escape
+            if d and len(d) >= 9:
+                # prod strings carry apostrophes ("Pa'agrian Axe") — escape;
+                # class/race come from the donor: class_id=0 made every bot a
+                # bare Human Fighter (owner observation mid-run).
                 sq = lambda v: v.replace("'", "''")
                 cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, activity, zone, gear, gear_tier, soulshots, potions, stats_json"
-                vals = f"'{name}', '{races[i % 5]}', 0, {level}, 0, 0, {d[1]}, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', '{sq(d[2])}', {d[3] or 0}, {d[4] or 0}, {d[5] or 0}, '{sq(d[6])}'"
+                vals = f"'{name}', '{d[2]}', {d[3]}, {level}, 0, 0, {d[1]}, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', '{sq(d[4])}', {d[5] or 0}, {d[6] or 0}, {d[7] or 0}, '{sq(d[8])}'"
             else:
                 cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, activity, zone"
                 vals = f"'{name}', '{races[i % 5]}', 0, {level}, 0, 0, 1000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}'"
