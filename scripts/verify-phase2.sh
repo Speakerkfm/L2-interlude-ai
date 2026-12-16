@@ -146,6 +146,9 @@ ok "C2 evidence (see $WORK/tertiles.txt): $(tail -1 "$WORK/tertiles.txt")"
 # C3 real ambush from the scan (not synthetic parties): line without 'synthetic'
 REAL_AMBUSH=$(grep -c "BotAi ambush: bot=" "$LOG" || true)
 [ "${REAL_AMBUSH:-0}" -ge 1 ] && ok "C3 real ambush observed ($REAL_AMBUSH)" || fail "C3 real ambush: ${REAL_AMBUSH:-0}"
+# C3b Wi 2.9b: per-cast combat journal must show bot->bot skills (owner-facing).
+PVP_CASTS=$(grep -c '"pvp":true' "$SERVER/dist/game/log/BotAi-combat.jsonl" 2>/dev/null || echo 0)
+[ "${PVP_CASTS:-0}" -ge 1 ] && ok "C3b combat journal bot->bot casts ($PVP_CASTS)" || fail "C3b combat journal empty"
 
 # C4 goal diversity
 GOALS=$(grep -o "GOAL_CHANGE=[0-9]*" "$LOG" | tail -1 | cut -d= -f2)
