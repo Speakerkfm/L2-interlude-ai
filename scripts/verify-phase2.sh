@@ -91,13 +91,13 @@ while kill -0 $SOAK_PID 2>/dev/null; do
 	fi
 	echo "watchdog[$(date +%H:%M:%S)]: OK events=${EV:-?} p95=${P95:-?}"
 done
-# The watchdog may have reaped the pid in its end-of-window branch; only
-# wait when it is still alive, else reuse the captured rc.
-if kill -0 $SOAK_PID 2>/dev/null; then
+# The watchdog reaps the pid in its end-of-window branch; kill -0 can still
+# succeed on a recycled pid, so never wait twice — the captured rc is authoritative.
+if [ -n "${REAPED_RC:-}" ]; then
+	SOAK_RC=$REAPED_RC
+else
 	wait $SOAK_PID
 	SOAK_RC=$?
-else
-	SOAK_RC=${REAPED_RC:-0}
 fi
 LOG="$ROOT/logs/kernel-soak/game-stdout.log"
 if [ "$SOAK_RC" = 0 ]; then
