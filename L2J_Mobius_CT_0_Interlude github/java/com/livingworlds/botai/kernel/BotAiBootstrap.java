@@ -356,6 +356,7 @@ public final class BotAiBootstrap
 		private volatile int[] _lastHostilePos;
 		private volatile SafePoint _safePoint;
 		private long _attackHoldUntilMs;
+		private long _attackedTargetId;
 		private CombatState _lastState = CombatState.IDLE;
 		private long _lastSeenAtMs;
 		private int[] _lastSeenPos;
@@ -439,14 +440,16 @@ public final class BotAiBootstrap
 			if (t.state() != _lastState)
 			{
 				event(_lastState == CombatState.DEAD ? null : transitionEvent(t.state()), 0);
-			}
-			if (BotAiConfig.ASSIST_SELF_TEST && (t.state() != _lastState))
-			{
-				LOGGER.info("BotAi FSM bot=" + player.getName() + " " + _lastState + " -> " + t.state());
+				if (BotAiConfig.ASSIST_SELF_TEST)
+				{
+					LOGGER.info("BotAi FSM bot=" + player.getName() + " " + _lastState + " -> " + t.state());
+				}
 				if (t.state() == CombatState.ENGAGE)
 				{
 					// §12.4 jitter; Wi 2.2: low-loyalty bots also dawdle before
 					// following the party into the fight (orderDelayMs).
+					// Armed ONCE per ENGAGE entry (was selftest-only and
+					// would have deadlocked had it re-armed every tick).
 					_attackHoldUntilMs = System.currentTimeMillis() + EngageJitter.ms(_id) + com.livingworlds.botai.mind.TraitTuning.orderDelayMs(_profile);
 				}
 			}
@@ -1108,8 +1111,34 @@ public final class BotAiBootstrap
 			if (!BotAiConfig.ASSIST_SELF_TEST)
 			{
 				final Player target = (_intendedTargetId != 0) ? World.getInstance().getPlayer((int) _intendedTargetId) : null;
-				if ((target != null) && target.isSpawned() && !target.isDead())
+				if (target == null)
 				{
+					return;
+				}
+				if (target.isDead())
+				{
+					// Attribution only for victims we actually attacked (a
+					// corpse we merely scanned may have died to a monster).
+					if (_attackedTargetId == target.getObjectId())
+					{
+						LOGGER.info("BotAi kill: bot=" + player.getName() + " (id=" + _id + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ")");
+						event(com.livingworlds.botai.events.BotEventType.KILL, target.getObjectId());
+					}
+					_intendedTargetId = 0;
+					_attackedTargetId = 0;
+					return;
+				}
+				if (target.isSpawned())
+				{
+					// Engine paths pair setTarget with setIntention (see
+					// LivingPartyTravel.defend): ATTACK without a target set
+					// is not acted on. Log once per victim switch.
+					if (_attackedTargetId != target.getObjectId())
+					{
+						_attackedTargetId = target.getObjectId();
+						LOGGER.info("BotAi attack: bot=" + player.getName() + " (id=" + _id + ") -> player=" + target.getName() + " (objectId=" + target.getObjectId() + ", best=" + (_bestTarget == null ? "?" : _bestTarget.hostility()) + ")");
+					}
+					player.setTarget(target);
 					player.getAI().setIntention(Intention.ATTACK, target);
 				}
 			}
