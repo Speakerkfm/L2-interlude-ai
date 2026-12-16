@@ -29,3 +29,4 @@ __pycache__/
 
 # Dev stand runtime logs (Wi 0.1)
 /logs/
+github/logs/
