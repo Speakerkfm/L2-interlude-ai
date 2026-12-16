@@ -43,6 +43,14 @@ public class BotAiConfig
 	public static int LOOT_RADIUS = 800;
 	/** §8.6: own karma above this → FARM_PASSIVE + town/guard avoidance. */
 	public static int PK_KARMA_THRESHOLD = 5;
+	/** §9.7: mean-party aggression needed (before modifiers) for an ambush roll. */
+	public static double AMBUSH_AGGRESSION_THRESHOLD = 0.70;
+	/** §9.7: minutes a party skips ambush rolls after one triggered. */
+	public static int AMBUSH_COOLDOWN_MIN = 120;
+	/** §9.7: tier distance within which parties can clash. */
+	public static int BAND_PROXIMITY_AMBUSH = 1;
+	/** §9.1/§9.7: parties below this level do not start spontaneous fights. */
+	public static int PARTY_MIN_LEVEL = 20;
 
 	// E.1 Ticks and performance (§5)
 	public static int SHARD_COUNT = 8;
@@ -201,6 +209,10 @@ public class BotAiConfig
 		EVENT_LOG_MAX_BYTES = r.getInt("eventLogMaxBytes", EVENT_LOG_MAX_BYTES);
 		LOOT_RADIUS = r.getInt("lootRadius", LOOT_RADIUS);
 		PK_KARMA_THRESHOLD = r.getInt("pkKarmaThreshold", PK_KARMA_THRESHOLD);
+		AMBUSH_AGGRESSION_THRESHOLD = r.getDouble("ambushAggressionThreshold", AMBUSH_AGGRESSION_THRESHOLD);
+		AMBUSH_COOLDOWN_MIN = r.getInt("ambushCooldownMin", AMBUSH_COOLDOWN_MIN);
+		BAND_PROXIMITY_AMBUSH = r.getInt("bandProximityAmbush", BAND_PROXIMITY_AMBUSH);
+		PARTY_MIN_LEVEL = r.getInt("partyMinLevel", PARTY_MIN_LEVEL);
 		SHARD_COUNT = r.getInt("shardCount", SHARD_COUNT);
 		L0_PERIOD_MS = r.getInt("l0PeriodMs", L0_PERIOD_MS);
 		L0_IDLE_PERIOD_MS = r.getInt("l0IdlePeriodMs", L0_IDLE_PERIOD_MS);
