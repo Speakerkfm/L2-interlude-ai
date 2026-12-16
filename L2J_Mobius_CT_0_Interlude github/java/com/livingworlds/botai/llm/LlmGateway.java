@@ -52,6 +52,7 @@ public final class LlmGateway
 			return t;
 		});
 		_http = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(8000)).build();
+		LOGGER.info("BotAi llm: gateway ready (model=" + model + ", keyPresent=" + (apiKey != null && !apiKey.isBlank()) + ")");
 	}
 
 	/** Production factory from BotAiConfig (env key wins, §0-секретность). */
@@ -122,6 +123,7 @@ public final class LlmGateway
 			}
 		}
 		_lastError = sanitize(first == null ? "unknown" : first.toString());
+		LOGGER.warning("BotAi llm: provider unreachable (" + _lastError + ")");
 		return LlmReply.degradedReply();
 	}
 
