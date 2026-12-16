@@ -55,6 +55,12 @@ patch_ini "$MODULE_INI" BirthBatch 100
 patch_ini "$MODULE_INI" BirthIntervalMinutes 360
 patch_ini "$MODULE_INI" PhaseFile ""
 patch_ini "$BOTAI_INI" botAiEnabled True
+# A dying zombie's trap-restore can land AFTER this patch and silently flip
+# the flag back (18:44 race) — verify the patch actually stuck before booting.
+if ! grep -q "^botAiEnabled = True$" "$BOTAI_INI"; then
+	echo "kernel-soak: botAiEnabled patch did not stick (trap race?) — aborting" >&2
+	exit 1
+fi
 # SELFTEST=1 additionally enables the dev-only FSM stimulus injector (Wi 1.2).
 [ "${SELFTEST:-0}" = "1" ] && patch_ini "$BOTAI_INI" botAiSelfTest True
 # ASSIST=1 enables the dev-only assist-protocol pipeline smoke (Wi 1.4).
