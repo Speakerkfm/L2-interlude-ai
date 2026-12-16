@@ -72,7 +72,9 @@ fi
 # via manager.setBotHot (the .livingpop hot GM path) — same as run_measure.sh.
 patch_ini "$MEASURE_INI" Enabled True
 patch_ini "$MEASURE_INI" Mode hot
-patch_ini "$MEASURE_INI" Bots 100
+# Owner decision (2026-12-16 "расширим охват"): the whole seeded population
+# goes hot, not just the lowest 100 ids — encounter density across ALL anchors.
+patch_ini "$MEASURE_INI" Bots "${HOT_BOTS:-474}"
 patch_ini "$MEASURE_INI" Minutes "$MINUTES"
 patch_ini "$MEASURE_INI" ShutdownWhenDone False
 echo "kernel-soak: measure ini now: $(grep -E '^(Mode|Bots|Minutes|ShutdownWhenDone)' "$MEASURE_INI" | tr '\n' ' ')"
