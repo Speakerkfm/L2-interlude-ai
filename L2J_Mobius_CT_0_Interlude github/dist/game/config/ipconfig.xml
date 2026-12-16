@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Dev-stand network config (Wi 2.6): pins the gameserver address so boot
+     never blocks on the checkip.amazonaws.com auto-detection (no explicit
+     timeout in ServerConfig.autoIpConfig; a dead network stalled the boot
+     for 10+ minutes). -->
+<gameserver address="127.0.0.1">
+	<define subnet="127.0.0.0/8" address="127.0.0.1"/>
+	<define subnet="192.168.0.0/16" address="192.168.1.174"/>
+	<define subnet="0.0.0.0/0" address="127.0.0.1"/>
+</gameserver>
