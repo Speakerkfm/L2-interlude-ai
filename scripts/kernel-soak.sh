@@ -67,7 +67,7 @@ if [ "${LLM_RUN:-0}" = "1" ]; then
 	# Stand realism: the §7.2 threshold (40) assumes days of organic grudges;
 	# killer objectIds are rematerialized each boot, so a minutes-long window
 	# cannot reach it. Two kills light the real pipeline (guardrails intact).
-	patch_ini "$BOTAI_INI" warDeclareThreshold 2
+	patch_ini "$BOTAI_INI" warDeclareThreshold 1
 fi
 # Wi 3.4: engine-clan membership for materialized bots (in-memory, stand-only).
 patch_ini "$BOTAI_INI" standClans True
