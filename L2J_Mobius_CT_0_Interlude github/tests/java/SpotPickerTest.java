@@ -28,6 +28,7 @@ public class SpotPickerTest
 		final List<com.livingworlds.botai.mind.Anchor> anchors = new ArrayList<>();
 		anchors.add(new com.livingworlds.botai.mind.Anchor("ruins", 18, 25, 0.35, -50, 100, -3000));
 		anchors.add(new com.livingworlds.botai.mind.Anchor("cruma", 28, 40, 0.55, 100, 200, -3000));
+		anchors.add(new com.livingworlds.botai.mind.Anchor("deathpass", 28, 34, 0.40, 150, 200, -3000));
 		anchors.add(new com.livingworlds.botai.mind.Anchor("execution", 32, 40, 0.50, 200, 300, -3000));
 		anchors.add(new com.livingworlds.botai.mind.Anchor("ants", 37, 45, 0.50, -100, 400, -3000));
 		anchors.add(new com.livingworlds.botai.mind.Anchor("varka", 74, 80, 0.80, 150000, 200, -3000));

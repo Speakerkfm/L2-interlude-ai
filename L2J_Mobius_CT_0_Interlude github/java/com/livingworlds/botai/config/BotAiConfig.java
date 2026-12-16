@@ -43,14 +43,20 @@ public class BotAiConfig
 	public static int LOOT_RADIUS = 800;
 	/** §8.6: own karma above this → FARM_PASSIVE + town/guard avoidance. */
 	public static int PK_KARMA_THRESHOLD = 5;
-	/** §9.7: mean-party aggression needed (before modifiers) for an ambush roll. */
-	public static double AMBUSH_AGGRESSION_THRESHOLD = 0.70;
-	/** §9.7: minutes a party skips ambush rolls after one triggered. */
-	public static int AMBUSH_COOLDOWN_MIN = 120;
-	/** §9.7: tier distance within which parties can clash. */
-	public static int BAND_PROXIMITY_AMBUSH = 1;
-	/** §9.1/§9.7: parties below this level do not start spontaneous fights. */
+	/** §9.1/§9.7: parties below this level do not start spontaneous fights (§9.7 roll floor). */
 	public static int PARTY_MIN_LEVEL = 20;
+	/** Wi 2.6 (§4.4): goal re-evaluation cadence, s. */
+	public static int GOAL_REEVAL_SEC = 30;
+	/** Wi 2.6 (§4.4): gear score at/below which GEAR_UP wins. */
+	public static double GEAR_UP_SCORE = 0.5;
+	/** Wi 2.6 (§4.4): adena deficit % that also triggers GEAR_UP. */
+	public static int GEAR_UP_ADENA_DEFICIT_PCT = 60;
+	/** Wi 2.6 (§4.4): inventory fullness that triggers TRADE. */
+	public static int TRADE_INVENTORY_PCT = 90;
+	/** Wi 2.6 (§4.4): grudge sum needed for AVENGE (with clan revenge on). */
+	public static int AVENGE_GRUDGE_MIN = 3;
+	/** Wi 2.6 (§9.1): occupancy penalty per bot already on the anchor. */
+	public static double SPOT_COMPETITION_WEIGHT = 0.05;
 
 	// E.1 Ticks and performance (§5)
 	public static int SHARD_COUNT = 8;
@@ -209,10 +215,13 @@ public class BotAiConfig
 		EVENT_LOG_MAX_BYTES = r.getInt("eventLogMaxBytes", EVENT_LOG_MAX_BYTES);
 		LOOT_RADIUS = r.getInt("lootRadius", LOOT_RADIUS);
 		PK_KARMA_THRESHOLD = r.getInt("pkKarmaThreshold", PK_KARMA_THRESHOLD);
-		AMBUSH_AGGRESSION_THRESHOLD = r.getDouble("ambushAggressionThreshold", AMBUSH_AGGRESSION_THRESHOLD);
-		AMBUSH_COOLDOWN_MIN = r.getInt("ambushCooldownMin", AMBUSH_COOLDOWN_MIN);
-		BAND_PROXIMITY_AMBUSH = r.getInt("bandProximityAmbush", BAND_PROXIMITY_AMBUSH);
 		PARTY_MIN_LEVEL = r.getInt("partyMinLevel", PARTY_MIN_LEVEL);
+		GOAL_REEVAL_SEC = r.getInt("goalReevalSec", GOAL_REEVAL_SEC);
+		GEAR_UP_SCORE = r.getDouble("gearUpScore", GEAR_UP_SCORE);
+		GEAR_UP_ADENA_DEFICIT_PCT = r.getInt("gearUpAdenaDeficitPct", GEAR_UP_ADENA_DEFICIT_PCT);
+		TRADE_INVENTORY_PCT = r.getInt("tradeInventoryPct", TRADE_INVENTORY_PCT);
+		AVENGE_GRUDGE_MIN = r.getInt("avengeGrudgeMin", AVENGE_GRUDGE_MIN);
+		SPOT_COMPETITION_WEIGHT = r.getDouble("spotCompetitionWeight", SPOT_COMPETITION_WEIGHT);
 		SHARD_COUNT = r.getInt("shardCount", SHARD_COUNT);
 		L0_PERIOD_MS = r.getInt("l0PeriodMs", L0_PERIOD_MS);
 		L0_IDLE_PERIOD_MS = r.getInt("l0IdlePeriodMs", L0_IDLE_PERIOD_MS);

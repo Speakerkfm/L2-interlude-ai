@@ -16,5 +16,7 @@ public enum BotEventType
 	PURSUE_BREAK,
 	POTION,
 	/** §9.7 spontaneous skirmish trigger (Wi 2.5); targetId = defending leader. */
-	AMBUSH_STARTED
+	AMBUSH_STARTED,
+	/** §4.4 goal switch (Wi 2.6); meta = Goal.ordinal(). */
+	GOAL_CHANGE
 }
