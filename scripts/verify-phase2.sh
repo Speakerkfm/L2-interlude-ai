@@ -64,8 +64,8 @@ while kill -0 $SOAK_PID 2>/dev/null; do
 		# poll before kill -0 notices): gone + soak rc=0 = clean finish.
 		for i in 1 2 3 4 5 6 7 8 9; do kill -0 $SOAK_PID 2>/dev/null || break; sleep 10; done
 		if ! kill -0 $SOAK_PID 2>/dev/null; then
-			wait $SOAK_PID; rc=$?
-			[ $rc -eq 0 ] && echo "watchdog: window closed cleanly at $(date +%H:%M:%S)" || fail "Stage B watchdog: server gone, soak rc=$rc"
+			wait $SOAK_PID; REAPED_RC=$?
+			[ $REAPED_RC -eq 0 ] && echo "watchdog: window closed cleanly at $(date +%H:%M:%S)" || fail "Stage B watchdog: server gone, soak rc=$REAPED_RC"
 		else
 			fail "Stage B watchdog: server process gone at $(date +%H:%M:%S), soak still running"
 		fi
@@ -88,8 +88,14 @@ while kill -0 $SOAK_PID 2>/dev/null; do
 	fi
 	echo "watchdog[$(date +%H:%M:%S)]: OK events=${EV:-?} p95=${P95:-?}"
 done
-wait $SOAK_PID
-SOAK_RC=$?
+# The watchdog may have reaped the pid in its end-of-window branch; only
+# wait when it is still alive, else reuse the captured rc.
+if kill -0 $SOAK_PID 2>/dev/null; then
+	wait $SOAK_PID
+	SOAK_RC=$?
+else
+	SOAK_RC=${REAPED_RC:-0}
+fi
 LOG="$ROOT/logs/kernel-soak/game-stdout.log"
 if [ "$SOAK_RC" = 0 ]; then
 	SEVERE=$(grep -c "SEVERE" "$LOG" || true)
