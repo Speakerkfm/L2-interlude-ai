@@ -71,8 +71,11 @@ while kill -0 $SOAK_PID 2>/dev/null; do
 		fi
 		break
 	fi
-	SEVERE_SO_FAR=$(grep -c "SEVERE" logs/kernel-soak/game-stdout.log 2>/dev/null || echo 0)
-	[ "${SEVERE_SO_FAR:-0}" = "0" ] || { fail "Stage B watchdog: SEVERE=$SEVERE_SO_FAR"; kill $SOAK_PID; break; }
+	# grep -c prints 0 AND exits 1 on no match: the old "|| echo 0" appended a
+	# second 0 and the multiline compare false-FAILED a perfectly clean run.
+	SEVERE_SO_FAR=$(grep -c "SEVERE" logs/kernel-soak/game-stdout.log 2>/dev/null || true)
+	SEVERE_SO_FAR=${SEVERE_SO_FAR:-0}
+	[ "$SEVERE_SO_FAR" -eq 0 ] || { fail "Stage B watchdog: SEVERE=$SEVERE_SO_FAR"; kill $SOAK_PID; break; }
 	EV=$(wc -l < "$EVENTS" 2>/dev/null | tr -d ' ')
 	if [ "${EV:-0}" -lt "$LAST_EVENTS" ]; then LAST_EVENTS="${EV:-0}"; STALLS=0; echo "watchdog: journal rotated (events=$EV)"; continue; fi
 	if [ "$LAST_EVENTS" -gt 0 ] && [ "${EV:-0}" = "$LAST_EVENTS" ]; then
