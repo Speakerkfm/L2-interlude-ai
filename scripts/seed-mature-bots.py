@@ -74,14 +74,16 @@ else:
             y = int(a["y"]) + int(r * math.sin(ang))
             name = f"Seed{i}_{k}"
             d = donor_for(level)
+            # The measure module's hot filter requires activity='hunting' and a
+            # non-null zone; the anchor id doubles as the zone marker.
             if d and len(d) >= 7:
                 # prod strings carry apostrophes ("Pa'agrian Axe") — escape
                 sq = lambda v: v.replace("'", "''")
-                cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, gear, gear_tier, soulshots, potions, stats_json"
-                vals = f"'{name}', '{races[i % 5]}', 0, {level}, 0, 0, {d[1]}, {x}, {y}, {int(a['z'])}, '{sq(d[2])}', {d[3] or 0}, {d[4] or 0}, {d[5] or 0}, '{sq(d[6])}'"
+                cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, activity, zone, gear, gear_tier, soulshots, potions, stats_json"
+                vals = f"'{name}', '{races[i % 5]}', 0, {level}, 0, 0, {d[1]}, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', '{sq(d[2])}', {d[3] or 0}, {d[4] or 0}, {d[5] or 0}, '{sq(d[6])}'"
             else:
-                cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z"
-                vals = f"'{name}', '{races[i % 5]}', 0, {level}, 0, 0, 1000, {x}, {y}, {int(a['z'])}"
+                cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, activity, zone"
+                vals = f"'{name}', '{races[i % 5]}', 0, {level}, 0, 0, 1000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}'"
             updates.append(f"INSERT INTO living_population_bots ({cols}) VALUES ({vals});")
 
 sql = "\n".join(updates)
