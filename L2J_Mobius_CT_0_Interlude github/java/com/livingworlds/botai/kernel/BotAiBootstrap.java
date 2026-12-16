@@ -541,32 +541,32 @@ public final class BotAiBootstrap
 				facts.put(e.getKey(), new com.livingworlds.botai.social.ClanBrief.ClanFacts(e.getKey(), c.getName(), Math.max(1, power / 10), treasury, wars, new java.util.HashMap<>(), java.util.List.of()));
 			}
 			// grudges: DEATH semantics are victim=botId, killer=objectId —
-			// pair every hot victim with every hot killer of the other clan
-			for (java.util.List<Player> a : perClan.values())
+			// pair every hot victim with every hot killer of the other clan.
+			// Membership is the deterministic map key, NEVER Player.getClanId()
+			// (bots carry no in-world clan since the setClan revert).
+			for (Map.Entry<Integer, java.util.List<Player>> ea : perClan.entrySet())
 			{
-				for (java.util.List<Player> b : perClan.values())
+				for (Map.Entry<Integer, java.util.List<Player>> eb : perClan.entrySet())
 				{
-					if (a == b)
+					if (ea.getKey().intValue() == eb.getKey().intValue())
 					{
 						continue;
 					}
 					int sum = 0;
-					for (Player va : a)
+					for (Player va : ea.getValue())
 					{
 						final int victimBotId = (int) botIdOf(va);
-						for (Player kb : b)
+						for (Player kb : eb.getValue())
 						{
 							sum += _grudges == null ? 0 : _grudges.openSeverityFor(victimBotId, kb.getObjectId());
 						}
 					}
 					if (sum > 0)
 					{
-						final int clanA = a.get(0).getClanId();
-						final com.livingworlds.botai.social.ClanBrief.ClanFacts fa = facts.get(clanA);
-						final int clanB = b.get(0).getClanId();
+						final com.livingworlds.botai.social.ClanBrief.ClanFacts fa = facts.get(ea.getKey());
 						if (fa != null)
 						{
-							fa.grudges().put(clanB, fa.grudges().getOrDefault(clanB, 0) + sum);
+							fa.grudges().put(eb.getKey(), fa.grudges().getOrDefault(eb.getKey(), 0) + sum);
 						}
 					}
 				}
