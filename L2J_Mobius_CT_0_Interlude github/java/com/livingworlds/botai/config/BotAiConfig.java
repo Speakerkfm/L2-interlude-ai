@@ -37,8 +37,10 @@ public class BotAiConfig
 	public static int SAFE_POINT_RADIUS = 300;
 	/** Wi 1.7: jsonl event journal on/off (metrics of the phase rely on it). */
 	public static boolean EVENT_LOG_ENABLED = true;
-	/** Wi 1.7: rotate BotAi-events.jsonl to .1 beyond this size. */
+	/** Wi 2.7 rotate BotAi-events.jsonl to .1 beyond this size. */
 	public static int EVENT_LOG_MAX_BYTES = 10 * 1024 * 1024;
+	/** Baseline loot pickup radius before traits (Wi 2.2 fallback). */
+	public static int LOOT_RADIUS = 800;
 
 	// E.1 Ticks and performance (§5)
 	public static int SHARD_COUNT = 8;
@@ -195,6 +197,7 @@ public class BotAiConfig
 		SAFE_POINT_RADIUS = r.getInt("safePointRadius", SAFE_POINT_RADIUS);
 		EVENT_LOG_ENABLED = r.getBoolean("eventLogEnabled", EVENT_LOG_ENABLED);
 		EVENT_LOG_MAX_BYTES = r.getInt("eventLogMaxBytes", EVENT_LOG_MAX_BYTES);
+		LOOT_RADIUS = r.getInt("lootRadius", LOOT_RADIUS);
 		SHARD_COUNT = r.getInt("shardCount", SHARD_COUNT);
 		L0_PERIOD_MS = r.getInt("l0PeriodMs", L0_PERIOD_MS);
 		L0_IDLE_PERIOD_MS = r.getInt("l0IdlePeriodMs", L0_IDLE_PERIOD_MS);

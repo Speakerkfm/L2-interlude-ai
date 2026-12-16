@@ -367,7 +367,9 @@ public final class BotAiBootstrap
 				LOGGER.info("BotAi FSM bot=" + player.getName() + " " + _lastState + " -> " + t.state());
 				if (t.state() == CombatState.ENGAGE)
 				{
-					_attackHoldUntilMs = System.currentTimeMillis() + EngageJitter.ms(_id); // §12.4 jitter
+					// §12.4 jitter; Wi 2.2: low-loyalty bots also dawdle before
+					// following the party into the fight (orderDelayMs).
+					_attackHoldUntilMs = System.currentTimeMillis() + EngageJitter.ms(_id) + com.livingworlds.botai.mind.TraitTuning.orderDelayMs(_profile);
 				}
 			}
 			if ((t.state() == CombatState.RETREAT) && (_safePoint == null))
@@ -480,7 +482,8 @@ public final class BotAiBootstrap
 				return;
 			}
 			final long elapsed = (_lastSeenAtMs == 0) ? Long.MAX_VALUE : (System.currentTimeMillis() - _lastSeenAtMs);
-			final Pursuit.Verdict v = Pursuit.decide(false, _pursuing || (_lastSeenAtMs > 0), elapsed, BotAiConfig.PURSUIT_MAX_SEC);
+			final int pursuitCap = com.livingworlds.botai.mind.TraitTuning.pursuitMaxSec(_profile);
+			final Pursuit.Verdict v = Pursuit.decide(false, _pursuing || (_lastSeenAtMs > 0), elapsed, pursuitCap);
 			if ((v == Pursuit.Verdict.CONTINUE) && (_lastSeenPos != null))
 			{
 				if (!_pursuing)
@@ -498,7 +501,7 @@ public final class BotAiBootstrap
 			{
 				_pursuing = false;
 				_pursuitLogged = false;
-				LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " broke off (pursuitMaxSec=" + BotAiConfig.PURSUIT_MAX_SEC + ")");
+				LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " broke off (pursuitMaxSec=" + pursuitCap + ")");
 				event(com.livingworlds.botai.events.BotEventType.PURSUE_BREAK, _intendedTargetId);
 			}
 		}
@@ -522,7 +525,7 @@ public final class BotAiBootstrap
 			{
 				return;
 			}
-			if (Discipline.follows(_id, _l1Tick, BotAiConfig.DISCIPLINE_DEFAULT))
+			if (Discipline.follows(_id, _l1Tick, com.livingworlds.botai.mind.TraitTuning.orderProbability(_profile)))
 			{
 				_focusAdopted = true;
 				_intendedTargetId = call.targetObjectId();
@@ -645,7 +648,8 @@ public final class BotAiBootstrap
 				.hostileDistance((_bestTarget != null) ? _bestTarget.distance() : (_pursuing ? 600 : 9999))
 				.focusTargetPresent(_focusAdopted || ((_bestTarget != null) && _bestTarget.focus()))
 				.atSafePoint(arrivedAtSafePoint(player))
-				.pursuing(_pursuing);
+				.pursuing(_pursuing)
+				.retreatHpPct(_profile == null ? 0 : Math.round(com.livingworlds.botai.mind.TraitTuning.retreatHpPct(_profile) * 100));
 			// Hostility comes from the L1 scan above (Wi 1.3); focus from the
 			// assist protocol (Wi 1.4): adoption flag or L1 leader-target match;
 			// retreat + safe point from §12.3 (Wi 1.5).

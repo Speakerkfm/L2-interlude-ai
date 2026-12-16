@@ -108,7 +108,9 @@ public final class L0CombatFsm
 		// zergy oscillation §9 wants avoided, not a recovery. REGROUP holds the
 		// ground it reached: a fresh retreat from there is the loss-based call
 		// of the decision layer (Wi 1.6), not the same signal replayed.
-		if ((current != CombatState.REGROUP) && (s.retreatSignal() || (current == CombatState.RETREAT) || (s.hostileNearby() && (s.selfHpPct() <= BotAiConfig.RETREAT_HP_PCT))))
+		// Wi 2.2: per-bot threshold (aggression) when the adapter provides one
+		final int retreatBelow = s.retreatHpPct() > 0 ? s.retreatHpPct() : BotAiConfig.RETREAT_HP_PCT;
+		if ((current != CombatState.REGROUP) && (s.retreatSignal() || (current == CombatState.RETREAT) || (s.hostileNearby() && (s.selfHpPct() <= retreatBelow))))
 		{
 			if (s.atSafePoint())
 			{

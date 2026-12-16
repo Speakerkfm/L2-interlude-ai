@@ -25,7 +25,9 @@ package com.livingworlds.botai.layers;
 	boolean dead,
 	boolean inTown,
 	boolean shopDue,
-	boolean pursuing)
+	boolean pursuing,
+	/** Wi 2.2: per-bot retreat threshold from aggression; 0 = use config global. */
+	int retreatHpPct)
 {
 	public CombatStimulus
 	{
@@ -56,6 +58,7 @@ package com.livingworlds.botai.layers;
 		private boolean _inTown = false;
 		private boolean _shopDue = false;
 		private boolean _pursuing = false;
+		private int _retreatHpPct = 0;
 
 		public Builder hostileNearby(boolean v)
 		{
@@ -148,9 +151,16 @@ package com.livingworlds.botai.layers;
 			return this;
 		}
 
+		public Builder retreatHpPct(int v)
+		{
+			_retreatHpPct = v;
+			return this;
+		}
+
 		public CombatStimulus build()
 		{
-			return new CombatStimulus(_hostileNearby, _hostileDistance, _isArcher, _isHealer, _partyLowestHpPct, _retreatSignal, _focusTargetPresent, _atSafePoint, _partyAliveCount, _selfHpPct, _selfMpPct, _dead, _inTown, _shopDue, _pursuing);
+			return new CombatStimulus(_hostileNearby, _hostileDistance, _isArcher, _isHealer, _partyLowestHpPct, _retreatSignal, _focusTargetPresent, _atSafePoint, _partyAliveCount, _selfHpPct, _selfMpPct, _dead, _inTown, _shopDue, _pursuing,
+			_retreatHpPct);
 		}
 	}
 }
