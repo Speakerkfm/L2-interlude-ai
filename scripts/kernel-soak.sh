@@ -111,7 +111,15 @@ game_alive()
 BOOTED=""
 for _ in $(seq 1 120); do
 	grep -q "Server loaded in" "$LOG" 2>/dev/null && BOOTED=1 && break
-	game_alive || { echo "kernel-soak: gameserver died during boot" >&2; tail -20 "$LOG" >&2; exit 1; }
+	# Grace: the nohup subshell may not have exec'd java yet when the first
+	# iterations run (fork latency under load) — a premature liveness check
+	# declared "died during boot" and the exit-trap restored the ini to False
+	# before java had read it (three mystery BotAi-off boots).
+	if [ "$_" -gt 2 ] && ! game_alive; then
+		echo "kernel-soak: gameserver died during boot" >&2
+		tail -20 "$LOG" >&2
+		exit 1
+	fi
 	sleep 5
 done
 [ -n "$BOOTED" ] || { echo "kernel-soak: no readiness marker within 10 minutes" >&2; exit 1; }
