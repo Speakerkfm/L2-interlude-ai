@@ -58,6 +58,9 @@ patch_ini "$MODULE_INI" BirthBatch "${HOT_BOTS:-474}"
 patch_ini "$MODULE_INI" BirthIntervalMinutes 360
 patch_ini "$MODULE_INI" PhaseFile ""
 patch_ini "$BOTAI_INI" botAiEnabled True
+# Wi 2.9b owner-facing observability + stand keep-warm (roster bleed fix).
+patch_ini "$BOTAI_INI" combatJournal True
+patch_ini "$BOTAI_INI" standKeepWarm True
 # A dying zombie's trap-restore can land AFTER this patch and silently flip
 # the flag back (18:44 race) — verify the patch actually stuck before booting.
 if ! grep -q "^botAiEnabled = True$" "$BOTAI_INI"; then

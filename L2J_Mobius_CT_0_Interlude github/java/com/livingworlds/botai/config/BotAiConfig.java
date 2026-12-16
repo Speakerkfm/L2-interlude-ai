@@ -37,6 +37,10 @@ public class BotAiConfig
 	public static int SAFE_POINT_RADIUS = 300;
 	/** Wi 1.7: jsonl event journal on/off (metrics of the phase rely on it). */
 	public static boolean EVENT_LOG_ENABLED = true;
+	/** Wi 2.9b: per-cast combat journal (log/BotAi-combat.jsonl). */
+	public static boolean COMBAT_JOURNAL = false;
+	/** Wi 2.9b: stand keep-warm — re-hot cooled healthy rows so the roster holds. */
+	public static boolean STAND_KEEP_WARM = false;
 	/** Wi 2.7 rotate BotAi-events.jsonl to .1 beyond this size. */
 	public static int EVENT_LOG_MAX_BYTES = 10 * 1024 * 1024;
 	/** Baseline loot pickup radius before traits (Wi 2.2 fallback). */
@@ -212,6 +216,8 @@ public class BotAiConfig
 		RETREAT_SAFE_DIST = r.getInt("retreatSafeDist", RETREAT_SAFE_DIST);
 		SAFE_POINT_RADIUS = r.getInt("safePointRadius", SAFE_POINT_RADIUS);
 		EVENT_LOG_ENABLED = r.getBoolean("eventLogEnabled", EVENT_LOG_ENABLED);
+		COMBAT_JOURNAL = r.getBoolean("combatJournal", COMBAT_JOURNAL);
+		STAND_KEEP_WARM = r.getBoolean("standKeepWarm", STAND_KEEP_WARM);
 		EVENT_LOG_MAX_BYTES = r.getInt("eventLogMaxBytes", EVENT_LOG_MAX_BYTES);
 		LOOT_RADIUS = r.getInt("lootRadius", LOOT_RADIUS);
 		PK_KARMA_THRESHOLD = r.getInt("pkKarmaThreshold", PK_KARMA_THRESHOLD);

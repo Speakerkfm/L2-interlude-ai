@@ -110,6 +110,10 @@ public final class BotAiBootstrap
 	private static com.livingworlds.botai.events.BotEventBus _events;
 	private static java.io.BufferedWriter _eventJournal;
 	private static java.io.File _eventJournalFile;
+	/** Wi 2.9b: per-cast combat journal (owner request — bot-vs-bot skill use). */
+	private static java.io.BufferedWriter _combatJournal;
+	private static java.io.File _combatJournalFile;
+	private static final Object COMBAT_JR_LOCK = new Object();
 	private static ScheduledThreadPoolExecutor _selfTest;
 	private static final java.util.concurrent.atomic.AtomicLong ASSIST_TOTAL = new java.util.concurrent.atomic.AtomicLong();
 	private static final java.util.concurrent.atomic.AtomicLong ASSIST_FOCUS = new java.util.concurrent.atomic.AtomicLong();
@@ -191,6 +195,8 @@ public final class BotAiBootstrap
 			}
 			LOGGER.info(metrics.toString());
 			flushEventJournal();
+			flushCombatJournal();
+			keepWarmTick();
 		}, 60, 60, TimeUnit.SECONDS);
 		LOGGER.info("BotAi: enabled (" + BotAiConfig.SHARD_COUNT + " shards, L0 " + BotAiConfig.L0_PERIOD_MS + "/" + BotAiConfig.L0_IDLE_PERIOD_MS + " ms)");
 		if (BotAiConfig.SELF_TEST)
@@ -248,6 +254,21 @@ public final class BotAiBootstrap
 	/** Wi 1.7: jsonl journal with one-generation rotation, flushed by the export timer. */
 	private static void startEventJournal()
 	{
+		if (BotAiConfig.COMBAT_JOURNAL)
+		{
+			try
+			{
+				_combatJournalFile = java.nio.file.Path.of("log", "BotAi-combat.jsonl").toFile();
+				_combatJournalFile.getParentFile().mkdirs();
+				_combatJournal = new java.io.BufferedWriter(new java.io.FileWriter(_combatJournalFile, true));
+				LOGGER.info("BotAi: combat journal on (log/BotAi-combat.jsonl)");
+			}
+			catch (Exception e)
+			{
+				LOGGER.warning("BotAi: combat journal disabled (" + e.getMessage() + ")");
+				_combatJournal = null;
+			}
+		}
 		if (!BotAiConfig.EVENT_LOG_ENABLED)
 		{
 			return;
@@ -304,6 +325,117 @@ public final class BotAiBootstrap
 		catch (Exception e)
 		{
 			LOGGER.warning("BotAi: event journal flush failed: " + e.getMessage());
+		}
+	}
+
+	/** Wi 2.9b: per-cast combat journal — which skill a bot used on whom (owner request). */
+	private static void journalSkillUse(long botId, org.l2jmobius.gameserver.model.actor.Player caster, org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSkillUse event)
+	{
+		try
+		{
+			synchronized (COMBAT_JR_LOCK)
+			{
+				if (_combatJournal == null)
+				{
+					return;
+				}
+				final org.l2jmobius.gameserver.model.skill.Skill s = event.getSkill();
+				final org.l2jmobius.gameserver.model.WorldObject t = event.getTarget();
+				boolean pvp = false;
+				String targetName = "";
+				if (t instanceof org.l2jmobius.gameserver.model.actor.Player)
+				{
+					final org.l2jmobius.gameserver.model.actor.Player tp = (org.l2jmobius.gameserver.model.actor.Player) t;
+					targetName = tp.getName();
+					pvp = hotBots().containsValue(tp);
+				}
+				else if (t != null)
+				{
+					targetName = t.getName();
+				}
+				final StringBuilder js = new StringBuilder(160);
+				js.append("{\"ts\":").append(System.currentTimeMillis()).append(",\"type\":\"SKILL_USE\",\"botId\":").append(botId).append(",\"bot\":\"").append(caster.getName()).append('"');
+				if (s != null)
+				{
+					js.append(",\"skillId\":").append(s.getId()).append(",\"skill\":\"").append(s.getName()).append('"').append(",\"magic\":").append(s.isMagic());
+				}
+				js.append(",\"targetId\":").append(t == null ? 0 : t.getObjectId()).append(",\"target\":\"").append(targetName).append("\",\"pvp\":").append(pvp).append('}');
+				_combatJournal.write(js.toString());
+				_combatJournal.newLine();
+				_combatJournal.flush();
+				if (_combatJournalFile.length() > BotAiConfig.EVENT_LOG_MAX_BYTES)
+				{
+					final java.io.File rotated = new java.io.File(_combatJournalFile.getParentFile(), "BotAi-combat.jsonl.1");
+					rotated.delete();
+					_combatJournal.close();
+					_combatJournalFile.renameTo(rotated);
+					_combatJournal = new java.io.BufferedWriter(new java.io.FileWriter(_combatJournalFile, true));
+				}
+			}
+		}
+		catch (Throwable ignored)
+		{
+			// never let the journal kill a game-thread cast
+		}
+	}
+
+	private static void flushCombatJournal()
+	{
+		try
+		{
+			synchronized (COMBAT_JR_LOCK)
+			{
+				if (_combatJournal != null)
+				{
+					_combatJournal.flush();
+				}
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning("BotAi: combat journal flush failed: " + e.getMessage());
+		}
+	}
+
+	/**
+	 * Wi 2.9b stand keep-warm: revived-in-town bots cool to rows and the
+	 * one-shot measure list never re-hots them — the roster bled 462→387 over
+	 * 80 min. Re-hot cooled healthy rows so the population stays materialized.
+	 * Dev stand only (ini-gated, default off).
+	 */
+	private static void keepWarmTick()
+	{
+		if (!BotAiConfig.STAND_KEEP_WARM || (_roster == null))
+		{
+			return;
+		}
+		try
+		{
+			final java.util.Set<Long> hot = hotBots().keySet();
+			int rehot = 0;
+			try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+				java.sql.Statement st = c.createStatement();
+				java.sql.ResultSet rs = st.executeQuery("SELECT id, name FROM living_population_bots WHERE activity='hunting' AND zone IS NOT NULL AND level>=17 ORDER BY id"))
+			{
+				while ((rehot < 25) && rs.next())
+				{
+					final long id = rs.getLong(1);
+					if (!hot.contains(id))
+					{
+						final String name = rs.getString(2);
+						org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().setBotHot(name, true, msg -> LOGGER.warning("BotAi keep-warm: " + msg));
+						rehot++;
+					}
+				}
+			}
+			if (rehot > 0)
+			{
+				LOGGER.info("BotAi keep-warm: re-hot " + rehot + " cooled bot(s), roster=" + hot.size());
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi keep-warm failed: " + t);
 		}
 	}
 
@@ -380,12 +512,18 @@ public final class BotAiBootstrap
 				{
 					final Player p = hotBots().get(livingBotId);
 					_profile = _profiles.profileOf((int) livingBotId, p == null ? null : p.getName());
-					if (p != null)
+				if (p != null)
+				{
+					// Wi 2.6: level-fitting anchor; presence-weighted
+					// re-picking arrives with the Wi 2.7 registry.
+					_anchor = com.livingworlds.botai.mind.SpotPicker.pick(_anchors, p.getLevel(), java.util.Map.of(), p.getX(), p.getY(), p.getZ());
+					// Wi 2.9b: per-cast combat journal — the engine only fires
+					// ON_CREATURE_SKILL_USE when the caster itself has a listener.
+					if (BotAiConfig.COMBAT_JOURNAL)
 					{
-						// Wi 2.6: level-fitting anchor; presence-weighted
-						// re-picking arrives with the Wi 2.7 registry.
-						_anchor = com.livingworlds.botai.mind.SpotPicker.pick(_anchors, p.getLevel(), java.util.Map.of(), p.getX(), p.getY(), p.getZ());
+						p.addListener(new org.l2jmobius.gameserver.model.events.listeners.ConsumerEventListener(p, org.l2jmobius.gameserver.model.events.EventType.ON_CREATURE_SKILL_USE, ev -> journalSkillUse(livingBotId, p, (org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSkillUse) ev), BotAiBootstrap.class));
 					}
+				}
 				}
 				catch (Throwable ignored)
 				{
@@ -931,7 +1069,15 @@ public final class BotAiBootstrap
 				}
 				// Wi 2.9 stuck detection: 3-second cadence; two no-move strikes
 				// bench the anchor for this bot and trigger a re-pick.
-				if ((now - _travelCheckMs) >= 3000L)
+				// A fighting bot stands still by design: never accrue stuck
+				// strikes in combat (the 4h run benched all 79 anchors this way).
+				if (player.isInCombat())
+				{
+					_stuckStrikes = 0;
+					_lastTravelPos = null;
+					_travelCheckMs = now;
+				}
+				else if ((now - _travelCheckMs) >= 3000L)
 				{
 					_travelCheckMs = now;
 					final int[] at =
