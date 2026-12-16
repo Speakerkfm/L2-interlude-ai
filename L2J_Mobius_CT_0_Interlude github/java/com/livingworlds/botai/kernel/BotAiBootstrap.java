@@ -22,6 +22,7 @@ import com.livingworlds.botai.config.BotAiConfig;
 import com.livingworlds.botai.layers.CombatAction;
 import com.livingworlds.botai.layers.CombatState;
 import com.livingworlds.botai.layers.CombatStimulus;
+import com.livingworlds.botai.events.BotEventType;
 import com.livingworlds.botai.layers.Discipline;
 import com.livingworlds.botai.layers.FocusBus;
 import com.livingworlds.botai.layers.HostilityReason;
@@ -57,6 +58,8 @@ public final class BotAiBootstrap
 	private static TickMonitor _monitor;
 	/** Wi 2.1: profiles on the server DB pool; null until init() (game-free tests never touch it). */
 	private static ProfileService _profiles;
+	/** Wi 2.3: grudge bookkeeping; null without DB. */
+	private static com.livingworlds.botai.mind.GrudgeService _grudges;
 	private static ScheduledThreadPoolExecutor _exporter;
 	private static L0CombatFsm _l0;
 	private static FocusBus _focusBus;
@@ -89,6 +92,8 @@ public final class BotAiBootstrap
 		try
 		{
 			_profiles = new ProfileService(new BotProfileDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection()));
+			_grudges = new com.livingworlds.botai.mind.GrudgeService(new com.livingworlds.botai.persistence.GrudgeDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection()));
+			_events.subscribe(BotEventType.DEATH, _grudges::onEvent);
 		}
 		catch (Throwable t)
 		{
@@ -592,15 +597,11 @@ public final class BotAiBootstrap
 
 		private static HostilityReason hostilityOf(Player self, Player other)
 		{
-			if ((other.getPvpFlag() > 0) || (other.getKarma() > 0))
-			{
-				return HostilityReason.FLAGGED_PK;
-			}
-			if ((self.getClan() != null) && (other.getClan() != null) && self.getClan().isAtWarWith(other.getClan()))
-			{
-				return HostilityReason.CLAN_WAR;
-			}
-			return HostilityReason.NONE;
+			// Wi 2.3: full §4.3 table. SPOT_CONTEST needs the anchor spot key
+			// (Wi 2.6 PresenceRegistry) — contested=false until then.
+			final boolean war = (self.getClan() != null) && (other.getClan() != null) && self.getClan().isAtWarWith(other.getClan());
+			final int grudge = _grudges == null ? 0 : _grudges.openSeverityFor(self.getObjectId(), other.getObjectId());
+			return com.livingworlds.botai.layers.HostilityVerdict.classify(war, grudge, false, other.getPvpFlag(), false, other.getKarma()).reason();
 		}
 
 		private static long leaderTargetObjectId(Player player)

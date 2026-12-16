@@ -284,6 +284,8 @@ JAVA_MAIN_CLASSES=(
 	"EventBusTest"
 	"PersistenceDaoTest"
 	"TraitTuningTest"
+	"HostilityClassifierTest"
+	"GrudgeFlowTest"
 	"ConfigUpdatesTest"
 	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"
