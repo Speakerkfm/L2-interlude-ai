@@ -26,7 +26,9 @@ CONFIG_FILES=("$SERVER/dist/game/modules/living-population/config/module.ini" "$
 config_hash() { shasum -a 256 "${CONFIG_FILES[@]}" | cut -d' ' -f1-99 | shasum -a 256 | cut -d' ' -f1; }
 CONFIG_BEFORE=$(config_hash)
 WORK="$(mktemp -d /tmp/phase2-accept.XXXXXX)"
-trap 'rm -rf "$WORK"' EXIT
+# Keep the evidence on failure (incident: the first 8h run died and the trap
+# deleted its soak.log before anyone could read it).
+trap '[ "$FAILURES" = 0 ] && rm -rf "$WORK" || mv "$WORK" /tmp/phase2-failed-$RANDOM' EXIT
 
 # --- Stage A: build + harnesses ------------------------------------------------
 if "$ROOT/scripts/dev-build.sh" >"$WORK/build.log" 2>&1; then ok "Stage A: build green"; else fail "Stage A: build"; fi
@@ -57,6 +59,10 @@ LAST_EVENTS=0
 STALLS=0
 while kill -0 $SOAK_PID 2>/dev/null; do
 	sleep 300
+	if ! pgrep -f "headless.*GameServer\.jar" >/dev/null; then
+		fail "Stage B watchdog: server process gone at $(date +%H:%M:%S)"
+		break
+	fi
 	SEVERE_SO_FAR=$(grep -c "SEVERE" logs/kernel-soak/game-stdout.log 2>/dev/null || echo 0)
 	[ "${SEVERE_SO_FAR:-0}" = "0" ] || { fail "Stage B watchdog: SEVERE=$SEVERE_SO_FAR"; kill $SOAK_PID; break; }
 	EV=$(wc -l < "$EVENTS" 2>/dev/null | tr -d ' ')

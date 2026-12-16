@@ -69,6 +69,7 @@ patch_ini "$MEASURE_INI" Mode hot
 patch_ini "$MEASURE_INI" Bots 100
 patch_ini "$MEASURE_INI" Minutes "$MINUTES"
 patch_ini "$MEASURE_INI" ShutdownWhenDone False
+echo "kernel-soak: measure ini now: $(grep -E '^(Mode|Bots|Minutes|ShutdownWhenDone)' "$MEASURE_INI" | tr '\n' ' ')"
 
 rm -f "$SERVER/dist/game/log/BotAi-ticks.txt"
 mysql -uroot l2jmobiusinterlude_dev -e "TRUNCATE TABLE living_population_bots;"
