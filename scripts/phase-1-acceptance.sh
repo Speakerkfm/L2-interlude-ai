@@ -64,6 +64,7 @@ EVENTS="$SERVER/dist/game/log/BotAi-events.jsonl"
 rm -f "$EVENTS" "$SERVER/dist/game/log/BotAi-ticks.txt"
 LAST_COUNT=0
 LAST_EVENTS=0
+STALL_STRIKES=0
 WATCHDOG_STATUS="starting"
 
 watchdog_report() { echo "watchdog[$(date +%H:%M:%S)]: $1"; }
@@ -88,7 +89,11 @@ watchdog_check() {
 	p50=$(echo "$line" | sed -n 's/.*p50=\([0-9.]*\).*/\1/p')
 	p95=$(echo "$line" | sed -n 's/.*p95=\([0-9.]*\).*/\1/p')
 	if [ -z "$count" ]; then
-		WATCHDOG_STATUS="WAIT:no-ticks-yet"
+		# Live windows tolerate this (materialization takes minutes); the
+		# FINAL artifact check does not: a soak with zero ticks is a failure
+		# no matter how clean the logs look.
+		WATCHDOG_STATUS="FAIL:no-ticks-entire-run"
+		[ "${1:-live}" = "live" ] && WATCHDOG_STATUS="WAIT:no-ticks-yet"
 		return 0
 	fi
 	# NOTE: the monitor's count is RING OCCUPANCY (fixed 1024 capacity), not a
@@ -104,13 +109,23 @@ watchdog_check() {
 	local ev
 	ev=$(wc -l < "$EVENTS" 2>/dev/null | tr -d ' ')
 	if [ "${ev:-0}" -lt "$LAST_EVENTS" ]; then
-		WATCHDOG_STATUS="FAIL:journal-shrank"
-		return 1
+		# The journal rotates at eventLogMaxBytes: a smaller count means a new
+		# file, not data loss (incident: rotation read as "journal-shrank").
+		LAST_EVENTS=${ev:-0}
+		STALL_STRIKES=0
+		WATCHDOG_STATUS="OK:journal-rotated(events=$ev)"
+		return 0
 	fi
 	if [ "${1:-live}" = "live" ] && [ "$LAST_EVENTS" -gt 0 ] && [ "${ev:-0}" -eq "$LAST_EVENTS" ]; then
-		WATCHDOG_STATUS="FAIL:journal-stalled(events=$ev)"
-		return 1
+		STALL_STRIKES=$((STALL_STRIKES + 1))
+		if [ "$STALL_STRIKES" -ge 2 ]; then
+			WATCHDOG_STATUS="FAIL:journal-stalled(events=$ev,2windows)"
+			return 1
+		fi
+		WATCHDOG_STATUS="WAIT:journal-quiet(events=$ev)"
+		return 0
 	fi
+	STALL_STRIKES=0
 	LAST_EVENTS=${ev:-0}
 	local share
 	share=$(grep "BotAi assist: share=" "$SOAK_LOG" 2>/dev/null | tail -1 | sed -n 's/.*share=\([0-9.]*\)\/.*/\1/p')

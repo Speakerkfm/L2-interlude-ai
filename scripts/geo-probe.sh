@@ -50,7 +50,9 @@ EOF
 restore()
 {
 	cp "$BACKUP" "$MODULE_INI"
-	rm -f "$MODULE_CFG/probe-phase.txt"
+	# probe-phase.txt is a tracked file in the working tree — restore its
+	# CONTENT, don't delete it (incident: rm left the tree dirty).
+	cp "$ROOT/data/botai/probe-phase.txt" "$MODULE_CFG/probe-phase.txt"
 }
 trap restore EXIT
 
