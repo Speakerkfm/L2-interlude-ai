@@ -61,6 +61,10 @@ patch_ini "$BOTAI_INI" botAiEnabled True
 # Wi 2.9b owner-facing observability + stand keep-warm (roster bleed fix).
 patch_ini "$BOTAI_INI" combatJournal True
 patch_ini "$BOTAI_INI" standKeepWarm True
+# Wi 3.4: council with the real LLM (key arrives via the environment only).
+if [ "${LLM_RUN:-0}" = "1" ]; then
+	patch_ini "$BOTAI_INI" llmEnabled True
+fi
 # A dying zombie's trap-restore can land AFTER this patch and silently flip
 # the flag back (18:44 race) — verify the patch actually stuck before booting.
 if ! grep -q "^botAiEnabled = True$" "$BOTAI_INI"; then

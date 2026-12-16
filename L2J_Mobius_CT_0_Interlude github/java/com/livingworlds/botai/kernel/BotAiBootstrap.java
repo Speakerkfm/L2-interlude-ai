@@ -114,6 +114,9 @@ public final class BotAiBootstrap
 	private static java.io.BufferedWriter _combatJournal;
 	private static java.io.File _combatJournalFile;
 	private static final Object COMBAT_JR_LOCK = new Object();
+	/** Wi 3.4: the council stack and its cadence counter. */
+	private static com.livingworlds.botai.social.ClanCouncil _council;
+	private static int _clanTick;
 	private static ScheduledThreadPoolExecutor _selfTest;
 	private static final java.util.concurrent.atomic.AtomicLong ASSIST_TOTAL = new java.util.concurrent.atomic.AtomicLong();
 	private static final java.util.concurrent.atomic.AtomicLong ASSIST_FOCUS = new java.util.concurrent.atomic.AtomicLong();
@@ -142,6 +145,13 @@ public final class BotAiBootstrap
 			_profiles = new ProfileService(new BotProfileDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection()));
 			_grudges = new com.livingworlds.botai.mind.GrudgeService(new com.livingworlds.botai.persistence.GrudgeDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection()));
 			_events.subscribe(BotEventType.DEATH, _grudges::onEvent);
+			// Wi 3.4: the council — LLM when enabled and keyed, deterministic
+			// fallback otherwise. Key comes from env (never the ini).
+			_council = new com.livingworlds.botai.social.ClanCouncil(
+				com.livingworlds.botai.llm.LlmGateway.fromConfig(new com.livingworlds.botai.persistence.LlmCallDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection())),
+				new com.livingworlds.botai.persistence.CouncilDecisionDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection()),
+				new com.livingworlds.botai.social.CouncilLedger(System::currentTimeMillis),
+				200);
 		}
 		catch (Throwable t)
 		{
@@ -197,6 +207,10 @@ public final class BotAiBootstrap
 			flushEventJournal();
 			flushCombatJournal();
 			keepWarmTick();
+			if ((++_clanTick % 5) == 0)
+			{
+				clanSenseTick();
+			}
 		}, 60, 60, TimeUnit.SECONDS);
 		LOGGER.info("BotAi: enabled (" + BotAiConfig.SHARD_COUNT + " shards, L0 " + BotAiConfig.L0_PERIOD_MS + "/" + BotAiConfig.L0_IDLE_PERIOD_MS + " ms)");
 		if (BotAiConfig.SELF_TEST)
@@ -444,6 +458,216 @@ public final class BotAiBootstrap
 		catch (Throwable t)
 		{
 			LOGGER.warning("BotAi keep-warm failed: " + t);
+		}
+	}
+
+	/**
+	 * Wi 3.4: sense clans from the engine, aggregate our grudges per clan
+	 * pair, and run WAR_REVIEW through the council when §7.2 fires. Runs on
+	 * the exporter thread every 5th tick (5 minutes); never throws.
+	 */
+	private static void clanSenseTick()
+	{
+		if (_council == null)
+		{
+			return;
+		}
+		try
+		{
+			final Map<Long, Player> hot = hotBots();
+			if (hot.isEmpty())
+			{
+				return;
+			}
+			// hot botId -> engine data
+			final Map<Integer, java.util.List<Player>> perClan = new java.util.HashMap<>();
+			final Map<String, Player> byName = new java.util.HashMap<>();
+			for (Player p : hot.values())
+			{
+				final int clanId = p.getClanId();
+				if (clanId > 0)
+				{
+					perClan.computeIfAbsent(clanId, k -> new java.util.ArrayList<>()).add(p);
+					byName.put(p.getName(), p);
+				}
+			}
+			if (perClan.size() < 2)
+			{
+				return; // no clan politics without at least two clans in play
+			}
+			// engine clans with facts
+			final Map<Integer, org.l2jmobius.gameserver.model.clan.Clan> engineClans = new java.util.HashMap<>();
+			for (org.l2jmobius.gameserver.model.clan.Clan c : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClans())
+			{
+				engineClans.put(c.getId(), c);
+			}
+			final Map<Integer, com.livingworlds.botai.social.ClanBrief.ClanFacts> facts = new java.util.HashMap<>();
+			for (Map.Entry<Integer, java.util.List<Player>> e : perClan.entrySet())
+			{
+				final org.l2jmobius.gameserver.model.clan.Clan c = engineClans.get(e.getKey());
+				if (c == null)
+				{
+					continue;
+				}
+				int power = 0;
+				for (Player p : e.getValue())
+				{
+					power += p.getLevel();
+				}
+				final java.util.Set<Integer> wars = new java.util.HashSet<>(c.getWarList());
+				wars.addAll(c.getAttackerList());
+				long treasury = 0;
+				try
+				{
+					treasury = c.getWarehouse().getInventoryItemCount(57, 0);
+				}
+				catch (Throwable ignored)
+				{
+				}
+				facts.put(e.getKey(), new com.livingworlds.botai.social.ClanBrief.ClanFacts(e.getKey(), c.getName(), Math.max(1, power / 10), treasury, wars, new java.util.HashMap<>(), java.util.List.of()));
+			}
+			// grudges: DEATH semantics are victim=botId, killer=objectId —
+			// pair every hot victim with every hot killer of the other clan
+			for (java.util.List<Player> a : perClan.values())
+			{
+				for (java.util.List<Player> b : perClan.values())
+				{
+					if (a == b)
+					{
+						continue;
+					}
+					int sum = 0;
+					for (Player va : a)
+					{
+						final int victimBotId = (int) botIdOf(va);
+						for (Player kb : b)
+						{
+							sum += _grudges == null ? 0 : _grudges.openSeverityFor(victimBotId, kb.getObjectId());
+						}
+					}
+					if (sum > 0)
+					{
+						final int clanA = a.get(0).getClanId();
+						final com.livingworlds.botai.social.ClanBrief.ClanFacts fa = facts.get(clanA);
+						final int clanB = b.get(0).getClanId();
+						if (fa != null)
+						{
+							fa.grudges().put(clanB, fa.grudges().getOrDefault(clanB, 0) + sum);
+						}
+					}
+				}
+			}
+			// WAR_REVIEW per §7.2: grudge over threshold, no active war
+			for (com.livingworlds.botai.social.ClanBrief.ClanFacts self : facts.values())
+			{
+				for (Map.Entry<Integer, Integer> g : self.grudges().entrySet())
+				{
+					final int enemyId = g.getKey();
+					if ((g.getValue() <= BotAiConfig.WAR_DECLARE_THRESHOLD) || self.warWith().contains(enemyId) || !facts.containsKey(enemyId))
+					{
+						continue;
+					}
+					final org.l2jmobius.gameserver.model.clan.Clan engine = engineClans.get(self.clanId());
+					final java.util.List<Player> members = perClan.get(self.clanId());
+					if ((engine == null) || (members == null) || (members.size() < BotAiConfig.MIN_WAR_MEMBERS))
+					{
+						continue;
+					}
+					final String persona = leaderPersona(engine, byName);
+					final var allFacts = new java.util.ArrayList<>(facts.values());
+					_council.advise(self.clanId(), "WAR_REVIEW", self, allFacts, members.size(), engine.getLevel(), enemyId, persona)
+						.thenAccept(d -> executeCouncil(engine, engineClans.get(enemyId), d));
+					break; // one review per clan per pass
+				}
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi clan sense failed: " + t);
+		}
+	}
+
+	private static long botIdOf(Player p)
+	{
+		for (Map.Entry<Long, Player> e : hotBots().entrySet())
+		{
+			if (e.getValue() == p)
+			{
+				return e.getKey();
+			}
+		}
+		return 0;
+	}
+
+	private static String leaderPersona(org.l2jmobius.gameserver.model.clan.Clan clan, Map<String, Player> byName)
+	{
+		final Player leader = byName.get(clan.getLeaderName());
+		if ((leader == null) || (_profiles == null))
+		{
+			return com.livingworlds.botai.social.ClanBrief.persona(clan.getLeaderName(), "лидер", 40, 0.5, 0.5, 0.5);
+		}
+		final com.livingworlds.botai.persistence.BotProfile pr = _profiles.profileOf((int) leaderBotIdOf(leader), leader.getName());
+		return com.livingworlds.botai.social.ClanBrief.persona(leader.getName(), leader.getClass().getSimpleName(), leader.getLevel(), pr.aggression(), pr.discipline(), pr.ambition());
+	}
+
+	private static long leaderBotIdOf(Player leader)
+	{
+		for (Map.Entry<Long, Player> e : hotBots().entrySet())
+		{
+			if (e.getValue() == leader)
+			{
+				return e.getKey();
+			}
+		}
+		return 0;
+	}
+
+	/** Wi 3.4 executor: an APPLIED council decision becomes engine state. */
+	private static void executeCouncil(org.l2jmobius.gameserver.model.clan.Clan self, org.l2jmobius.gameserver.model.clan.Clan enemy, com.livingworlds.botai.mind.CouncilDecision d)
+	{
+		try
+		{
+			if ((d == null) || (self == null) || (enemy == null))
+			{
+				return; // vetoed or targets vanished
+			}
+			switch (d.action())
+			{
+				case "war_declare":
+					org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().storeClanWars(self.getId(), enemy.getId());
+					announceWar(self, enemy, "объявляет войну", d.rationale());
+					_events.publish(new com.livingworlds.botai.events.BotEvent(BotEventType.CLAN_WAR_STARTED, self.getId(), enemy.getId(), 0));
+					break;
+				case "peace_offer":
+					org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().deleteClanWars(self.getId(), enemy.getId());
+					announceWar(self, enemy, "предлагает мир", d.rationale());
+					_events.publish(new com.livingworlds.botai.events.BotEvent(BotEventType.CLAN_WAR_ENDED, self.getId(), enemy.getId(), 0));
+					break;
+				default:
+					// revenge_focus / recruit / budget / hold: recorded in the
+					// audit; semantics flow through the existing layers.
+					break;
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi council executor failed: " + t);
+		}
+	}
+
+	/** DoD §Phase3: announcement = template + the LLM's own phrase. */
+	private static void announceWar(org.l2jmobius.gameserver.model.clan.Clan self, org.l2jmobius.gameserver.model.clan.Clan enemy, String verb, String rationale)
+	{
+		final String phrase = (rationale == null || rationale.isBlank()) ? "" : (" Причина: " + rationale + ".");
+		final String line = "Клан " + self.getName() + " " + verb + " клану " + enemy.getName() + "." + phrase;
+		LOGGER.info("BotAi council: " + line);
+		for (Player p : hotBots().values())
+		{
+			final int cid = p.getClanId();
+			if ((cid == self.getId()) || (cid == enemy.getId()))
+			{
+				p.sendMessage("[Совет клана] " + line);
+			}
 		}
 	}
 

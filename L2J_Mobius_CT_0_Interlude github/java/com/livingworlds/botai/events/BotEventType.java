@@ -21,5 +21,8 @@ public enum BotEventType
 	GOAL_CHANGE,
 	/** §9.8 zone-anchor transition (Wi 2.7). */
 	ZONE_ENTER,
-	ZONE_LEAVE
+	ZONE_LEAVE,
+	/** §8.3 council-executed war transition (Wi 3.4). */
+	CLAN_WAR_STARTED,
+	CLAN_WAR_ENDED
 }
