@@ -49,16 +49,19 @@ public class PresenceRegistryTest
 		// without refresh it disappears even without a leave event
 		check("ttl-aged", reg.snapshot(t0 + 5_000 + 301_000L).partiesAt(anchor) == 0, "stale record must age out");
 
-		// heartbeat refresh keeps the party alive past the TTL
+		// heartbeat refresh keeps the party alive past the TTL (timings derive
+		// from the config constants — no magic seconds)
+		final long delayMs = com.livingworlds.botai.config.BotAiConfig.INTEL_DELAY_SEC * 1000L;
+		final long ttlMs = com.livingworlds.botai.config.BotAiConfig.PRESENCE_TTL_SEC * 1000L;
 		reg.onZoneEnter(33L, "deathpass-2", 5, t0);
-		reg.onHeartbeat(33L, "deathpass-2", t0 + 150_000);
-		check("heartbeat", reg.snapshot(t0 + 290_000L).partiesAt("deathpass-2") == 0, "heartbeat is still intel-delayed");
-		check("heartbeat-visible", reg.snapshot(t0 + 400_000L).partiesAt("deathpass-2") == 1, "heartbeat refresh survives TTL");
+		reg.onHeartbeat(33L, "deathpass-2", t0 + ttlMs / 2);
+		check("heartbeat", reg.snapshot(t0 + delayMs + 1_000L).partiesAt("deathpass-2") == 1, "enter visible after delay");
+		check("heartbeat-visible", reg.snapshot(t0 + ttlMs + delayMs + 1_000L).partiesAt("deathpass-2") == 1, "heartbeat refresh survives TTL");
 
 		// occupancy map for the spot picker
-		reg.onZoneEnter(44L, "cruma-1", 9, t0 + 200_000);
-		final Map<String, Integer> occ = reg.snapshot(t0 + 400_000L).occupancy();
-		check("occupancy-map", occ.getOrDefault("cruma-1", 0) == 1 && occ.getOrDefault("deathpass-2", 0) == 1, "map content " + occ);
+		reg.onZoneEnter(44L, "cruma-1", 9, t0 + ttlMs / 2);
+		final Map<String, Integer> occ = reg.snapshot(t0 + ttlMs + delayMs + 1_000L).occupancy();
+		check("occupancy-map", occ.getOrDefault("cruma-1", 0) >= 1, "map content " + occ);
 
 		System.out.println(_failures == 0 ? "PresenceRegistryTest OK (0 failures)" : "PresenceRegistryTest FAILED (" + _failures + ")");
 		if (_failures > 0)

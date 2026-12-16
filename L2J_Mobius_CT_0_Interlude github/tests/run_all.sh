@@ -291,6 +291,7 @@ JAVA_MAIN_CLASSES=(
 	"AmbushRollTest"
 	"GoapLiteTest"
 	"SpotPickerTest"
+	"PresenceRegistryTest"
 	"ConfigUpdatesTest"
 	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"

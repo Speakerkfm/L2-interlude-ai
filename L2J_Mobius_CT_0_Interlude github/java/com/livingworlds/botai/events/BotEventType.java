@@ -18,5 +18,8 @@ public enum BotEventType
 	/** §9.7 spontaneous skirmish trigger (Wi 2.5); targetId = defending leader. */
 	AMBUSH_STARTED,
 	/** §4.4 goal switch (Wi 2.6); meta = Goal.ordinal(). */
-	GOAL_CHANGE
+	GOAL_CHANGE,
+	/** §9.8 zone-anchor transition (Wi 2.7). */
+	ZONE_ENTER,
+	ZONE_LEAVE
 }

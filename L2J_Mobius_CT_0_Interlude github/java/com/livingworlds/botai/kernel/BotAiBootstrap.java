@@ -60,6 +60,8 @@ public final class BotAiBootstrap
 	private static ProfileService _profiles;
 	/** Wi 2.3: grudge bookkeeping; null without DB. */
 	private static com.livingworlds.botai.mind.GrudgeService _grudges;
+	/** Wi 2.7: anchor presence; in-memory, event-fed, never read by targeting. */
+	private static com.livingworlds.botai.director.PresenceRegistry _presence;
 	/** Wi 2.6: zone anchors from data/botai/zone-anchors.json (empty without the file). */
 	private static final java.util.List<com.livingworlds.botai.mind.Anchor> _anchors = new java.util.ArrayList<>();
  
@@ -141,6 +143,7 @@ public final class BotAiBootstrap
 		{
 			LOGGER.warning("BotAi profiles unavailable, running without persistence: " + t);
 		}
+		_presence = new com.livingworlds.botai.director.PresenceRegistry();
 		_roster = new TickRoster(BotAiBootstrap::hotBots, LivingBotAdapter::new, _kernel, 5000L);
 		final java.nio.file.Path export = java.nio.file.Path.of("log", "BotAi-ticks.txt");
 		_exporter = new ScheduledThreadPoolExecutor(1, r ->
@@ -159,6 +162,19 @@ public final class BotAiBootstrap
 			catch (Exception e)
 			{
 				LOGGER.warning("BotAi: tick export failed: " + e.getMessage());
+			}
+			if (_presence != null)
+			{
+				final var snap = _presence.snapshot(System.currentTimeMillis());
+				int busy = 0;
+				for (int n : snap.occupancy().values())
+				{
+					if (n >= 2)
+					{
+						busy++;
+					}
+				}
+				LOGGER.info("BotAi presence: anchors=" + snap.occupancy().size() + " busy2+=" + busy);
 			}
 			final long total = ASSIST_TOTAL.get();
 			if (total > 0)
@@ -327,6 +343,9 @@ public final class BotAiBootstrap
 		private boolean _goalPublished;
 		private long _goalChangedMs;
 		private long _travelLoggedMs;
+		/** Wi 2.7: the anchor the party currently occupies (null = off-grid). */
+		private String _presenceAnchor;
+		private long _lastAnchorCheckMs;
 		private volatile com.livingworlds.botai.mind.Anchor _anchor;
 		private long _l1LastMs;
 		private long _l1Tick;
@@ -834,11 +853,25 @@ public final class BotAiBootstrap
 		/** Wi 2.6 §4.4: re-evaluate the goal, travel to the farm anchor, farm monsters. */
 		private void driveGoal(Player player, L0CombatFsm.Transition t)
 		{
+			// §9.8: presence is a fact about position, not about mood — update
+			// on every tick (self-throttled), fighting or not.
+			updatePresence(player);
 			final boolean peaceful = (t.state() == CombatState.IDLE) || (t.state() == CombatState.PATROL);
 			final long now = System.currentTimeMillis();
 			if (peaceful && com.livingworlds.botai.mind.GoapLite.reevalDue(_goalChangedMs, now))
 			{
 				final com.livingworlds.botai.mind.Goal next = com.livingworlds.botai.mind.GoapLite.pickGoal(new com.livingworlds.botai.mind.GoalFacts(1.0, 0, 0, 0, pct(player.getCurrentHp(), player.getMaxHp()), 0, _profile == null ? 0.5 : _profile.aggression(), (_bestTarget != null) ? 1.0 : 0.0, anchorDistance(player) / 10));
+				if ((next == com.livingworlds.botai.mind.Goal.FARM_SPOT) && !_anchors.isEmpty())
+				{
+					// §9.8: occupancy-aware re-choice; own party excluded
+					final var occ = _presence == null ? java.util.Map.<String, Integer>of() : _presence.snapshot(now).occupancyExcept(partyKeyOf(player, _id));
+					final var candidate = com.livingworlds.botai.mind.SpotPicker.pick(_anchors, player.getLevel(), occ, player.getX(), player.getY(), player.getZ());
+					if ((candidate != null) && (_anchor == null || !candidate.name().equals(_anchor.name())))
+					{
+						_anchor = candidate;
+						LOGGER.info("BotAi goal: bot=" + player.getName() + " re-picks anchor " + candidate.name() + " (occupancy " + occ.getOrDefault(candidate.name(), 0) + ")");
+					}
+				}
 				if ((next != _goal) || !_goalPublished)
 				{
 					_goal = next;
@@ -863,6 +896,61 @@ public final class BotAiBootstrap
 				return;
 			}
 			farmNearestMonster(player);
+		}
+
+		/** Wi 2.7: nearest-anchor tracking, throttled to once a second; feeds the registry on transitions. */
+		private void updatePresence(Player player)
+		{
+			if ((_presence == null) || _anchors.isEmpty())
+			{
+				return;
+			}
+			final long now = System.currentTimeMillis();
+			if ((now - _lastAnchorCheckMs) < 1000L)
+			{
+				return;
+			}
+			_lastAnchorCheckMs = now;
+			com.livingworlds.botai.mind.Anchor nearest = null;
+			int bestDist = Integer.MAX_VALUE;
+			for (com.livingworlds.botai.mind.Anchor a : _anchors)
+			{
+				final long dx = player.getX() - a.x();
+				final long dy = player.getY() - a.y();
+				final int d = (int) Math.sqrt((dx * dx) + (dy * dy));
+				if (d < bestDist)
+				{
+					bestDist = d;
+					nearest = a;
+				}
+			}
+			// Anchors are zone-polygon CENTROIDS; this build's zones span up to
+			// ~5k units, so the on-anchor gate is the wider of the configured
+			// radius or the polygon reality (evidence: bots materialized inside
+			// zones yet >3000 from the centroid, presence stayed empty).
+			final int gate = Math.max(BotAiConfig.ZONE_RADIUS * 2, 5000);
+			final String at = (nearest != null) && (bestDist <= gate) ? nearest.name() : null;
+			if (java.util.Objects.equals(at, _presenceAnchor))
+			{
+				if (at != null)
+				{
+					_presence.onHeartbeat(partyKeyOf(player, _id), at, now);
+				}
+				return;
+			}
+			final long pk = partyKeyOf(player, _id);
+			if (_presenceAnchor != null)
+			{
+				_presence.onZoneLeave(pk, _presenceAnchor, now);
+				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.ZONE_LEAVE, _id, 0, 0));
+			}
+			_presenceAnchor = at;
+			if (at != null)
+			{
+				_presence.onZoneEnter(pk, at, 0, now);
+				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.ZONE_ENTER, _id, 0, 0));
+				LOGGER.info("BotAi zone: bot=" + player.getName() + " anchor=" + at + " dist=" + bestDist);
+			}
 		}
 
 		private int anchorDistance(Player player)

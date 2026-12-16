@@ -222,6 +222,10 @@ public class BotAiConfig
 		TRADE_INVENTORY_PCT = r.getInt("tradeInventoryPct", TRADE_INVENTORY_PCT);
 		AVENGE_GRUDGE_MIN = r.getInt("avengeGrudgeMin", AVENGE_GRUDGE_MIN);
 		SPOT_COMPETITION_WEIGHT = r.getDouble("spotCompetitionWeight", SPOT_COMPETITION_WEIGHT);
+		ZONE_RADIUS = r.getInt("zoneRadius", ZONE_RADIUS);
+		PRESENCE_TTL_SEC = r.getInt("presenceTtlSec", PRESENCE_TTL_SEC);
+		INTEL_DELAY_SEC = r.getInt("intelDelaySec", INTEL_DELAY_SEC);
+		PRESENCE_HEARTBEAT_SEC = r.getInt("presenceHeartbeatSec", PRESENCE_HEARTBEAT_SEC);
 		SHARD_COUNT = r.getInt("shardCount", SHARD_COUNT);
 		L0_PERIOD_MS = r.getInt("l0PeriodMs", L0_PERIOD_MS);
 		L0_IDLE_PERIOD_MS = r.getInt("l0IdlePeriodMs", L0_IDLE_PERIOD_MS);
@@ -325,11 +329,7 @@ public class BotAiConfig
 		KPI_BOTS_STABILITY = r.getDouble("kpi.botsStability", KPI_BOTS_STABILITY);
 		KPI_PLAYER_KILL_SHARE_ALERT = r.getDouble("kpi.playerKillShareAlert", KPI_PLAYER_KILL_SHARE_ALERT);
 
-		ZONE_RADIUS = r.getInt("zoneRadius", ZONE_RADIUS);
 		ZONE_CAPACITY = r.getInt("zoneCapacity", ZONE_CAPACITY);
-		PRESENCE_TTL_SEC = r.getInt("presenceTtlSec", PRESENCE_TTL_SEC);
-		INTEL_DELAY_SEC = r.getInt("intelDelaySec", INTEL_DELAY_SEC);
-		PRESENCE_HEARTBEAT_SEC = r.getInt("presenceHeartbeatSec", PRESENCE_HEARTBEAT_SEC);
 		MIN_PARTIES_PER_BAND = r.getInt("minPartiesPerBand", MIN_PARTIES_PER_BAND);
 		LONELY_PARTY_MINUTES = r.getInt("lonelyPartyMinutes", LONELY_PARTY_MINUTES);
 		ASSEMBLY_GRACE_MIN = r.getInt("assemblyGraceMin", ASSEMBLY_GRACE_MIN);
