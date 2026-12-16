@@ -401,3 +401,7 @@ BotAi-off бута). Фиксы: setTarget+пара логов attack/kill, гр
 
 ### Wi 3.2 clan-bridge — ПРИНЯТ (self-approved, делегация 9ч)
 **Решение по §0.1.7:** клановый слой сборки уже полный (LivingClans/ClanWars/ClanGrudges/казна) — мост вместо дублирования: ClanBrief (чистый билдер §7.3 с бюджетами 700/120 токенов) + council_decision аудит. Своих clan-таблиц НЕ заводим (отклонение от Прил. B задокументировано). verify-clans.sh: миграция идемпотентна, харнессы зелёные, хирургичность ок.
+
+### Wi 3.3 council — ПРИНЯТ (self-approved, делегация 9ч)
+**Реализовано:** CouncilDecision (parse с фенсами), Guardrails (§7.4: whitelist→предусловия→confidence), CouncilLedger (кулдауны точек §7.2, ≤8/клан/день, streak-2→fallback), FallbackPolicy (§7.5: attrition-мир→месть→набор→hold), ClanCouncil (конвейер ask→parse→guardrail→аудит). Тесты: CouncilTest 26 PASS (юниты) + CouncilFlowTest 4 PASS (сквозной с fake-провайдером: APPLIED revenge_focus, кулдаун точки, garbage→fallback, аудит-строки с вердиктами). verify-council 0 failures.
+**Заметки:** ledger in-memory (рестарт прощает — каденс рекомендательный, отклонение зафиксировано); исполнение действий движком — Wi 3.4.
