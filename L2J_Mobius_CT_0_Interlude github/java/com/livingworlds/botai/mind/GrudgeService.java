@@ -53,7 +53,20 @@ public class GrudgeService
 	/** DEATH semantics: botId = the victim, targetId = the killer, meta = group-kill flag. */
 	public void onBotDeath(int victimId, long killerId, boolean killerIsPc, String spot, boolean groupKill)
 	{
-		final int severity = groupKill ? 2 : 1;
+		onBotDeath(victimId, killerId, killerIsPc, spot, groupKill, 0);
+	}
+
+	/**
+	 * Wi 2.4 (§8.6): a kill by a red-handed attacker (killer karma &gt; 0)
+	 * weighs +2 — serial PK parties reach the Phase 3 WAR_REVIEW point faster.
+	 */
+	public void onBotDeath(int victimId, long killerId, boolean killerIsPc, String spot, boolean groupKill, int killerKarma)
+	{
+		int severity = groupKill ? 2 : 1;
+		if (killerKarma > 0)
+		{
+			severity += 2;
+		}
 		try
 		{
 			_dao.add(victimId, (int) killerId, killerIsPc, spot, severity);

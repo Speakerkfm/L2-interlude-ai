@@ -41,6 +41,8 @@ public class BotAiConfig
 	public static int EVENT_LOG_MAX_BYTES = 10 * 1024 * 1024;
 	/** Baseline loot pickup radius before traits (Wi 2.2 fallback). */
 	public static int LOOT_RADIUS = 800;
+	/** §8.6: own karma above this → FARM_PASSIVE + town/guard avoidance. */
+	public static int PK_KARMA_THRESHOLD = 5;
 
 	// E.1 Ticks and performance (§5)
 	public static int SHARD_COUNT = 8;
@@ -198,6 +200,7 @@ public class BotAiConfig
 		EVENT_LOG_ENABLED = r.getBoolean("eventLogEnabled", EVENT_LOG_ENABLED);
 		EVENT_LOG_MAX_BYTES = r.getInt("eventLogMaxBytes", EVENT_LOG_MAX_BYTES);
 		LOOT_RADIUS = r.getInt("lootRadius", LOOT_RADIUS);
+		PK_KARMA_THRESHOLD = r.getInt("pkKarmaThreshold", PK_KARMA_THRESHOLD);
 		SHARD_COUNT = r.getInt("shardCount", SHARD_COUNT);
 		L0_PERIOD_MS = r.getInt("l0PeriodMs", L0_PERIOD_MS);
 		L0_IDLE_PERIOD_MS = r.getInt("l0IdlePeriodMs", L0_IDLE_PERIOD_MS);

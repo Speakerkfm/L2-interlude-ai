@@ -637,6 +637,23 @@ public final class BotAiBootstrap
 		}
 
 		/** Distills the Player/Party world into the FSM's plain stimulus. */
+		/** Wi 2.4: this bot's karma verdict; NORMAL for clean bots (no cost). */
+		private static com.livingworlds.botai.mind.KarmaPolicy.Verdict karmaVerdict(Player player)
+		{
+			return com.livingworlds.botai.mind.KarmaPolicy.decide(player.getKarma(), player.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.TOWN), guardNearby(player));
+		}
+
+		/** The build's own visibility primitive (see Player.updatePvPColor): guards within engine range. */
+		private static boolean guardNearby(Player player)
+		{
+			final boolean[] seen =
+			{
+				false
+			};
+			World.getInstance().forEachVisibleObject(player, org.l2jmobius.gameserver.model.actor.instance.Guard.class, g -> seen[0] = true);
+			return seen[0];
+		}
+
 		private CombatStimulus buildStimulus(Player player)
 		{
 			final CombatStimulus.Builder b = CombatStimulus.builder()
@@ -645,7 +662,12 @@ public final class BotAiBootstrap
 				.selfMpPct(pct(player.getCurrentMp(), player.getMaxMp()))
 				.isArcher(ARCHER_CLASS_IDS.contains(player.getBaseClass()))
 				.isHealer(HEALER_CLASS_IDS.contains(player.getBaseClass()))
-				.hostileNearby((_bestTarget != null) || _pursuing)
+				// Wi 2.4 (§8.6): a red bot farms passively — its own aggression
+				// goes dark unless it is taking damage (hp proxy for under-attack;
+				// self-defense stays legal at any karma).
+				.hostileNearby(karmaVerdict(player).ordinal() < com.livingworlds.botai.mind.KarmaPolicy.Verdict.FARM_PASSIVE.ordinal()
+					? ((_bestTarget != null) || _pursuing)
+					: (pct(player.getCurrentHp(), player.getMaxHp()) < 90) && ((_bestTarget != null) || _pursuing))
 				.hostileDistance((_bestTarget != null) ? _bestTarget.distance() : (_pursuing ? 600 : 9999))
 				.focusTargetPresent(_focusAdopted || ((_bestTarget != null) && _bestTarget.focus()))
 				.atSafePoint(arrivedAtSafePoint(player))

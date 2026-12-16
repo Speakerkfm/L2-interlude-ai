@@ -286,6 +286,8 @@ JAVA_MAIN_CLASSES=(
 	"TraitTuningTest"
 	"HostilityClassifierTest"
 	"GrudgeFlowTest"
+	"KarmaPolicyTest"
+	"GrudgePkWeightTest"
 	"ConfigUpdatesTest"
 	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"
