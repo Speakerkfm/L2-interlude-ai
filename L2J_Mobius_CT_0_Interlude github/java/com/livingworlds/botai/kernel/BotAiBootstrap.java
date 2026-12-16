@@ -435,9 +435,38 @@ public final class BotAiBootstrap
 				{
 					return;
 				}
-				candidates.add(new TargetFacts(p.getObjectId(), p.getLevel(), gearTierOf(p), classWeightOf(p), (int) player.calculateDistance2D(p), pct(p.getCurrentHp(), p.getMaxHp()), hostilityOf(player, p), false, p.getObjectId() == leaderTargetId, false));
+				HostilityReason reason = hostilityOf(player, p);
+				if (reason == HostilityReason.NONE)
+				{
+					// §9.7: a foreign party in range can still be ambushed
+					// "just because" — one roll per minute window per party.
+					reason = ambushIfRolled(player, p);
+				}
+				candidates.add(new TargetFacts(p.getObjectId(), p.getLevel(), gearTierOf(p), classWeightOf(p), (int) player.calculateDistance2D(p), pct(p.getCurrentHp(), p.getMaxHp()), reason, false, p.getObjectId() == leaderTargetId, false));
 			});
 			return candidates;
+		}
+
+		/** Wi 2.5 (§9.7): the spontaneous-skirmish coin; logs + publishes once per trigger. */
+		private HostilityReason ambushIfRolled(Player self, Player other)
+		{
+			final int myLevel = self.getLevel();
+			final int theirLevel = other.getLevel();
+			// Same attention radius = same band in practice; ±1 tier gate:
+			final int tierGap = Math.abs((myLevel / 20) - (theirLevel / 20));
+			final double aggression = _profile == null ? 0.5 : _profile.aggression();
+			final double risk = _profile == null ? 0.5 : _profile.riskTolerance();
+			final Party mine = self.getParty();
+			final int advantage = (mine != null ? mine.getMemberCount() : 1) - 1; // unknown enemy size: assume parity
+			final int grudge = _grudges == null ? 0 : _grudges.openSeverityFor(self.getObjectId(), other.getObjectId());
+			final long window = System.currentTimeMillis() / 60_000L;
+			if (com.livingworlds.botai.mind.AmbushRoll.triggers(aggression, advantage, risk, grudge, myLevel, theirLevel, tierGap, window + (_id & 0xFFFF)))
+			{
+				LOGGER.info("BotAi ambush: bot=" + self.getName() + " party rolls against " + other.getName());
+				event(com.livingworlds.botai.events.BotEventType.AMBUSH_STARTED, other.getObjectId());
+				return HostilityReason.AMBUSH;
+			}
+			return HostilityReason.NONE;
 		}
 
 		/**
@@ -568,7 +597,17 @@ public final class BotAiBootstrap
 			final long farHeavy = 900_000 + partyKey;
 			final long nearWounded = 950_000 + partyKey;
 			final List<TargetFacts> candidates = new ArrayList<>();
-			candidates.add(TargetFacts.builder().targetId(nearWounded).level(45).gearTier(2).classWeight(0.5).distance(150).hpPct(25).hostility(HostilityReason.FLAGGED_PK).build());
+			// Wi 2.5: every 5th synthetic party meets its neighbor "just
+			// because" — AMBUSH hostility + the §9.7 event, so the stand
+			// evidence covers the ambush→combat cascade end to end (the coin
+			// itself is unit-pinned; real encounters need Wi 2.6 movement).
+			final com.livingworlds.botai.layers.HostilityReason synthReason = (Math.floorMod(partyKey, 5) == 2) ? HostilityReason.AMBUSH : HostilityReason.FLAGGED_PK;
+			if (synthReason == HostilityReason.AMBUSH)
+			{
+				LOGGER.info("BotAi ambush: synthetic party " + partyKey + " rolls against neighbor");
+				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.AMBUSH_STARTED, botId, farHeavy, 0));
+			}
+			candidates.add(TargetFacts.builder().targetId(nearWounded).level(45).gearTier(2).classWeight(0.5).distance(150).hpPct(25).hostility(synthReason).build());
 			if ((botId % 3) == 0)
 			{
 				candidates.add(TargetFacts.builder().targetId(farHeavy).level(60).gearTier(3).classWeight(0.9).distance(400).hpPct(85).hostility(HostilityReason.FLAGGED_PK).build());

@@ -50,7 +50,7 @@ public class AmbushRollTest
 		int farTier = 0;
 		for (int w = 0; w < 50; w++)
 		{
-			if (com.livingworlds.botai.mind.AmbushRoll.triggers(1.0, 3, 1.0, 5, 20, 70, 1, w))
+			if (com.livingworlds.botai.mind.AmbushRoll.triggers(1.0, 3, 1.0, 5, 20, 70, 3, w))
 			{
 				farTier++;
 			}

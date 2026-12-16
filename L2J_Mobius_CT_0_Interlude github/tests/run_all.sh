@@ -288,6 +288,7 @@ JAVA_MAIN_CLASSES=(
 	"GrudgeFlowTest"
 	"KarmaPolicyTest"
 	"GrudgePkWeightTest"
+	"AmbushRollTest"
 	"ConfigUpdatesTest"
 	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"

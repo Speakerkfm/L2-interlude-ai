@@ -14,5 +14,7 @@ public enum BotEventType
 	REGROUP,
 	PURSUE_START,
 	PURSUE_BREAK,
-	POTION
+	POTION,
+	/** §9.7 spontaneous skirmish trigger (Wi 2.5); targetId = defending leader. */
+	AMBUSH_STARTED
 }
