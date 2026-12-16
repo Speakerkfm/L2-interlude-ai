@@ -42,8 +42,8 @@ ok() { echo "[OK] $1"; }
 # --- Stage A: all Wi harnesses (quick stages, no repeats of their smokes) ----
 TCLS="$SERVER/build/test-classes"
 mkdir -p "$TCLS"
-SOURCES=("$SERVER"/java/com/livingworlds/botai/config/BotAiConfig.java "$SERVER"/java/com/livingworlds/botai/layers/*.java "$SERVER"/java/com/livingworlds/botai/events/*.java "$SERVER"/java/com/livingworlds/botai/kernel/BehaviorKernel.java "$SERVER"/java/com/livingworlds/botai/kernel/BotHandle.java "$SERVER"/java/com/livingworlds/botai/kernel/TickContext.java "$SERVER"/java/com/livingworlds/botai/kernel/TickRoster.java "$SERVER"/java/com/livingworlds/botai/observe/TickMonitor.java)
-TESTS=(BehaviorKernelTest TickMonitorTest CombatFsmTest PotionThresholdsTest L1ScoringTest FocusBusTest DisciplineTest RetreatSignalTest OverkillTest SafePointTest PursuitTest EventBusTest BotAiConfigTest)
+SOURCES=("$SERVER"/java/com/livingworlds/botai/config/BotAiConfig.java "$SERVER"/java/com/livingworlds/botai/layers/*.java "$SERVER"/java/com/livingworlds/botai/events/*.java "$SERVER"/java/com/livingworlds/botai/persistence/*.java "$SERVER"/java/com/livingworlds/botai/kernel/BehaviorKernel.java "$SERVER"/java/com/livingworlds/botai/kernel/BotHandle.java "$SERVER"/java/com/livingworlds/botai/kernel/TickContext.java "$SERVER"/java/com/livingworlds/botai/kernel/TickRoster.java "$SERVER"/java/com/livingworlds/botai/observe/TickMonitor.java)
+TESTS=(PersistenceDaoTest BehaviorKernelTest TickMonitorTest CombatFsmTest PotionThresholdsTest L1ScoringTest FocusBusTest DisciplineTest RetreatSignalTest OverkillTest SafePointTest PursuitTest EventBusTest BotAiConfigTest)
 if javac -cp "$ROOT/build/dist/libs/*" -d "$TCLS" "${SOURCES[@]}" "$SERVER"/tests/java/*.java >"$WORK"/p18-javac.log 2>&1; then
 	ALL_PASS=1
 	for t in "${TESTS[@]}"; do
