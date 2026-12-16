@@ -343,6 +343,12 @@ public final class BotAiBootstrap
 		private boolean _goalPublished;
 		private long _goalChangedMs;
 		private long _travelLoggedMs;
+		/** Wi 2.9: stuck detection while traveling. */
+		private long _travelCheckMs;
+		private int[] _lastTravelPos;
+		private int _stuckStrikes;
+		private long _lastMoveToMs;
+		private final java.util.Set<String> _badAnchors = java.util.concurrent.ConcurrentHashMap.newKeySet();
 		/** Wi 2.7: the anchor the party currently occupies (null = off-grid). */
 		private String _presenceAnchor;
 		private long _lastAnchorCheckMs;
@@ -508,6 +514,13 @@ public final class BotAiBootstrap
 		private List<TargetFacts> realCandidates(Player player)
 		{
 			final long leaderTargetId = leaderTargetObjectId(player);
+			// §8.6 (owner observation): towns are peace zones — no ambush rolls,
+			// no hostile candidates, nothing that makes bots swing at each
+			// other where guards live. Applies to every karma level.
+			if (player.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.TOWN) || player.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.PEACE))
+			{
+				return new ArrayList<>();
+			}
 			final List<TargetFacts> candidates = new ArrayList<>();
 			World.getInstance().forEachVisibleObjectInRange(player, Player.class, BotAiConfig.ATTENTION_RADIUS, p ->
 			{
@@ -855,7 +868,25 @@ public final class BotAiBootstrap
 			return player.calculateDistance2D(new Location(_safePoint.x(), _safePoint.y(), _safePoint.z())) <= BotAiConfig.SAFE_POINT_RADIUS;
 		}
 
-		/** Maps FSM actions onto existing engine paths; un-wired casts are Wi 1.4. */
+		/** Wi 2.9: anchors benched at runtime — stuck strikes from any bot accumulate
+	 * here; 3 strikes make the anchor off-limits for everyone this run. */
+	private static final java.util.concurrent.ConcurrentHashMap<String, Integer> ANCHOR_STRIKES = new java.util.concurrent.ConcurrentHashMap<>();
+
+	private static void benchStrike(String anchorName)
+	{
+		final int n = ANCHOR_STRIKES.merge(anchorName, 1, Integer::sum);
+		if (n == 3)
+		{
+			LOGGER.warning("BotAi travel: anchor " + anchorName + " benched (3 stuck strikes this run)");
+		}
+	}
+
+	private static boolean isBenched(String anchorName)
+	{
+		return ANCHOR_STRIKES.getOrDefault(anchorName, 0) >= 3;
+	}
+
+	/** Maps FSM actions onto existing engine paths; un-wired casts are Wi 1.4. */
 		/** Wi 2.6 §4.4: re-evaluate the goal, travel to the farm anchor, farm monsters. */
 		private void driveGoal(Player player, L0CombatFsm.Transition t)
 		{
@@ -898,10 +929,88 @@ public final class BotAiBootstrap
 					_travelLoggedMs = now;
 					LOGGER.info("BotAi goal: bot=" + player.getName() + " travels to " + _anchor.name() + " (" + anchorDistance(player) + " units)");
 				}
-				player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, new Location(_anchor.x(), _anchor.y(), _anchor.z())));
+				// Wi 2.9 stuck detection: 3-second cadence; two no-move strikes
+				// bench the anchor for this bot and trigger a re-pick.
+				if ((now - _travelCheckMs) >= 3000L)
+				{
+					_travelCheckMs = now;
+					final int[] at =
+					{
+						player.getX(), player.getY(), player.getZ()
+					};
+					if ((_lastTravelPos != null) && (Math.abs(at[0] - _lastTravelPos[0]) + Math.abs(at[1] - _lastTravelPos[1]) < 150))
+					{
+						if (++_stuckStrikes >= 2)
+						{
+							final String bad = _anchor.name();
+							_badAnchors.add(bad);
+							benchStrike(bad);
+							_stuckStrikes = 0;
+							_lastTravelPos = null;
+							repickAnchor(player);
+							LOGGER.info("BotAi travel: bot=" + player.getName() + " stuck at " + bad + ", re-picked " + _anchor.name());
+							return;
+						}
+					}
+					else
+					{
+						_stuckStrikes = 0;
+					}
+					_lastTravelPos = at;
+				}
+				// Wi 2.9: pre-check reachability instead of greasing a wall
+				// forever; MOVE_TO throttled so the engine's path AI can work.
+				if ((now - _lastMoveToMs) >= 2000L)
+				{
+					_lastMoveToMs = now;
+					final Location dest = new Location(_anchor.x(), _anchor.y(), _anchor.z());
+					if (!GeoEngine.getInstance().canMoveToTarget(player, dest))
+					{
+						final String bad = _anchor.name();
+						_badAnchors.add(bad);
+						benchStrike(bad);
+						if (repickAnchor(player))
+						{
+							LOGGER.info("BotAi travel: bot=" + player.getName() + " cannot path to " + bad + ", re-picked " + _anchor.name());
+						}
+						else
+						{
+							// No alternative for this level band: farm where
+							// we stand instead of grinding the wall forever.
+							LOGGER.info("BotAi travel: bot=" + player.getName() + " cannot path to " + bad + " and no alternative — farming in place");
+							farmNearestMonster(player);
+						}
+					}
+					else
+					{
+						player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, dest));
+					}
+				}
 				return;
 			}
 			farmNearestMonster(player);
+		}
+
+		/** Wi 2.9: pick a fresh anchor, excluding the ones this bot (or the run) gave up on.
+		 * @return false when no alternative exists for this level — farm in place. */
+		private boolean repickAnchor(Player player)
+		{
+			final java.util.List<com.livingworlds.botai.mind.Anchor> pool = new java.util.ArrayList<>();
+			final int level = player.getLevel();
+			for (com.livingworlds.botai.mind.Anchor a : _anchors)
+			{
+				if ((level < a.minLevel()) || (level > a.maxLevel()) || _badAnchors.contains(a.name()) || isBenched(a.name()))
+				{
+					continue;
+				}
+				pool.add(a);
+			}
+			if (pool.isEmpty())
+			{
+				return false;
+			}
+			_anchor = com.livingworlds.botai.mind.SpotPicker.pick(pool, level, java.util.Map.of(), player.getX(), player.getY(), player.getZ());
+			return true;
 		}
 
 		/** Wi 2.7: nearest-anchor tracking, throttled to once a second; feeds the registry on transitions. */
