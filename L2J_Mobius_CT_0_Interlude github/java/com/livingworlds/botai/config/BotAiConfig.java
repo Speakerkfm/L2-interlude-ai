@@ -45,6 +45,8 @@ public class BotAiConfig
 	public static long FIGHT_MAX_MS = 45_000L;
 	/** P1: pair cooldown after a stalemate disengage. */
 	public static long PAIR_COOLDOWN_MS = 180_000L;
+	/** Wi 3.4 stand: deterministically clan-assign materialized bots (dev only). */
+	public static boolean STAND_CLANS = false;
 	/** Wi 3.1 master gate: council calls leave the process only when true. */
 	public static boolean LLM_ENABLED = false;
 	/** Wi 3.1 gateway transport (model itself lives in LLM_API_MODEL, Прил. E). */
@@ -231,6 +233,7 @@ public class BotAiConfig
 		STAND_KEEP_WARM = r.getBoolean("standKeepWarm", STAND_KEEP_WARM);
 		FIGHT_MAX_MS = (long) (r.getDouble("fightMaxSec", FIGHT_MAX_MS / 1000.0) * 1000.0);
 		PAIR_COOLDOWN_MS = (long) (r.getDouble("pairCooldownMin", PAIR_COOLDOWN_MS / 60000.0) * 60000.0);
+		STAND_CLANS = r.getBoolean("standClans", STAND_CLANS);
 		LLM_ENABLED = r.getBoolean("llmEnabled", LLM_ENABLED);
 		LLM_BASE_URL = r.getString("llmBaseUrl", LLM_BASE_URL);
 		LLM_API_KEY = r.getString("llmApiKey", LLM_API_KEY);
