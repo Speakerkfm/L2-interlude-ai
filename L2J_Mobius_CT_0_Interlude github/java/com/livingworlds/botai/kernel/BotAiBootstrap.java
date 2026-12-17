@@ -2040,7 +2040,7 @@ public final class BotAiBootstrap
 						{
 						final Party kp = player.getParty();
 						final Party vp = target.getParty();
-						LOGGER.info("BotAi kill: bot=" + player.getName() + " (id=" + _id + ", party=" + ((kp != null) && (kp.getLeader() != null) ? kp.getLeader().getObjectId() : _id) + ", at=" + player.getX() + "," + player.getY() + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((vp != null) && (vp.getLeader() != null) ? vp.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", victimFlag=" + target.getPvpFlag() + ", victimKarma=" + target.getKarma() + ", killerKarma=" + player.getKarma() + ")");
+						LOGGER.info("BotAi kill: bot=" + player.getName() + " (id=" + _id + ", party=" + ((kp != null) && (kp.getLeader() != null) ? kp.getLeader().getObjectId() : 0) + ", at=" + player.getX() + "," + player.getY() + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((vp != null) && (vp.getLeader() != null) ? vp.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", victimFlag=" + target.getPvpFlag() + ", victimKarma=" + target.getKarma() + ", killerKarma=" + player.getKarma() + ")");
 					}
 						event(com.livingworlds.botai.events.BotEventType.KILL, target.getObjectId());
 						// Wi 3.4: write the grudge HERE — the FSM DEATH events
@@ -2103,7 +2103,7 @@ public final class BotAiBootstrap
 						{
 					final Party ap = player.getParty();
 					final Party tpk = target.getParty();
-					LOGGER.info("BotAi attack: bot=" + player.getName() + " (id=" + _id + ", party=" + ((ap != null) && (ap.getLeader() != null) ? ap.getLeader().getObjectId() : _id) + ", at=" + player.getX() + "," + player.getY() + ") -> player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((tpk != null) && (tpk.getLeader() != null) ? tpk.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", best=" + (_bestTarget == null ? "?" : _bestTarget.hostility()) + ")");
+					LOGGER.info("BotAi attack: bot=" + player.getName() + " (id=" + _id + ", party=" + ((ap != null) && (ap.getLeader() != null) ? ap.getLeader().getObjectId() : 0) + ", at=" + player.getX() + "," + player.getY() + ") -> player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((tpk != null) && (tpk.getLeader() != null) ? tpk.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", best=" + (_bestTarget == null ? "?" : _bestTarget.hostility()) + ")");
 				}
 					}
 					player.setTarget(target);
