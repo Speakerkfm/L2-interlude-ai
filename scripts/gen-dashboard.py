@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Wi 5.4: owner dashboard generator (TDD §14.2, standalone deviation).
+
+Reads the dev schema + BotAi journals, emits a self-contained HTML page.
+Admin-only observability: no game state is touched.
+"""
+import html
+import json
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DB = "l2jmobiusinterlude_dev"
+SERVER = ROOT / "L2J_Mobius_CT_0_Interlude github"
+OUT = ROOT / "docs" / "dashboard" / "index.html"
+
+
+def q(sql):
+    try:
+        r = subprocess.run(["mysql", "-uroot", DB, "-N", "-e", sql],
+                           capture_output=True, text=True, timeout=10)
+        return [line.split("\t") for line in r.stdout.splitlines() if line]
+    except Exception:
+        return []
+
+
+def scalar(sql, default="0"):
+    rows = q(sql)
+    return rows[0][0] if rows else default
+
+
+def kpi_rows():
+    inc24 = scalar("SELECT COUNT(*) FROM war_event WHERE event_type IN ('SKIRMISH','AMBUSH') AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)")
+    pk24 = scalar("SELECT COUNT(*) FROM war_event WHERE event_type='PK' AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)")
+    mass24 = scalar("SELECT COUNT(*) FROM war_event WHERE event_type='MASS_BATTLE' AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)")
+    wars = scalar("SELECT COUNT(*) FROM clan_wars WHERE wantspeace1=0 AND wantspeace2=0")
+    grudges = scalar("SELECT COUNT(*) FROM bot_grudge")
+    chests = scalar("SELECT COALESCE(SUM(adena),0) FROM war_chest")
+    m0 = gini = "?"
+    dj = SERVER / "dist" / "game" / "log" / "BotAi-director.jsonl"
+    if dj.exists():
+        try:
+            last = json.loads(dj.read_text(errors="ignore").strip().splitlines()[-1])
+            m0 = last.get("m0", "?")
+            gini = last.get("gini", "?")
+        except Exception:
+            pass
+    p95 = "?"
+    tj = SERVER / "dist" / "game" / "log" / "BotAi-ticks.txt"
+    if tj.exists():
+        try:
+            line = [l for l in tj.read_text(errors="ignore").splitlines() if l.startswith("L0")][-1]
+            for part in line.split():
+                if part.startswith("p95="):
+                    p95 = part[4:]
+        except Exception:
+            pass
+    gini_alert = ""
+    try:
+        if float(gini) > 0.45:
+            gini_alert = " ⚠ alert>0.45"
+    except (TypeError, ValueError):
+        pass
+    p95_note = ""
+    try:
+        if p95 != "?" and float(p95) > 8:
+            p95_note = " ⚠ over budget 8ms"
+    except (TypeError, ValueError):
+        pass
+    return [
+        ("PvP incidents/24h (skirmish+ambush)", inc24),
+        ("PK hunts/24h", pk24),
+        ("Mass battles/24h", mass24),
+        ("Active wars", wars),
+        ("Open grudges", grudges),
+        ("Clan chests, adena", chests),
+        ("M0 adena in circulation", m0),
+        (f"Gini clan power{gini_alert}", gini),
+        (f"L0 p95, ms (budget 8){p95_note}", p95),
+    ]
+
+
+def wars_table():
+    rows = q("SELECT clan1, clan2, wantspeace1, wantspeace2 FROM clan_wars ORDER BY clan1 LIMIT 20")
+    if not rows:
+        return "<p>No wars declared.</p>"
+    out = ["<table><tr><th>Clan A</th><th>Clan B</th><th>Peace wanted</th></tr>"]
+    for c1, c2, p1, p2 in rows:
+        peace = "A" if p1 == "1" else ("B" if p2 == "1" else "no")
+        out.append(f"<tr><td>{html.escape(c1)}</td><td>{html.escape(c2)}</td><td>{peace}</td></tr>")
+    out.append("</table>")
+    return "".join(out)
+
+
+def decisions_table():
+    rows = q("SELECT clan_id, decision_point, action, verdict, confidence, LEFT(rationale,160), created_at FROM council_decision ORDER BY id DESC LIMIT 12")
+    if not rows:
+        return "<p>No council decisions recorded yet.</p>"
+    out = ["<table><tr><th>Time</th><th>Clan</th><th>Point</th><th>Action</th><th>Verdict</th><th>Conf.</th><th>Rationale</th></tr>"]
+    for cid, point, action, verdict, conf, rat, ts in rows:
+        out.append(f"<tr><td>{html.escape(ts)}</td><td>{html.escape(cid)}</td><td>{html.escape(point)}</td><td>{html.escape(action)}</td><td>{html.escape(verdict)}</td><td>{html.escape(conf)}</td><td>{html.escape(rat or '')}</td></tr>")
+    out.append("</table>")
+    return "".join(out)
+
+
+def zones_table():
+    rows = q("SELECT COALESCE(spot,'?'), COUNT(*) FROM war_event WHERE created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR) GROUP BY spot ORDER BY 2 DESC LIMIT 15")
+    if not rows:
+        return "<p>No zone events in 24h.</p>"
+    out = ["<table><tr><th>Anchor / spot</th><th>Events 24h</th></tr>"]
+    for spot, n in rows:
+        out.append(f"<tr><td>{html.escape(spot)}</td><td>{n}</td></tr>")
+    out.append("</table>")
+    return "".join(out)
+
+
+def tokens_block():
+    calls = scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR)")
+    toks = scalar("SELECT COALESCE(SUM(tokens_prompt+tokens_completion),0) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR)")
+    degraded = scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND ok=0")
+    return (f"<p>Calls/24h: <b>{calls}</b> · tokens: <b>{toks}</b> · "
+            f"failed/degraded: <b>{degraded}</b></p>")
+
+
+def main():
+    gen_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
+                            capture_output=True, text=True).stdout.strip()
+    kpi = "".join(f"<tr><td>{html.escape(k)}</td><td><b>{html.escape(str(v))}</b></td></tr>" for k, v in kpi_rows())
+    page = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>BotAI dashboard</title>
+<style>
+body{{font-family:-apple-system,Segoe UI,sans-serif;margin:2rem;color:#222;background:#fafafa}}
+h1{{font-size:1.4rem}} h2{{font-size:1.1rem;border-bottom:2px solid #888;padding-bottom:.2rem;margin-top:2rem}}
+table{{border-collapse:collapse;margin:.5rem 0}} td,th{{border:1px solid #bbb;padding:.25rem .6rem;font-size:.9rem}}
+.meta{{color:#666;font-size:.85rem}}
+</style></head><body>
+<h1>BotAI KPI</h1>
+<p class="meta">generated {gen_time} · commit {commit} · dev schema {DB}</p>
+<table>{kpi}</table>
+<h2>Wars</h2>
+{wars_table()}
+<h2>Hot zones</h2>
+{zones_table()}
+<h2>Tokens</h2>
+{tokens_block()}
+<h2>Decisions</h2>
+{decisions_table()}
+<p class="meta">Sources: war_event, clan_wars, council_decision, llm_call_log, bot_grudge,
+BotAi-director.jsonl, BotAi-ticks.txt. Chronicle live feed: Wi 5.5.</p>
+</body></html>"""
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(page)
+    print(f"dashboard: {OUT} ({len(page)} bytes)")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
