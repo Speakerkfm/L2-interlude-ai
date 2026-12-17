@@ -281,6 +281,8 @@ JAVA_MAIN_CLASSES=(
 	"WorldMetricsTest"
 	"WorldDirectorTest"
 	"EconomyFlowTest"
+	"GeoLearnedTest"
+	"GeoRouterTest"
 	"ConfigUpdatesTest"
 	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"
