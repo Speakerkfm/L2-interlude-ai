@@ -2421,6 +2421,9 @@ public final class BotAiBootstrap
 						// Wi 3.4: write the grudge HERE — the FSM DEATH events
 						// carry targetId=0 and GrudgeService rightly drops them,
 						// so the runtime pipeline never recorded anything.
+						final boolean vendetta = BotAiConfig.FACTION_AXIS_ENABLED
+							&& com.livingworlds.botai.social.FactionAxis.inFactionZone(_anchor == null ? "" : _anchor.name())
+							&& com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.of(standClanOf(_id)), com.livingworlds.botai.social.FactionAxis.of(standClanOf(botIdOf(target))));
 						if (_grudges != null)
 						{
 							final Party mine = player.getParty();
