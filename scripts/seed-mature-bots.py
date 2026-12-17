@@ -76,16 +76,21 @@ else:
             d = donor_for(level)
             # The measure module's hot filter requires activity='hunting' and a
             # non-null zone; the anchor id doubles as the zone marker.
+            # Owner decision (group-vs-group PvP testing): bots of one anchor
+            # form one game party — the engine's syncLiveParties assembles
+            # them on materialization via the "party" column
+            # ("<groupId>:<leaveAtMs>:<deaths>", 0 = no scheduled leave).
+            party = f"'{1_000_000_000 + i}:0:0'"
             if d and len(d) >= 9:
                 # prod strings carry apostrophes ("Pa'agrian Axe") — escape;
                 # class/race come from the donor: class_id=0 made every bot a
                 # bare Human Fighter (owner observation mid-run).
                 sq = lambda v: v.replace("'", "''")
-                cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, activity, zone, gear, gear_tier, soulshots, potions, stats_json"
-                vals = f"'{name}', '{d[2]}', {d[3]}, {level}, 0, 0, {d[1]}, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', '{sq(d[4])}', {d[5] or 0}, {d[6] or 0}, {d[7] or 0}, '{sq(d[8])}'"
+                cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, activity, zone, party, gear, gear_tier, soulshots, potions, stats_json"
+                vals = f"'{name}', '{d[2]}', {d[3]}, {level}, 0, 0, {d[1]}, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', {party}, '{sq(d[4])}', {d[5] or 0}, {d[6] or 0}, {d[7] or 0}, '{sq(d[8])}'"
             else:
-                cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, activity, zone"
-                vals = f"'{name}', '{races[i % 5]}', 0, {level}, 0, 0, 1000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}'"
+                cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, activity, zone, party"
+                vals = f"'{name}', '{races[i % 5]}', 0, {level}, 0, 0, 1000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', {party}"
             updates.append(f"INSERT INTO living_population_bots ({cols}) VALUES ({vals});")
 
 # Feed the SQL via stdin: the cloned stats_json payloads blow past the

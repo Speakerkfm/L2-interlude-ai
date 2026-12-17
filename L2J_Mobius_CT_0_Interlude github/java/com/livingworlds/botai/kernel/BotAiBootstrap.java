@@ -1593,7 +1593,14 @@ public final class BotAiBootstrap
 						_travelLoggedMs = now;
 						LOGGER.info("BotAi goal: bot=" + player.getName() + " travels to " + hunt.anchorKey() + " (" + hunt.name() + ", " + rbDist + " units)");
 					}
-					player.getAI().setIntention(Intention.MOVE_TO, new Location(hunt.x(), hunt.y(), hunt.z()));
+					// Chunked travel: a single MOVE_TO over 20-90k units is not
+					// pathed by the engine (Valakas runs stood still for 5 min);
+					// step toward the target in 1500-unit waypoints.
+					final double dirX = (hunt.x() - player.getX()) / (double) rbDist;
+					final double dirY = (hunt.y() - player.getY()) / (double) rbDist;
+					final int stepX = player.getX() + (int) (dirX * 1500);
+					final int stepY = player.getY() + (int) (dirY * 1500);
+					player.getAI().setIntention(Intention.MOVE_TO, new Location(stepX, stepY, hunt.z()));
 					return;
 				}
 				// §9.2 contest: a rival hunter party at the boss — ultimatum once, then PvP via L1
