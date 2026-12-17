@@ -160,10 +160,15 @@ public final class BotAiBootstrap
 	private static java.io.BufferedWriter _combatJournal;
 	private static java.io.File _combatJournalFile;
 	private static final Object COMBAT_JR_LOCK = new Object();
+	private static java.io.BufferedWriter _directorJournal;
+	private static final Object DIRECTOR_JR_LOCK = new Object();
 	private static final Object EVENT_JR_LOCK = new Object();
 	/** Wi 3.4: the council stack and its cadence counter. */
 	private static com.livingworlds.botai.social.ClanCouncil _council;
 	private static int _clanTick;
+	private static int _directorTick;
+	private static com.livingworlds.botai.director.WorldDirector _director;
+	private static final java.util.Set<Integer> _threatClans = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
 	private static ScheduledThreadPoolExecutor _selfTest;
 	private static final java.util.concurrent.atomic.AtomicLong ASSIST_TOTAL = new java.util.concurrent.atomic.AtomicLong();
 	private static final java.util.concurrent.atomic.AtomicLong ASSIST_FOCUS = new java.util.concurrent.atomic.AtomicLong();
@@ -285,6 +290,10 @@ public final class BotAiBootstrap
 			if ((++_clanTick % 5) == 0)
 			{
 				clanSenseTick();
+			}
+			if ((++_directorTick % Math.max(1, BotAiConfig.DIRECTOR_CYCLE_MINUTES)) == 0)
+			{
+				directorTick();
 			}
 		}, 60, 60, TimeUnit.SECONDS);
 		if (BotAiConfig.GEO_HEALER_ENABLED)
@@ -1151,6 +1160,121 @@ public final class BotAiBootstrap
 	 * pair, and run WAR_REVIEW through the council when §7.2 fires. Runs on
 	 * the exporter thread every 5th tick (5 minutes); never throws.
 	 */
+	/** Wi 5.1: append one metrics snapshot to log/BotAi-director.jsonl (10MB rotation). */
+	private static void appendDirectorJournal(com.livingworlds.botai.director.WorldMetrics.Snapshot snap)
+	{
+		try
+		{
+			synchronized (DIRECTOR_JR_LOCK)
+			{
+				final java.io.File f = java.nio.file.Path.of("log", "BotAi-director.jsonl").toFile();
+				if ((f.length() > 10 * 1024 * 1024) && (_directorJournal != null))
+				{
+					_directorJournal.close();
+					final java.io.File old = new java.io.File(f.getParentFile(), "BotAi-director.jsonl.1");
+					if (old.exists())
+					{
+						old.delete();
+					}
+					f.renameTo(old);
+					_directorJournal = null;
+				}
+				if (_directorJournal == null)
+				{
+					f.getParentFile().mkdirs();
+					_directorJournal = new java.io.BufferedWriter(new java.io.FileWriter(f, true));
+				}
+				_directorJournal.write("{\"ts\":" + System.currentTimeMillis() + ",\"gini\":" + String.format("%.3f", snap.gini) + ",\"clans\":" + snap.clanPower.length + ",\"incPh\":" + snap.incidentsPerHour + ",\"pk24\":" + snap.pkSkirmishes24h + ",\"mass24\":" + snap.massBattles24h + ",\"wars\":" + snap.activeWars + ",\"encounter\":" + String.format("%.2f", snap.encounterRate) + "}");
+				_directorJournal.newLine();
+				_directorJournal.flush();
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning("BotAi director journal failed: " + e.getMessage());
+		}
+	}
+
+	/** Wi 5.1: L4 world director cycle - metrics snapshot, anti-snowball, swing events (§10). */
+	private static void directorTick()
+	{
+		try
+		{
+			if (_director == null)
+			{
+				_director = new com.livingworlds.botai.director.WorldDirector(BotAiConfig.GINI_ALERT, BotAiConfig.EVENTS_MAX_CONCURRENT);
+			}
+			int incidents = 0, pk = 0, mass = 0, wars = 0;
+			if (BotAiConfig.EVENT_LOG_ENABLED)
+			{
+				try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+					java.sql.Statement st = c.createStatement())
+				{
+					try (java.sql.ResultSet rs = st.executeQuery("SELECT event_type, COUNT(*) FROM war_event WHERE created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR) GROUP BY event_type"))
+					{
+						while (rs.next())
+						{
+							final String t = rs.getString(1);
+							final int n = rs.getInt(2);
+							if ("SKIRMISH".equals(t) || "AMBUSH".equals(t))
+							{
+								incidents += n;
+							}
+							else if ("PK".equals(t))
+							{
+								pk += n;
+							}
+							else if ("MASS_BATTLE".equals(t))
+							{
+								mass += n;
+							}
+						}
+					}
+					try (java.sql.ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM clan_wars WHERE status='ACTIVE'"))
+					{
+						while (rs.next())
+						{
+							wars = rs.getInt(1);
+						}
+					}
+				}
+			}
+			// clan power vector: hot member counts via the deterministic stand map
+			final java.util.Map<Integer, Integer> counts = new java.util.TreeMap<>();
+			for (Map.Entry<Long, Player> e : hotBots().entrySet())
+			{
+				counts.merge(standClanOf(botIdOf(e.getValue())), 1, Integer::sum);
+			}
+			final double[] power = new double[counts.size()];
+			int pi = 0;
+			for (Integer n : counts.values())
+			{
+				power[pi++] = n;
+			}
+			final com.livingworlds.botai.director.WorldMetrics.Snapshot snap = new com.livingworlds.botai.director.WorldMetrics.Snapshot(com.livingworlds.botai.director.WorldMetrics.gini(power), power, incidents / 24, incidents / 48, pk, mass, wars, 0, hotBots().size() / 100.0);
+			LOGGER.info("BotAi director: gini=" + String.format("%.2f", snap.gini) + " clans=" + power.length + " inc/h=" + snap.incidentsPerHour + " mass24=" + snap.massBattles24h + " wars=" + snap.activeWars);
+			appendDirectorJournal(snap);
+			for (com.livingworlds.botai.director.WorldDirector.Action a : _director.decide(snap))
+			{
+				LOGGER.info("BotAi director: action " + a.type + " clan=" + a.clanId + (a.target.isEmpty() ? "" : " target=" + a.target));
+				if (a.type == com.livingworlds.botai.director.WorldDirector.ActionType.THREAT_BRIEF)
+				{
+					try
+					{
+						_threatClans.add(Integer.parseInt(a.target));
+					}
+					catch (NumberFormatException ignored)
+					{
+					}
+				}
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi director tick failed: " + t);
+		}
+	}
+
 	private static void clanSenseTick()
 	{
 		if (_council == null)
