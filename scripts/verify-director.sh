@@ -8,7 +8,7 @@ note() { echo "[${1}] ${2}"; [ "$1" = FAIL ] && FAIL=$((FAIL+1)); return 0; }
 
 # AC1/AC2: units
 rm -rf /tmp/wi51 && mkdir /tmp/wi51
-if find "$SERVER/java/com/livingworlds/botai" -name "*.java" | xargs /opt/homebrew/opt/openjdk@25/bin/javac -cp "$SERVER/dist/libs/*" -d /tmp/wi51 2>/tmp/wi51-javac.log; then
+if find "$SERVER/java/com/livingworlds/botai" -name "*.java" -print0 | xargs -0 /opt/homebrew/opt/openjdk@25/bin/javac -cp "$SERVER/dist/libs/*" -d /tmp/wi51 2>/tmp/wi51-javac.log; then
 	note OK "AC1 botai compiles"
 else
 	note FAIL "AC1 compile (see /tmp/wi51-javac.log)"
