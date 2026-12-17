@@ -496,6 +496,34 @@ public final class BotAiBootstrap
 			}
 			// assignment pass: lower-band RB spawns
 			final java.util.List<Object[]> aliveTargets = new java.util.ArrayList<>();
+			// Hunt coordinates go stale the moment a boss moves — refresh from
+			// the live npc every tick so chunked travel walks at the boss, not
+			// at its assignment-time position (evidence: distance to Queen Ant
+			// grew +2k/min while the bot was walking).
+			for (var hEntry : _hunts.entrySet())
+			{
+				final Hunt h = hEntry.getValue();
+				if (h.epic())
+				{
+					for (org.l2jmobius.gameserver.model.WorldObject wo : World.getInstance().getVisibleObjects())
+					{
+						if ((wo instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss gb) && (gb.getId() == h.bossId()) && !gb.isDead())
+						{
+							hEntry.setValue(new Hunt(h.bossId(), h.anchorKey(), gb.getName(), h.level(), gb.getX(), gb.getY(), gb.getZ(), true));
+							break;
+						}
+					}
+				}
+				else
+				{
+					final var sp = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getSpawns().get(h.bossId());
+					final var n = (sp != null) ? sp.getLastSpawn() : null;
+					if ((n != null) && !n.isDead())
+					{
+						hEntry.setValue(new Hunt(h.bossId(), h.anchorKey(), n.getName(), h.level(), n.getX(), n.getY(), n.getZ(), false));
+					}
+				}
+			}
 			// assignment pass: grand bosses from the world (Wi 4.3)
 			if (BotAiConfig.EPIC_HUNT_ENABLED)
 			{
