@@ -10,6 +10,7 @@ measure module then materializes them hot AT the anchors.
 Usage: python3 scripts/seed-mature-bots.py [per_anchor]   (default 5)
 """
 import csv
+import json
 import math
 import os
 import random
@@ -90,8 +91,19 @@ else:
                 # class/race come from the donor: class_id=0 made every bot a
                 # bare Human Fighter (owner observation mid-run).
                 sq = lambda v: v.replace("'", "''")
+                # The resolver trusts the donor's carried state (town visit
+                # counters, decisions) and marched the whole 30M-rich seed to
+                # the shops in its first pass — strip transit state, keep
+                # traits/gear bits, so fresh bots stay at their anchors.
+                try:
+                    sj = json.loads(d[8])
+                    for k in ("decisions", "counters", "raceTrip", "lotto", "shouts", "partners"):
+                        sj.pop(k, None)
+                    donor_stats = json.dumps(sj)
+                except Exception:
+                    donor_stats = "{}"
                 cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, activity, zone, party, gear, gear_tier, soulshots, potions, stats_json"
-                vals = f"'{name}', '{d[2]}', {d[3]}, {level}, 0, 0, 30000000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', {party}, '{sq(d[4])}', {d[5] or 0}, {d[6] or 0}, {d[7] or 0}, '{sq(d[8])}'"
+                vals = f"'{name}', '{d[2]}', {d[3]}, {level}, 0, 0, 30000000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', {party}, '{sq(d[4])}', {d[5] or 0}, {d[6] or 0}, {d[7] or 0}, '{sq(donor_stats)}'"
             else:
                 cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, activity, zone, party"
                 vals = f"'{name}', '{races[i % 5]}', 0, {level}, 0, 0, 30000000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', {party}"
