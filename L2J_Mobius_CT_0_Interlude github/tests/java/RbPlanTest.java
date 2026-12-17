@@ -1,0 +1,76 @@
+/**
+ * Wi 4.2 red harness: RAID_BOSS planning core (§9.2 lower band). Game-free
+ * selection, cooldown and bench rules for the hunt scheduler.
+ */
+public class RbPlanTest
+{
+	static int _failures = 0;
+
+	static void check(String name, boolean cond, String detail)
+	{
+		if (cond)
+		{
+			System.out.println("PASS " + name);
+		}
+		else
+		{
+			_failures++;
+			System.out.println("FAIL " + name + ": " + detail);
+		}
+	}
+
+	public static void main(String[] args)
+	{
+		final var P = com.livingworlds.botai.director.RbPlan.class;
+		final var rb = new com.livingworlds.botai.director.RbPlan.RbTarget(25001, "Batur", 35, -54416, 146480, -3752);
+		final java.util.List<com.livingworlds.botai.director.RbPlan.PartyRef> parties = new java.util.ArrayList<>();
+		// in band, near, idle
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(1, 33, -54000, 146000, -3700, true));
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(2, 38, -55000, 147000, -3700, true));
+		// in band, near, BUSY (fighting)
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(3, 36, -54500, 146500, -3700, false));
+		// in band, too far
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(4, 34, 100000, -100000, -3000, true));
+		// near, out of band (2 tiers up)
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(5, 60, -54400, 146400, -3700, true));
+		// near, below min PvP level
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(6, 12, -54400, 146460, -3700, true));
+
+		final var picked = com.livingworlds.botai.director.RbPlan.pickParties(rb, parties, 2, 30000, 7);
+		check("band-and-radius", picked.contains(1L) && picked.contains(2L), "level 33/38 idle parties near the boss must be picked, got " + picked);
+		check("busy-excluded", !picked.contains(3L), "a busy party must not be assigned");
+		check("far-excluded", !picked.contains(4L), "a party beyond the hunt radius must not be assigned");
+		check("band-excluded", !picked.contains(5L), "level 60 vs a 35 boss is out of band");
+		check("min-level", !picked.contains(6L), "level 12 party is below minPvpLevel");
+
+		// cap: at most maxParties per boss window
+		final java.util.List<com.livingworlds.botai.director.RbPlan.PartyRef> many = new java.util.ArrayList<>();
+		for (long k = 10; k < 20; k++)
+		{
+			many.add(new com.livingworlds.botai.director.RbPlan.PartyRef(k, 35, -54000, 146000, -3700, true));
+		}
+		check("cap-two", com.livingworlds.botai.director.RbPlan.pickParties(rb, many, 2, 30000, 7).size() == 2, "max 2 parties per boss window");
+		check("cap-config", com.livingworlds.botai.director.RbPlan.pickParties(rb, many, 1, 30000, 7).size() == 1, "cap honours the config");
+
+		// cooldown: a party finishing a hunt must wait rbHuntCooldownMin
+		final java.util.Map<Long, Long> lastEnd = new java.util.HashMap<>();
+		lastEnd.put(1L, 1_000_000L);
+		final long cooldownMs = com.livingworlds.botai.config.BotAiConfig.RB_HUNT_COOLDOWN_MIN * 60_000L;
+		check("cooldown-holds", !com.livingworlds.botai.director.RbPlan.cooldownOk(1L, 1_000_000L + cooldownMs - 1, lastEnd), "cooldown window must hold");
+		check("cooldown-expires", com.livingworlds.botai.director.RbPlan.cooldownOk(1L, 1_000_000L + cooldownMs + 1, lastEnd), "cooldown must expire");
+		check("cooldown-clean-party", com.livingworlds.botai.director.RbPlan.cooldownOk(2L, 0L, lastEnd), "a party without history is free to hunt");
+
+		// bench: a boss that wiped its hunters is benched for an hour
+		final java.util.Map<String, Long> benched = new java.util.HashMap<>();
+		benched.put("rb-25001", 10_000_000L);
+		check("bench-holds", !com.livingworlds.botai.director.RbPlan.benched("rb-25001", 10_000_000L + 3_599_000L, benched), "1h bench must hold");
+		check("bench-expires", com.livingworlds.botai.director.RbPlan.benched("rb-25001", 10_000_000L + 3_601_000L, benched), "bench must expire after an hour");
+		check("bench-other-boss", com.livingworlds.botai.director.RbPlan.benched("rb-25002", 0L, benched), "other bosses are unaffected");
+
+		System.out.println(_failures == 0 ? "RbPlanTest OK (0 failures)" : "RbPlanTest FAILED (" + _failures + ")");
+		if (_failures > 0)
+		{
+			System.exit(1);
+		}
+	}
+}
