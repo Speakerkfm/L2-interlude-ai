@@ -39,7 +39,9 @@ if ids:
             slot = i * per_anchor + k
             if slot >= len(ids):
                 break
-            level = random.randint(lo, min(hi, lo + 6))
+            # Owner directive (mass-PvP observability): floor 45 — no village
+            # novices can ever muster; higher bands keep their range.
+            level = random.randint(max(45, lo), max(45, min(hi, lo + 6)))
             ang = random.uniform(0, 2 * math.pi)
             r = random.uniform(150, 900)
             x = int(a["x"]) + int(r * math.cos(ang))
@@ -67,7 +69,9 @@ else:
     for i, a in enumerate(anchors):
         lo, hi = int(a["minLevel"]), int(a["maxLevel"])
         for k in range(per_anchor):
-            level = random.randint(lo, min(hi, lo + 6))
+            # Owner directive (mass-PvP observability): floor 45 — no village
+            # novices can ever muster; higher bands keep their range.
+            level = random.randint(max(45, lo), max(45, min(hi, lo + 6)))
             ang = random.uniform(0, 2 * math.pi)
             r = random.uniform(150, 900)
             x = int(a["x"]) + int(r * math.cos(ang))
