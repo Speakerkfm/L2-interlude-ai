@@ -25,7 +25,7 @@ done
 cd ../.. || exit 1
 
 # AC3: 12-min smoke; the learned store must appear and grow
-rm -f "$SERVER/data/botai/geo-learned.json"
+rm -f "data/botai/geo-learned.json"
 SMOKE_LOG=/tmp/wi56-smoke.log
 if SEED_MATURE=1 bash scripts/kernel-soak.sh 12 > "$SMOKE_LOG" 2>&1; then
 	note OK "AC3 smoke ran clean"
@@ -35,7 +35,7 @@ fi
 L="logs/kernel-soak/game-stdout.log"
 SEVERE=$(grep -c "SEVERE" "$L" 2>/dev/null); [ -z "${SEVERE:-}" ] && SEVERE=0
 [ "$SEVERE" = "0" ] && note OK "AC3 SEVERE=0" || note FAIL "AC3 SEVERE=$SEVERE"
-EDGES=$(grep -c '"edge"' "$SERVER/data/botai/geo-learned.json" 2>/dev/null); [ -z "${EDGES:-}" ] && EDGES=0
+EDGES=$(grep -c '"edge"' "data/botai/geo-learned.json" 2>/dev/null); [ -z "${EDGES:-}" ] && EDGES=0
 [ "$EDGES" -ge 5 ] && note OK "AC3 learned edges ($EDGES)" || note FAIL "AC3 learned edges: $EDGES"
 ROUTES=$(grep -c "route .*->" "$L" 2>/dev/null); [ -z "${ROUTES:-}" ] && ROUTES=0
 [ "$ROUTES" -ge 1 ] && note OK "AC3 routed travels ($ROUTES)" || note INFO "AC3 routed travels: $ROUTES (GK may dominate short windows)"

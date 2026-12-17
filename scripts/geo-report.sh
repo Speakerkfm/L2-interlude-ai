@@ -2,7 +2,7 @@
 # Wi 5.6: report the learned geo vs the source anchors + blacklist stats.
 set -u
 cd "$(dirname "$0")/.." || exit 1
-F="L2J_Mobius_CT_0_Interlude github/data/botai/geo-learned.json"
+F="data/botai/geo-learned.json"
 [ -f "$F" ] || { echo "geo-report: no learned store yet ($F)"; exit 0; }
 EDGES=$(grep -c '"edge"' "$F")
 ARRIVALS=$(grep -c '"arrival"' "$F")
