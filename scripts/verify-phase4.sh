@@ -71,7 +71,7 @@ SEVERE=$(grep -c "SEVERE" "$GAME_LOG"); [ "$SEVERE" = 0 ] && ok "Stage B: SEVERE
 
 # --- Stage C: Phase-4 DoD evidence --------------------------------------------
 DB() { mysql -uroot l2jmobiusinterlude_dev -N -e "$1" 2>/dev/null; }
-GRD() { DB "SELECT COUNT(*) FROM botai_grudge"; }
+GRD() { DB "SELECT COUNT(*) FROM bot_grudge"; }
 SPOT=$(DB "SELECT COUNT(*) FROM war_event WHERE event_type='SPOT_CONTEST'")
 RB=$(DB "SELECT COUNT(*) FROM war_event WHERE event_type='RAID_BOSS'")
 EPIC=$(DB "SELECT COUNT(*) FROM war_event WHERE event_type='EPIC'")
@@ -99,6 +99,7 @@ MERCS=$(grep -c "BotAi merc: contract .* settled" "$GAME_LOG")
 [ "$MERCP" -ge 1 ] && ok "C7 merc contracts published ($MERCP)" || echo "[INFO] C7 no contract this window"
 echo "[INFO] C7b settlements=$MERCS (live-player payout needs an online player — owner gate)"
 GRUDGE_NOW=$(GRD)
+[ -z "$GRUDGE_NOW" ] && GRUDGE_NOW=0
 [ "$GRUDGE_NOW" -ge 1 ] && ok "C8 grudges persist ($GRUDGE_NOW rows)" || fail "C8 grudges: $GRUDGE_NOW"
 P95=$(grep "L0 count=" "$SERVER/dist/game/log/BotAi-ticks.txt" | tail -1 | grep -o "p95=[0-9]*" | head -1)
 echo "[INFO] C9 tick budget: $P95 (norm ≤8ms)"

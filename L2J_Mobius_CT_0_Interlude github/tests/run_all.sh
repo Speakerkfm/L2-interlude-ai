@@ -251,6 +251,7 @@ JAVA_MAIN_CLASSES=(
 	"PkHuntTest"
 	"MercServiceTest"
 	"ActivityWindowsTest"
+	"GeoHealerTest"
 	"BotAiConfigTest"
 	"BehaviorKernelTest"
 	"TickMonitorTest"

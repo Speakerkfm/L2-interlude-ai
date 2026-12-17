@@ -198,6 +198,16 @@ public class BotAiConfig
 	public static boolean MERC_STAND_PRIME = false;
 	// Wi 4.8 (§9.5): окна активности — масс-события только в прайм
 	public static boolean ACTIVITY_WINDOWS_ENABLED = false;
+	// Wi 4.10 GeoHealer (async geo monitor/healer)
+	public static boolean GEO_HEALER_ENABLED = true;
+	public static int GEO_HEALER_PERIOD_SEC = 30;
+	public static int GEO_STUCK_WINDOW_SEC = 45;
+	public static int GEO_STUCK_MIN_DELTA = 150;
+	public static int GEO_SPOT_BLACKLIST_MIN = 30;
+	public static int ANCHOR_BENCH_RETRY_MIN = 30;
+	public static boolean GEO_HEALER_TELEPORT = false;
+	/** Wi 4.10: GK-jump long travels the foot path cannot serve (dungeons, cross-map). */
+	public static boolean TRAVEL_GK = true;
 	public static int BAND_PROXIMITY_AMBUSH = 1;
 	public static double PK_HUNT_PER_PARTY_PER_HOUR = 0.15;
 	public static double PK_HUNT_AGGRESSION_MIN = 0.65;
@@ -400,6 +410,14 @@ public class BotAiConfig
 		MERC_MAX_JOINS_PER_DAY = r.getInt("mercMaxJoinsPerDay", MERC_MAX_JOINS_PER_DAY);
 		MERC_STAND_PRIME = r.getBoolean("mercStandPrime", MERC_STAND_PRIME);
 		ACTIVITY_WINDOWS_ENABLED = r.getBoolean("activityWindows", ACTIVITY_WINDOWS_ENABLED);
+		GEO_HEALER_ENABLED = r.getBoolean("geoHealerEnabled", GEO_HEALER_ENABLED);
+		GEO_HEALER_PERIOD_SEC = r.getInt("geoHealerPeriodSec", GEO_HEALER_PERIOD_SEC);
+		GEO_STUCK_WINDOW_SEC = r.getInt("geoStuckWindowSec", GEO_STUCK_WINDOW_SEC);
+		GEO_STUCK_MIN_DELTA = r.getInt("geoStuckMinDelta", GEO_STUCK_MIN_DELTA);
+		GEO_SPOT_BLACKLIST_MIN = r.getInt("geoSpotBlacklistMin", GEO_SPOT_BLACKLIST_MIN);
+		ANCHOR_BENCH_RETRY_MIN = r.getInt("anchorBenchRetryMin", ANCHOR_BENCH_RETRY_MIN);
+		GEO_HEALER_TELEPORT = r.getBoolean("geoHealerTeleport", GEO_HEALER_TELEPORT);
+		TRAVEL_GK = r.getBoolean("travelGk", TRAVEL_GK);
 		AMBUSH_COOLDOWN_MIN = r.getInt("ambushCooldownMin", AMBUSH_COOLDOWN_MIN);
 		BAND_PROXIMITY_AMBUSH = r.getInt("bandProximityAmbush", BAND_PROXIMITY_AMBUSH);
 		PK_HUNT_PER_PARTY_PER_HOUR = r.getDouble("pkHuntPerPartyPerHour", PK_HUNT_PER_PARTY_PER_HOUR);

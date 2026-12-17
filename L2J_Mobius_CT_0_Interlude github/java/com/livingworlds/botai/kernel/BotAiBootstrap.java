@@ -266,6 +266,7 @@ public final class BotAiBootstrap
 			flushCombatJournal();
 			keepWarmTick();
 			rbHuntTick();
+			healDrain();
 			if (BotAiConfig.ACTIVITY_WINDOWS_ENABLED && (_windows != null))
 			{
 				final int h = java.time.LocalTime.now().getHour();
@@ -273,6 +274,10 @@ public final class BotAiBootstrap
 				LOGGER.info("BotAi windows: hour=" + h + " cls=" + (cls == com.livingworlds.botai.director.ActivityWindows.PRIME ? "PRIME" : cls == com.livingworlds.botai.director.ActivityWindows.NIGHT ? "NIGHT" : "DAY") + " sleep=" + _windows.sleepShare(h) + " lower=" + _windows.lowerBandDensity(h));
 			}
 			massBattleTick();
+			if (BotAiConfig.GEO_HEALER_ENABLED)
+			{
+				LOGGER.info("BotAi geo: seen=" + _geoSeen + " fixed=" + _geoFixed + " queued=" + _geoFixQueue.size());
+			}
 			// Wi 4.4: expire patrol windows so the cap frees up
 			final long sweepNow = System.currentTimeMillis();
 			_pkPatrols.values().removeIf(until -> until < sweepNow);
@@ -281,6 +286,12 @@ public final class BotAiBootstrap
 				clanSenseTick();
 			}
 		}, 60, 60, TimeUnit.SECONDS);
+		if (BotAiConfig.GEO_HEALER_ENABLED)
+		{
+			_geoHealer = new com.livingworlds.botai.director.GeoHealer(BotAiConfig.GEO_STUCK_WINDOW_SEC, BotAiConfig.GEO_STUCK_MIN_DELTA, BotAiConfig.GEO_SPOT_BLACKLIST_MIN, BotAiConfig.ANCHOR_BENCH_RETRY_MIN);
+			_exporter.scheduleWithFixedDelay(GeoHealerPass.INSTANCE, BotAiConfig.GEO_HEALER_PERIOD_SEC, BotAiConfig.GEO_HEALER_PERIOD_SEC, TimeUnit.SECONDS);
+			LOGGER.info("BotAi geo: healer on (period " + BotAiConfig.GEO_HEALER_PERIOD_SEC + "s, window " + BotAiConfig.GEO_STUCK_WINDOW_SEC + "s)");
+		}
 		LOGGER.info("BotAi: enabled (" + BotAiConfig.SHARD_COUNT + " shards, L0 " + BotAiConfig.L0_PERIOD_MS + "/" + BotAiConfig.L0_IDLE_PERIOD_MS + " ms)");
 		if (BotAiConfig.SELF_TEST)
 		{
@@ -789,6 +800,15 @@ public final class BotAiBootstrap
 	}
 
 	/** Wi 4.5 (§12.5): officer rally tick — call, assemble, start, outcome. */
+	/** Wi 4.10: when the anchor reached the bench (for retry-TTL). */
+	private static final java.util.concurrent.ConcurrentHashMap<String, Long> ANCHOR_BENCH_AT = new java.util.concurrent.ConcurrentHashMap<>();
+	/** Wi 4.10: async geo healer core + fix queue + adapter registry. */
+	private static com.livingworlds.botai.director.GeoHealer _geoHealer;
+	private static final java.util.concurrent.ConcurrentLinkedQueue<long[]> _geoFixQueue = new java.util.concurrent.ConcurrentLinkedQueue<>();
+	private static final java.util.concurrent.ConcurrentHashMap<Integer, LivingBotAdapter> _geoAdapters = new java.util.concurrent.ConcurrentHashMap<>();
+	private static long _geoSeen;
+	private static long _geoFixed;
+
 	private static void massBattleTick()
 	{
 		if (!BotAiConfig.MASS_BATTLE_ENABLED)
@@ -879,6 +899,7 @@ public final class BotAiBootstrap
 		catch (Throwable t)
 		{
 			LOGGER.warning("BotAi mass tick failed: " + t);
+			t.printStackTrace();
 		}
 	}
 
@@ -1004,6 +1025,84 @@ public final class BotAiBootstrap
 	 * 80 min. Re-hot cooled healthy rows so the population stays materialized.
 	 * Dev stand only (ini-gated, default off).
 	 */
+	/** Wi 4.10: async pass — poll the healer core for stuck bots, queue fixes. */
+	private static final class GeoHealerPass implements Runnable
+	{
+		static final GeoHealerPass INSTANCE = new GeoHealerPass();
+
+		@Override
+		public void run()
+		{
+			try
+			{
+				if (_geoHealer == null)
+				{
+					return;
+				}
+				final long now = System.currentTimeMillis();
+				for (Integer id : _geoAdapters.keySet())
+				{
+					final com.livingworlds.botai.director.GeoAction a = _geoHealer.pollAction(id, now);
+					if (a != com.livingworlds.botai.director.GeoAction.NOOP)
+					{
+						_geoFixQueue.add(new long[]
+						{
+							id.longValue(), a.ordinal()
+						});
+						_geoSeen++;
+					}
+				}
+			}
+			catch (Throwable t)
+			{
+				LOGGER.warning("BotAi geo: healer pass failed: " + t);
+			}
+		}
+	}
+
+	/** Wi 4.10: execute queued geo fixes on the BotAi scheduler thread (player access is safe there). */
+	private static void healDrain()
+	{
+		if (!BotAiConfig.GEO_HEALER_ENABLED)
+		{
+			return;
+		}
+		for (long[] f; (f = _geoFixQueue.poll()) != null;)
+		{
+			final LivingBotAdapter a = _geoAdapters.get((int) f[0]);
+			if (a == null)
+			{
+				continue;
+			}
+			final com.livingworlds.botai.director.GeoAction act = com.livingworlds.botai.director.GeoAction.values()[(int) f[1]];
+			try
+			{
+				if (act == com.livingworlds.botai.director.GeoAction.NUDGE)
+				{
+					a.geoNudge();
+					_geoFixed++;
+				}
+				else if (act == com.livingworlds.botai.director.GeoAction.TELEPORT_SAFE)
+				{
+					if (BotAiConfig.GEO_HEALER_TELEPORT)
+					{
+						a.geoTeleport();
+						_geoFixed++;
+					}
+				}
+				else if (act == com.livingworlds.botai.director.GeoAction.DEMOTE)
+				{
+					a.geoDemote();
+					_geoFixed++;
+				}
+			}
+			catch (Throwable t)
+			{
+				LOGGER.warning("BotAi geo: fix failed (" + act + "): " + t);
+			}
+		}
+	}
+
 	private static void keepWarmTick()
 	{
 		if (!BotAiConfig.STAND_KEEP_WARM || (_roster == null))
@@ -1339,6 +1438,10 @@ public final class BotAiBootstrap
 		LivingBotAdapter(long livingBotId)
 		{
 			_id = livingBotId;
+			if (BotAiConfig.GEO_HEALER_ENABLED)
+			{
+				_geoAdapters.put((int) livingBotId, this);
+			}
 			// Wi 2.1: load-or-seed the personality; DB hiccups degrade to
 			// in-memory defaults, never to a dead bot.
 			if (_profiles != null)
@@ -1402,6 +1505,7 @@ public final class BotAiBootstrap
 			if (player == null)
 			{
 				_l0.forget(_id); // detached: a later re-attach restarts clean
+				_geoAdapters.remove((int) _id);
 				return;
 			}
 			if (BotAiConfig.SELF_TEST || !player.isOnline())
@@ -1881,13 +1985,37 @@ public final class BotAiBootstrap
 		final int n = ANCHOR_STRIKES.merge(anchorName, 1, Integer::sum);
 		if (n == 3)
 		{
+			ANCHOR_BENCH_AT.put(anchorName, System.currentTimeMillis());
 			LOGGER.warning("BotAi travel: anchor " + anchorName + " benched (3 stuck strikes this run)");
 		}
 	}
 
+	/** Wi 4.10: bench has a retry-TTL — the anchor gets a second chance. */
 	private static boolean isBenched(String anchorName)
 	{
-		return ANCHOR_STRIKES.getOrDefault(anchorName, 0) >= 3;
+		if (ANCHOR_STRIKES.getOrDefault(anchorName, 0) < 3)
+		{
+			return false;
+		}
+		final Long at = ANCHOR_BENCH_AT.get(anchorName);
+		if ((at == null) || !_healerBenchRetry(anchorName, at))
+		{
+			return true;
+		}
+		// TTL elapsed: lift the bench so the pool can pick it again.
+		ANCHOR_STRIKES.remove(anchorName);
+		ANCHOR_BENCH_AT.remove(anchorName);
+		LOGGER.info("BotAi geo: bench lifted for " + anchorName + " (retry TTL)");
+		return false;
+	}
+
+	private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
+	{
+		if (_geoHealer == null)
+		{
+			return System.currentTimeMillis() - benchedAtMs >= BotAiConfig.ANCHOR_BENCH_RETRY_MIN * 60_000L;
+		}
+		return !_geoHealer.anchorBenchActive(anchorName, benchedAtMs, System.currentTimeMillis());
 	}
 
 	/** Maps FSM actions onto existing engine paths; un-wired casts are Wi 1.4. */
@@ -2094,6 +2222,10 @@ public final class BotAiBootstrap
 				else if ((now - _travelCheckMs) >= 3000L)
 				{
 					_travelCheckMs = now;
+					if ((_geoHealer != null) && !player.isInCombat())
+					{
+						_geoHealer.observe((int) _id, player.getX(), player.getY(), player.getZ(), true, now);
+					}
 					final int[] at =
 					{
 						player.getX(), player.getY(), player.getZ()
@@ -2127,6 +2259,16 @@ public final class BotAiBootstrap
 					if (!GeoEngine.getInstance().canMoveToTarget(player, dest))
 					{
 						final String bad = _anchor.name();
+						final double dist = java.lang.Math.hypot(_anchor.x() - player.getX(), _anchor.y() - player.getY());
+						if (BotAiConfig.TRAVEL_GK && (dist > 15000))
+						{
+							// Wi 4.10: §9.8 A5 gatekeeper pattern — dungeons and
+							// cross-map hops are unreachable on foot; jump to a
+							// valid cell near the anchor instead of benching it.
+							player.teleToLocation(GeoEngine.getInstance().getValidLocation(player, dest), false);
+							LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps to " + bad + " (" + (long) dist + " units, no foot path)");
+							return;
+						}
 						_badAnchors.add(bad);
 						benchStrike(bad);
 						if (repickAnchor(player))
@@ -2153,6 +2295,52 @@ public final class BotAiBootstrap
 
 		/** Wi 2.9: pick a fresh anchor, excluding the ones this bot (or the run) gave up on.
 		 * @return false when no alternative exists for this level — farm in place. */
+		/** Wi 4.10 GeoHealer NUDGE: fresh anchor + fresh path attempt. */
+		private void geoNudge()
+		{
+			final Player player = hotBots().get(_id);
+			if ((player == null) || player.isDead() || player.isInCombat())
+			{
+				return;
+			}
+			_stuckStrikes = 0;
+			_lastTravelPos = null;
+			if (!repickAnchor(player))
+			{
+				farmNearestMonster(player);
+			}
+			LOGGER.info("BotAi geo: nudge bot=" + player.getName());
+		}
+
+		/** Wi 4.10 GeoHealer TELEPORT_SAFE: jump to a valid cell near the anchor. */
+		private void geoTeleport()
+		{
+			final Player player = hotBots().get(_id);
+			if ((player == null) || player.isDead())
+			{
+				return;
+			}
+			final Location dest = _anchor == null ? new Location(player.getX(), player.getY(), player.getZ()) : new Location(_anchor.x(), _anchor.y(), _anchor.z());
+			final Location valid = GeoEngine.getInstance().getValidLocation(player, dest);
+			player.teleToLocation(valid, false);
+			_stuckStrikes = 0;
+			_lastTravelPos = null;
+			LOGGER.info("BotAi geo: teleported bot=" + player.getName() + " to a valid cell");
+		}
+
+		/** Wi 4.10 GeoHealer DEMOTE: hand the hopeless bot back to the engine's cold side. */
+		private void geoDemote()
+		{
+			final Player player = hotBots().get(_id);
+			if (player == null)
+			{
+				return;
+			}
+			_geoAdapters.remove((int) _id);
+			LOGGER.info("BotAi geo: demote bot=" + player.getName() + " to cold");
+			org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().setBotHot(player.getName(), false, msg -> LOGGER.warning("BotAi geo: " + msg));
+		}
+
 		private boolean repickAnchor(Player player)
 		{
 			final java.util.List<com.livingworlds.botai.mind.Anchor> pool = new java.util.ArrayList<>();
