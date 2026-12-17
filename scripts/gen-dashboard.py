@@ -124,7 +124,53 @@ def tokens_block():
             f"failed/degraded: <b>{degraded}</b></p>")
 
 
+def chronicle_block():
+    EV = SERVER / "dist" / "game" / "log" / "BotAi-events.jsonl"
+    classes = {
+        "KILL": "combat", "ATTACK": "combat", "AMBUSH_STARTED": "combat", "RETREAT": "combat",
+        "PURSUE_START": "combat", "PURSUE_BREAK": "combat", "DEATH": "combat",
+        "MASS_CALL": "rallies", "GOAL_CHANGE": "rallies",
+        "SPOT_CONTEST": "spots", "ZONE_ENTER": "spots",
+        "POTION": "economy",
+    }
+    rows = []
+    if EV.exists():
+        try:
+            lines = EV.read_text(errors="ignore").splitlines()[-200:]
+            for line in reversed(lines):
+                try:
+                    e = json.loads(line)
+                except Exception:
+                    continue
+                t = str(e.get("type", "?"))
+                cls = classes.get(t, "other")
+                ts = e.get("ts", 0)
+                stamp = datetime.fromtimestamp(ts / 1000).strftime("%H:%M:%S") if isinstance(ts, (int, float)) else "?"
+                who = e.get("bot", e.get("botId", ""))
+                rows.append(f'<div class="chronicle-line" data-filter="{cls}"><span class="meta">{stamp}</span> <b>[{cls}]</b> {html.escape(str(who))} &rarr; {html.escape(t)}</div>')
+        except Exception:
+            pass
+    dec = q("SELECT clan_id, decision_point, action, verdict, LEFT(rationale,120), created_at FROM council_decision ORDER BY id DESC LIMIT 8")
+    for cid, point, action, verdict, rat, ts in dec:
+        rows.append(f'<div class="chronicle-line" data-filter="politics"><span class="meta">{html.escape(str(ts))}</span> <b>[politics]</b> clan {html.escape(str(cid))} &rarr; {html.escape(point)}/{html.escape(action)} ({html.escape(verdict)}): {html.escape(rat or "")}</div>')
+    js = "var v=this.dataset.f;document.querySelectorAll('.chronicle-line').forEach(function(e){e.style.display=(v=='all'||e.dataset.filter==v)?'':'none'})"
+    buttons = "".join('<button class="chronbtn" data-f="' + c + '" onclick="' + js + '">' + c + "</button>" for c in ("all", "combat", "rallies", "spots", "politics", "economy"))
+    body = "\n".join(rows) if rows else "<p>No chronicle events yet.</p>"
+    return f'<p>{buttons}</p>\n<div class="chronicle">{body}</div>'
+
+
 def main():
+    import sys as _s
+    watch = "--watch" in _s.argv
+    while True:
+        _render()
+        if not watch:
+            return 0
+        import time as _t
+        _t.sleep(1)
+
+
+def _render():
     gen_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
                             capture_output=True, text=True).stdout.strip()
@@ -136,6 +182,9 @@ body{{font-family:-apple-system,Segoe UI,sans-serif;margin:2rem;color:#222;backg
 h1{{font-size:1.4rem}} h2{{font-size:1.1rem;border-bottom:2px solid #888;padding-bottom:.2rem;margin-top:2rem}}
 table{{border-collapse:collapse;margin:.5rem 0}} td,th{{border:1px solid #bbb;padding:.25rem .6rem;font-size:.9rem}}
 .meta{{color:#666;font-size:.85rem}}
+.chronicle{{max-height:26rem;overflow-y:auto;border:1px solid #bbb;padding:.5rem;font-size:.85rem;background:#fff}}
+.chronicle-line{{padding:.1rem 0;border-bottom:1px dotted #ddd}}
+.chronbtn{{margin-right:.4rem;padding:.15rem .5rem;font-size:.8rem}}
 </style></head><body>
 <h1>BotAI KPI</h1>
 <p class="meta">generated {gen_time} · commit {commit} · dev schema {DB}</p>
@@ -148,6 +197,8 @@ table{{border-collapse:collapse;margin:.5rem 0}} td,th{{border:1px solid #bbb;pa
 {tokens_block()}
 <h2>Decisions</h2>
 {decisions_table()}
+<h2>Chronicle</h2>
+{chronicle_block()}
 <p class="meta">Sources: war_event, clan_wars, council_decision, llm_call_log, bot_grudge,
 BotAi-director.jsonl, BotAi-ticks.txt. Chronicle live feed: Wi 5.5.</p>
 </body></html>"""

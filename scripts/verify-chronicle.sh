@@ -19,13 +19,14 @@ else
 	note INFO "AC2 feed rows: empty events.jsonl tolerated"
 fi
 
-# AC1/AC3: watch mode refreshes <=2s; injected event appears <=1s
-if timeout 7 python3 scripts/gen-dashboard.py --watch > /tmp/wi55-watch.log 2>&1; then
-	note FAIL "AC1 watch exited early (see /tmp/wi55-watch.log)"
-else
-	M1=$(stat -f %m "$HTML" 2>/dev/null || echo 0); sleep 2; M2=$(stat -f %m "$HTML" 2>/dev/null || echo 0)
-	[ "$M2" -gt "$M1" ] && note OK "AC1 watch refreshes (mtime +$((M2-M1))s)" || note FAIL "AC1 watch stale"
-fi
+# AC1: watch mode refreshes <=2s (sample mtimes WHILE the watcher lives)
+python3 scripts/gen-dashboard.py --watch > /tmp/wi55-watch.log 2>&1 &
+WPID=$!
+sleep 2
+M1=$(stat -f %m "$HTML" 2>/dev/null || echo 0); sleep 2; M2=$(stat -f %m "$HTML" 2>/dev/null || echo 0)
+kill $WPID 2>/dev/null
+wait $WPID 2>/dev/null
+[ "$M2" -gt "$M1" ] && note OK "AC1 watch refreshes (mtime delta $((M2-M1))s)" || note FAIL "AC1 watch stale"
 TS=$(python3 -c "import time;print(int(time.time()*1000))")
 echo "{\"ts\":$TS,\"type\":\"AMBUSH_STARTED\",\"botId\":990001,\"targetId\":990002}" >> "$EV" || true
 sleep 1.5
