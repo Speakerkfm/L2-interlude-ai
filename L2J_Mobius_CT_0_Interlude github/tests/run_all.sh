@@ -280,6 +280,7 @@ JAVA_MAIN_CLASSES=(
 	"PresenceRegistryTest"
 	"WorldMetricsTest"
 	"WorldDirectorTest"
+	"EconomyFlowTest"
 	"ConfigUpdatesTest"
 	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"
