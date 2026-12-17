@@ -1184,7 +1184,7 @@ public final class BotAiBootstrap
 			if (com.livingworlds.botai.economy.EconomyFlow.canCompensate(_chests.balance(vc), BotAiConfig.WAR_RESERVE, comp))
 			{
 				_chests.deduct(vc, comp);
-				victim.getInventory().addAdena("BotAi-compensation", comp, victim, null);
+				victim.getInventory().addItem(org.l2jmobius.gameserver.model.item.enums.ItemProcessType.REWARD, 57, (int) comp, victim, null);
 				LOGGER.info("BotAi econ: clan " + vc + " -" + comp + " (compensation to " + victim.getName() + ")");
 			}
 		}
