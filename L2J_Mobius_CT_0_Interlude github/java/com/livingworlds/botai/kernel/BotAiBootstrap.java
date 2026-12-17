@@ -613,9 +613,7 @@ public final class BotAiBootstrap
 						continue;
 					}
 					final var spawn = new org.l2jmobius.gameserver.model.spawns.Spawn(template);
-					spawn.setX(rs.getInt("loc_x"));
-					spawn.setY(rs.getInt("loc_y"));
-					spawn.setZ(rs.getInt("loc_z"));
+					spawn.setXYZ(rs.getInt("loc_x"), rs.getInt("loc_y"), rs.getInt("loc_z"));
 					spawn.setHeading(rs.getInt("heading"));
 					spawn.setAmount(1);
 					final var npc = spawn.doSpawn();
