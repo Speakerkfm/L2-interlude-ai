@@ -60,9 +60,9 @@ public class RbPlanTest
 		check("cooldown-expires", com.livingworlds.botai.director.RbPlan.cooldownOk(1L, 1_000_000L + cooldownMs + 1, lastEnd), "cooldown must expire");
 		check("cooldown-clean-party", com.livingworlds.botai.director.RbPlan.cooldownOk(2L, 0L, lastEnd), "a party without history is free to hunt");
 
-		// bench: a boss that wiped its hunters is benched for an hour
+		// bench: a boss that wiped its hunters is benched for an hour from the wipe
 		final java.util.Map<String, Long> benched = new java.util.HashMap<>();
-		benched.put("rb-25001", 10_000_000L);
+		benched.put("rb-25001", 10_000_000L + 3_600_000L);
 		check("bench-holds", !com.livingworlds.botai.director.RbPlan.benched("rb-25001", 10_000_000L + 3_599_000L, benched), "1h bench must hold");
 		check("bench-expires", com.livingworlds.botai.director.RbPlan.benched("rb-25001", 10_000_000L + 3_601_000L, benched), "bench must expire after an hour");
 		check("bench-other-boss", com.livingworlds.botai.director.RbPlan.benched("rb-25002", 0L, benched), "other bosses are unaffected");

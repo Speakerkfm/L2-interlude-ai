@@ -173,6 +173,13 @@ public class BotAiConfig
 	public static int SPOT_ULTIMATUM_SEC = 10;
 	public static int SPOT_ULTIMATUM_COOLDOWN_SEC = 600;
 	public static double SPOT_CONTEST_UTILITY_BASE = 0.5;
+	public static boolean RB_HUNT_ENABLED = true;
+	public static int RB_ANCHOR_RADIUS = 2000;
+	public static int RB_HUNT_RADIUS = 30000;
+	public static int RB_HUNT_MAX_PARTIES = 2;
+	public static int RB_HUNT_COOLDOWN_MIN = 90;
+	public static int RB_HUNT_SCAN_SEC = 60;
+	public static int RB_HUNT_MAX_CONCURRENT = 8;
 	public static int BAND_PROXIMITY_AMBUSH = 1;
 	public static double PK_HUNT_PER_PARTY_PER_HOUR = 0.15;
 	public static boolean PK_KARMA_AWARENESS = true;
@@ -347,6 +354,13 @@ public class BotAiConfig
 		SPOT_ULTIMATUM_SEC = r.getInt("spotUltimatumSec", SPOT_ULTIMATUM_SEC);
 		SPOT_ULTIMATUM_COOLDOWN_SEC = r.getInt("spotUltimatumCooldownSec", SPOT_ULTIMATUM_COOLDOWN_SEC);
 		SPOT_CONTEST_UTILITY_BASE = r.getDouble("spotContestUtilityBase", SPOT_CONTEST_UTILITY_BASE);
+		RB_HUNT_ENABLED = r.getBoolean("rbHuntEnabled", RB_HUNT_ENABLED);
+		RB_ANCHOR_RADIUS = r.getInt("rbAnchorRadius", RB_ANCHOR_RADIUS);
+		RB_HUNT_RADIUS = r.getInt("rbHuntRadius", RB_HUNT_RADIUS);
+		RB_HUNT_MAX_PARTIES = r.getInt("rbHuntMaxParties", RB_HUNT_MAX_PARTIES);
+		RB_HUNT_COOLDOWN_MIN = r.getInt("rbHuntCooldownMin", RB_HUNT_COOLDOWN_MIN);
+		RB_HUNT_SCAN_SEC = r.getInt("rbHuntScanSec", RB_HUNT_SCAN_SEC);
+		RB_HUNT_MAX_CONCURRENT = r.getInt("rbHuntMaxConcurrent", RB_HUNT_MAX_CONCURRENT);
 		AMBUSH_COOLDOWN_MIN = r.getInt("ambushCooldownMin", AMBUSH_COOLDOWN_MIN);
 		BAND_PROXIMITY_AMBUSH = r.getInt("bandProximityAmbush", BAND_PROXIMITY_AMBUSH);
 		PK_HUNT_PER_PARTY_PER_HOUR = r.getDouble("pkHuntPerPartyPerHour", PK_HUNT_PER_PARTY_PER_HOUR);
