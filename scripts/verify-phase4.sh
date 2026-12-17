@@ -41,7 +41,8 @@ cd "$ROOT"
 SOAK_LOG="$WORK/soak.log"
 SEED_MATURE=1 MASS_STAND=1 MERC_RUN=1 LLM_RUN="${RUN_LLM:-0}" bash scripts/kernel-soak.sh "$PHASE4_MINUTES" >"$SOAK_LOG" 2>&1 &
 SOAK_PID=$!
-GAME_LOG="$SERVER/logs/kernel-soak/game-stdout.log"
+# kernel-soak writes logs/ relative to ITS cwd (repo root), not $SERVER
+GAME_LOG="$ROOT/logs/kernel-soak/game-stdout.log"
 EVENTS="$SERVER/dist/game/log/BotAi-events.jsonl"
 watchdog() {
 	local last_events=0 stall=0 rot_window=0 bad=0

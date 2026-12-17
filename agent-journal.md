@@ -473,3 +473,12 @@ BotAi-off бута). Фиксы: setTarget+пара логов attack/kill, гр
 - Найден и починен дефект казны: двойной кламп `VALUES(GREATEST(0,δ))` обнулял каждое списание (класс бага GrudgeDao Wi 2.1 — второе повторение; урок: кламп только в UPDATE-ветке).
 - Тест мерял joinedCount после settle (очищен) — захват до.
 - ini-ключ mercStandPrime/activityWindows дважды и трижды стёрты chained-checkout'ом перед add — правило закреплено: ini-правки коммитятся отдельно, не в цепи с checkout.
+
+### Wi 4.8 окна активности — ПРИНЯТА (0 failures)
+
+- A/B-свидетельство: `WINDOWS_STAND` вычисляет прайм-окно без текущего часа → гейт заблокировал **12 масс-вызовов** («mass events blocked (hour=17, day)»), `calls=0`, 24 статус-строки `BotAi windows: hour= cls= sleep= lower=`.
+- Попутно: kernel-soak пишет `logs/` от CWD запуска (корень) — verify-скрипты обязаны грепать `$ROOT/logs`, иначе читается вчерашний лог (чуть не ввёл себя в заблуждение устаревшим файлом). GAME_LOG в verify-phase4 исправлен до прогона.
+
+### Фаза 4 — финальная приёмка запущена
+
+verify-phase4.sh: Stage A (build+run_all) → Stage B (4 ч all-levers soak: SEED_MATURE+MASS_STAND+MERC+LLM, сторож 5 мин) → Stage C (DoD-свидетельства по war_event/сборам/ультиматумам/патрулям/фракциям/наёмникам/обидам) → Stage D (регресс+хирургичность). Длительность 4 ч — решение владельца (гейт плана фазы).
