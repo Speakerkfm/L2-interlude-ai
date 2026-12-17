@@ -84,6 +84,7 @@ fi
 # Wi 4.5 stand levers: primed engine war + 1-min muster grace
 if [ "${MASS_STAND:-0}" = "1" ]; then
 	patch_ini "$BOTAI_INI" massStandPrime True
+	patch_ini "$BOTAI_INI" mercStandPrime True
 	patch_ini "$BOTAI_INI" assemblyGraceMin 1
 fi
 # Wi 3.4: council with the real LLM (key arrives via the environment only).
