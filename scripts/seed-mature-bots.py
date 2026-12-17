@@ -56,7 +56,7 @@ else:
     try:
         donors = subprocess.run(
             ["mysql", "-uroot", "l2jmobiusinterlude", "-N", "-e",
-             "SELECT level, adena, race, class_id, gear, gear_tier, soulshots, potions, stats_json FROM living_population_bots WHERE gear IS NOT NULL AND gear != ''"],
+             "SELECT level, level_exp, sp, adena, race, class_id, gear, gear_tier, soulshots, potions, stats_json FROM living_population_bots WHERE gear IS NOT NULL AND gear != ''"],
             capture_output=True, text=True).stdout.strip().splitlines()
         donors = [l.split("\t") for l in donors]
     except Exception:
@@ -102,8 +102,11 @@ else:
                     donor_stats = json.dumps(sj)
                 except Exception:
                     donor_stats = "{}"
+                # donor now carries level_exp/sp too: the resolver recomputes
+                # the level from the exp curve, and level_exp=0 demoted every
+                # seeded 75 back to 3 (owner saw levels 3 in the population).
                 cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, activity, zone, party, gear, gear_tier, soulshots, potions, stats_json"
-                vals = f"'{name}', '{d[2]}', {d[3]}, {level}, 0, 0, 30000000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', {party}, '{sq(d[4])}', {d[5] or 0}, {d[6] or 0}, {d[7] or 0}, '{sq(donor_stats)}'"
+                vals = f"'{name}', '{d[4]}', {d[5]}, {level}, {d[1] or 0}, {d[2] or 0}, 30000000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', {party}, '{sq(d[6])}', {d[7] or 0}, {d[8] or 0}, {d[9] or 0}, '{sq(donor_stats)}'"
             else:
                 cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, activity, zone, party"
                 vals = f"'{name}', '{races[i % 5]}', 0, {level}, 0, 0, 30000000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', {party}"
