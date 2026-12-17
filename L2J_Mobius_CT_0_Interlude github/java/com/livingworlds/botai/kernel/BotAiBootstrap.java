@@ -74,6 +74,38 @@ public final class BotAiBootstrap
 	private static final java.util.Set<Integer> _epicIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private static final java.util.Map<Long, Long> _pkPatrols = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final java.util.Map<Long, Long> _pkPatrolEnd = new java.util.concurrent.ConcurrentHashMap<>();
+	/** Wi 4.5 (§12.5): the single live mass battle (officer rally). */
+	private static final class MassState
+	{
+		final long pairKey;
+		final int clanA;
+		final int clanB;
+		final String rally;
+		final int rx;
+		final int ry;
+		final int rz;
+		final long callMs;
+		boolean active;
+		long startMs;
+		int deathsA;
+		int deathsB;
+		final java.util.Set<Long> assembledA = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		final java.util.Set<Long> assembledB = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		MassState(long pairKey, int clanA, int clanB, String rally, int rx, int ry, int rz, long callMs)
+		{
+			this.pairKey = pairKey;
+			this.clanA = clanA;
+			this.clanB = clanB;
+			this.rally = rally;
+			this.rx = rx;
+			this.ry = ry;
+			this.rz = rz;
+			this.callMs = callMs;
+		}
+	}
+	private static volatile MassState _mass;
+	private static final java.util.Map<Long, Long> _massLastEnd = new java.util.concurrent.ConcurrentHashMap<>();
+	private static java.util.List<Integer> _standClanIds = java.util.List.of();
 	/** Wi 2.6: zone anchors from data/botai/zone-anchors.json (empty without the file). */
 	private static final java.util.List<com.livingworlds.botai.mind.Anchor> _anchors = new java.util.ArrayList<>();
  
@@ -173,6 +205,7 @@ public final class BotAiBootstrap
 		_claims = new com.livingworlds.botai.social.SpotClaims();
 		_warEvents = new com.livingworlds.botai.persistence.WarEventDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection());
 		spawnStandEpics();
+		standWarPrimer();
 		_roster = new TickRoster(BotAiBootstrap::hotBots, LivingBotAdapter::new, _kernel, 5000L);
 		final java.nio.file.Path export = java.nio.file.Path.of("log", "BotAi-ticks.txt");
 		_exporter = new ScheduledThreadPoolExecutor(1, r ->
@@ -223,6 +256,7 @@ public final class BotAiBootstrap
 			flushCombatJournal();
 			keepWarmTick();
 			rbHuntTick();
+			massBattleTick();
 			// Wi 4.4: expire patrol windows so the cap frees up
 			final long sweepNow = System.currentTimeMillis();
 			_pkPatrols.values().removeIf(until -> until < sweepNow);
@@ -689,6 +723,200 @@ public final class BotAiBootstrap
 		final var spawn = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getSpawns().get(hunt.bossId());
 		final var npc = (spawn != null) ? spawn.getLastSpawn() : null;
 		return (npc != null) && !npc.isDead();
+	}
+
+	/**
+	 * Wi 4.5 stand lever: the council's first war never fired (empty chests —
+	 * honest veto), so mass battles have no ACTIVE war to ride. Prime two
+	 * engine clans the deterministic map fills, dev stand only.
+	 */
+	private static void standWarPrimer()
+	{
+		if (!BotAiConfig.MASS_BATTLE_ENABLED || !BotAiConfig.STAND_CLANS || !BotAiConfig.MASS_STAND_PRIME)
+		{
+			return;
+		}
+		try
+		{
+			final java.util.List<Integer> ids = new java.util.ArrayList<>();
+			for (org.l2jmobius.gameserver.model.clan.Clan c : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClans())
+			{
+				ids.add(c.getId());
+			}
+			java.util.Collections.sort(ids);
+			_standClanIds = ids;
+			if (ids.size() >= 2)
+			{
+				final int a = ids.get(0);
+				final int b = ids.get(1);
+				final var ca = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(a);
+				if ((ca != null) && !ca.isAtWarWith(org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(b)))
+				{
+					org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().storeClanWars(a, b);
+					LOGGER.info("BotAi stand: primed war " + a + " vs " + b + " for mass battles");
+				}
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi stand war primer failed: " + t);
+		}
+	}
+
+	private static int standClanOf(long botId)
+	{
+		if (_standClanIds.isEmpty())
+		{
+			return 0;
+		}
+		return _standClanIds.get((int) Math.floorMod(botId, _standClanIds.size()));
+	}
+
+	/** Wi 4.5 (§12.5): officer rally tick — call, assemble, start, outcome. */
+	private static void massBattleTick()
+	{
+		if (!BotAiConfig.MASS_BATTLE_ENABLED)
+		{
+			return;
+		}
+		try
+		{
+			final long now = System.currentTimeMillis();
+			final MassState ms = _mass;
+			if (ms == null)
+			{
+				massCallPass(now);
+				return;
+			}
+			if (!ms.active)
+			{
+				if (com.livingworlds.botai.director.MassPlan.battleStart(ms.assembledA.size(), ms.assembledB.size(), java.util.List.of(0), java.util.List.of(0)))
+				{
+					ms.active = true;
+					ms.startMs = now;
+					LOGGER.info("BotAi mass: battle START " + ms.clanA + " vs " + ms.clanB + " at " + ms.rally + " (" + ms.assembledA.size() + "v" + ms.assembledB.size() + ", assembly " + ((now - ms.callMs) / 1000L) + "s)");
+					for (Player b : hotBots().values())
+					{
+						final int c = standClanOf(botIdOf(b));
+						if ((c == ms.clanA) || (c == ms.clanB))
+						{
+							b.sendMessage("[Война] Фронт " + ms.rally + ": в бой!");
+						}
+					}
+				}
+				else if (now > ms.callMs + (BotAiConfig.ASSEMBLY_GRACE_MIN + 5) * 60_000L)
+				{
+					LOGGER.info("BotAi mass: assembly cancelled — " + (ms.assembledA.size() < ms.assembledB.size() ? ms.clanA : ms.clanB) + " did not muster (" + ms.assembledA.size() + "v" + ms.assembledB.size() + ")");
+					_massLastEnd.put(ms.pairKey, now);
+					_mass = null;
+				}
+				return;
+			}
+			if (now > ms.startMs + BotAiConfig.MASS_BATTLE_WINDOW_MIN * 60_000L)
+			{
+				final int w = com.livingworlds.botai.director.MassPlan.winner(ms.deathsA, ms.deathsB);
+				if (_warEvents != null)
+				{
+					_warEvents.record("MASS_BATTLE", null, ms.clanA, ms.clanB, w == 1 ? ms.clanA : (w == 2 ? ms.clanB : null), ms.assembledA.size() + ms.assembledB.size(), ms.rally, "losses " + ms.deathsA + ":" + ms.deathsB);
+				}
+				LOGGER.info("BotAi mass: battle OVER " + ms.clanA + " vs " + ms.clanB + " at " + ms.rally + ", losses " + ms.deathsA + ":" + ms.deathsB + ", winner=" + (w == 0 ? "none" : w));
+				_massLastEnd.put(ms.pairKey, now);
+				_mass = null;
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi mass tick failed: " + t);
+		}
+	}
+
+	private static void massCallPass(long now)
+	{
+		if (_standClanIds.size() < 2)
+		{
+			return;
+		}
+		// parties per clan among hot bots
+		final Map<Integer, Integer> partiesPerClan = new java.util.HashMap<>();
+		final Map<Long, Integer> partyClan = new java.util.HashMap<>();
+		for (Map.Entry<Long, Player> e : hotBots().entrySet())
+		{
+			final Player p = e.getValue();
+			if ((p == null) || !p.isOnline())
+			{
+				continue;
+			}
+			final long pk = LivingBotAdapter.partyKeyOf(p, e.getKey());
+			final int clan = standClanOf(e.getKey());
+			partyClan.putIfAbsent(pk, clan);
+		}
+		for (int c : _standClanIds)
+		{
+			partiesPerClan.put(c, 0);
+		}
+		for (int c : partyClan.values())
+		{
+			partiesPerClan.merge(c, 1, Integer::sum);
+		}
+		// an ACTIVE engine war between two populated clans
+		for (int a : _standClanIds)
+		{
+			final var ca = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(a);
+			if (ca == null)
+			{
+				continue;
+			}
+			for (int b : _standClanIds)
+			{
+				if ((b <= a) || !ca.isAtWarWith(org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(b)))
+				{
+					continue;
+				}
+				if (!com.livingworlds.botai.director.MassPlan.shouldCall(true, partiesPerClan.getOrDefault(a, 0), partiesPerClan.getOrDefault(b, 0), now, _massLastEnd, a, b))
+				{
+					continue;
+				}
+				// front: per-anchor clan party counts from the registry
+				final Map<String, int[]> front = new java.util.HashMap<>();
+				final var snap = _presence.snapshot(now);
+				for (Map.Entry<Long, String> z : snap.anchorByParty().entrySet())
+				{
+					final int c = partyClan.getOrDefault(z.getKey(), 0);
+					if ((c != a) && (c != b))
+					{
+						continue;
+					}
+					final int[] sides = front.computeIfAbsent(z.getValue(), k -> new int[]
+					{
+						0, 0
+					});
+					sides[c == a ? 0 : 1]++;
+				}
+				final var rally = com.livingworlds.botai.director.MassPlan.pickRally(front, front.keySet());
+				com.livingworlds.botai.mind.Anchor ra = null;
+				for (com.livingworlds.botai.mind.Anchor an : _anchors)
+				{
+					if (an.name().equals(rally))
+					{
+						ra = an;
+						break;
+					}
+				}
+				final String rallyKey = ra != null ? ra.name() : _anchors.get(0).name();
+				final com.livingworlds.botai.mind.Anchor use = ra != null ? ra : _anchors.get(0);
+				_mass = new MassState(com.livingworlds.botai.director.MassPlan.pairKey(a, b), a, b, rallyKey, use.x(), use.y(), use.z(), now);
+				LOGGER.info("BotAi mass: clan " + a + " calls clan " + b + " to " + rallyKey + " (front " + partiesPerClan.getOrDefault(a, 0) + "v" + partiesPerClan.getOrDefault(b, 0) + ")");
+				for (Player p : hotBots().values())
+				{
+					final int c = standClanOf(botIdOf(p));
+					if ((c == a) || (c == b))
+					{
+						p.sendMessage("[Война] Сбор клана у " + rallyKey + "!");
+					}
+				}
+				return;
+			}
+		}
 	}
 
 	private static boolean partyAllDead(long partyKey)
@@ -1217,6 +1445,18 @@ public final class BotAiBootstrap
 				HostilityReason reason = hostilityOf(player, p, contested);
 				if (reason == HostilityReason.NONE)
 				{
+					// Wi 4.5: map-based clan war — membership is the deterministic
+					// map, Player.getClanId() is 0 for phantoms (setClan lesson).
+					final MassState msL1 = _mass;
+					if ((msL1 != null) && msL1.active)
+					{
+						final int myC = standClanOf(_id);
+						final int theirC = standClanOf(botIdOf(p));
+						if (((myC == msL1.clanA) && (theirC == msL1.clanB)) || ((myC == msL1.clanB) && (theirC == msL1.clanA)))
+						{
+							reason = HostilityReason.CLAN_WAR;
+						}
+					}
 					// Wi 4.4 (§9.6): an active PK patrol may hunt a white
 					// single/weak party — deliberate aggression, flag on us.
 					if (pkHuntActive() && com.livingworlds.botai.mind.PkPlan.victimOk(p.getLevel(), p.getParty() != null ? p.getParty().getMemberCount() : 1, player.getLevel(), p.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.TOWN) || p.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.PEACE)))
@@ -1695,6 +1935,33 @@ public final class BotAiBootstrap
 				}
 				return;
 			}
+			// Wi 4.5 (§12.5): the officer's rally — grace, GK jump, muster.
+			final MassState ms = _mass;
+			final int myClan = standClanOf(_id);
+			if ((ms != null) && ((myClan == ms.clanA) || (myClan == ms.clanB)))
+			{
+				final long myParty = partyKeyOf(player, _id);
+				final java.util.Set<Long> mine = myClan == ms.clanA ? ms.assembledA : ms.assembledB;
+				if (!ms.active)
+				{
+					if ((now >= ms.callMs + BotAiConfig.ASSEMBLY_GRACE_MIN * 60_000L) && !mine.contains(myParty) && !player.isDead() && (_intendedTargetId == 0))
+					{
+						// GK pattern: gatekeeper jump to the front (§9.8 A5)
+						final int jitter = (int) ((_id % 7) - 3) * 90;
+						player.teleToLocation(new Location(ms.rx + jitter, ms.ry - jitter, ms.rz), false);
+						mine.add(myParty);
+						LOGGER.info("BotAi mass: party=" + myParty + " (clan " + myClan + ") assembles at " + ms.rally + " via GK");
+					}
+					return; // mustering: finish the current hook inside the grace
+				}
+				// active battle: at the front already; the war reason below arms L1
+				if (_goal != com.livingworlds.botai.mind.Goal.CONTEST_SPOT)
+				{
+					_goal = com.livingworlds.botai.mind.Goal.CONTEST_SPOT;
+					_goalPublished = true;
+					_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, _goal.ordinal()));
+				}
+			}
 			// Wi 4.4 (§9.6): PK patrol — roll, travel to a busy foreign anchor,
 			// hunt whites through the L1 PK_HUNT reason, timebox the window.
 			if ((now >= _pkPatrolNextRollMs) && !pkHuntActive() && (_intendedTargetId == 0))
@@ -2153,6 +2420,19 @@ public final class BotAiBootstrap
 						}
 						// Wi 4.4 (§9.6): a patrol kill of a white victim is PK —
 						// the killer carries karma from here on (engine side).
+						final MassState msK = _mass;
+						if ((msK != null) && msK.active)
+						{
+							final int victimC = standClanOf(botIdOf(target));
+							if (victimC == msK.clanA)
+							{
+								msK.deathsA++;
+							}
+							else if (victimC == msK.clanB)
+							{
+								msK.deathsB++;
+							}
+						}
 						if ((_warEvents != null) && pkHuntActive() && (target.getPvpFlag() == 0) && (target.getKarma() == 0))
 						{
 							final Party minePK = player.getParty();

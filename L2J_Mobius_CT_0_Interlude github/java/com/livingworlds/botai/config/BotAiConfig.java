@@ -184,6 +184,12 @@ public class BotAiConfig
 	public static int EPIC_MAX_PARTIES = 2;
 	public static int EPIC_HUNT_RADIUS = 60000;
 	public static boolean EPIC_STAND_SPAWN = false;
+	public static boolean MASS_BATTLE_ENABLED = true;
+	public static int MASS_BATTLE_COOLDOWN_MIN = 240;
+	public static int MASS_BATTLE_MIN_PARTIES = 2;
+	public static int WAVE_DELAY_SEC = 20;
+	public static int MASS_BATTLE_WINDOW_MIN = 10;
+	public static boolean MASS_STAND_PRIME = false;
 	public static int BAND_PROXIMITY_AMBUSH = 1;
 	public static double PK_HUNT_PER_PARTY_PER_HOUR = 0.15;
 	public static double PK_HUNT_AGGRESSION_MIN = 0.65;
@@ -373,6 +379,12 @@ public class BotAiConfig
 		EPIC_MAX_PARTIES = r.getInt("epicMaxParties", EPIC_MAX_PARTIES);
 		EPIC_HUNT_RADIUS = r.getInt("epicHuntRadius", EPIC_HUNT_RADIUS);
 		EPIC_STAND_SPAWN = r.getBoolean("epicStandSpawn", EPIC_STAND_SPAWN);
+		MASS_BATTLE_ENABLED = r.getBoolean("massBattleEnabled", MASS_BATTLE_ENABLED);
+		MASS_BATTLE_COOLDOWN_MIN = r.getInt("massBattleCooldownMin", MASS_BATTLE_COOLDOWN_MIN);
+		MASS_BATTLE_MIN_PARTIES = r.getInt("massBattleMinParties", MASS_BATTLE_MIN_PARTIES);
+		WAVE_DELAY_SEC = r.getInt("waveDelaySec", WAVE_DELAY_SEC);
+		MASS_BATTLE_WINDOW_MIN = r.getInt("massBattleWindowMin", MASS_BATTLE_WINDOW_MIN);
+		MASS_STAND_PRIME = r.getBoolean("massStandPrime", MASS_STAND_PRIME);
 		AMBUSH_COOLDOWN_MIN = r.getInt("ambushCooldownMin", AMBUSH_COOLDOWN_MIN);
 		BAND_PROXIMITY_AMBUSH = r.getInt("bandProximityAmbush", BAND_PROXIMITY_AMBUSH);
 		PK_HUNT_PER_PARTY_PER_HOUR = r.getDouble("pkHuntPerPartyPerHour", PK_HUNT_PER_PARTY_PER_HOUR);
@@ -399,8 +411,6 @@ public class BotAiConfig
 		ZONE_CAPACITY = r.getInt("zoneCapacity", ZONE_CAPACITY);
 		MIN_PARTIES_PER_BAND = r.getInt("minPartiesPerBand", MIN_PARTIES_PER_BAND);
 		LONELY_PARTY_MINUTES = r.getInt("lonelyPartyMinutes", LONELY_PARTY_MINUTES);
-		ASSEMBLY_GRACE_MIN = r.getInt("assemblyGraceMin", ASSEMBLY_GRACE_MIN);
-		BATTLE_START_RADIUS = r.getInt("battleStartRadius", BATTLE_START_RADIUS);
 		PURSUIT_MAX_SEC = r.getInt("pursuitMaxSec", PURSUIT_MAX_SEC);
 		KPI_ENCOUNTER_RATE_PER_BAND = r.getInt("kpi.encounterRatePerBand", KPI_ENCOUNTER_RATE_PER_BAND);
 		KPI_ZONE_PARTY_DENSITY = r.getInt("kpi.zonePartyDensity", KPI_ZONE_PARTY_DENSITY);

@@ -29,9 +29,9 @@ public class MassBattleTest
 		check("headcount-required", !com.livingworlds.botai.director.MassPlan.shouldCall(true, 1, 3, NOW, java.util.Map.of(), 1L, 2L), "attacker below min parties must not call");
 		check("call-ok", com.livingworlds.botai.director.MassPlan.shouldCall(true, 2, 2, NOW, java.util.Map.of(), 1L, 2L), "war + 2v2 must call");
 		final java.util.Map<Long, Long> lastByPair = new java.util.HashMap<>();
-		lastByPair.put(1L, NOW - 1000L);
+		lastByPair.put(com.livingworlds.botai.director.MassPlan.pairKey(1L, 2L), NOW - 1000L);
 		check("cooldown-holds", !com.livingworlds.botai.director.MassPlan.shouldCall(true, 3, 3, NOW, lastByPair, 1L, 2L), "pair cooldown must hold");
-		lastByPair.put(1L, NOW - com.livingworlds.botai.config.BotAiConfig.MASS_BATTLE_COOLDOWN_MIN * 60_000L - 1);
+		lastByPair.put(com.livingworlds.botai.director.MassPlan.pairKey(1L, 2L), NOW - com.livingworlds.botai.config.BotAiConfig.MASS_BATTLE_COOLDOWN_MIN * 60_000L - 1);
 		check("cooldown-free", com.livingworlds.botai.director.MassPlan.shouldCall(true, 3, 3, NOW, lastByPair, 1L, 2L), "pair may refight after cooldown");
 
 		// rally choice: anchor with max combined presence of the two clans
@@ -53,8 +53,8 @@ public class MassBattleTest
 		check("rally-empty", com.livingworlds.botai.director.MassPlan.pickRally(java.util.Map.of(), java.util.Set.of()) == null, "no presence means no front");
 
 		// start condition: both sides assembled inside the radius
-		check("start-ready", com.livingworlds.botai.director.MassPlan.battleStart(2, 2, java.util.List.of(1500, 1800), java.util.List.of(1900, 1200)), "2v2 assembled inside radius must start");
-		check("start-one-side", !com.livingworlds.botai.director.MassPlan.battleStart(2, 2, java.util.List.of(1500, 1800), java.util.List.of(2500, 9000)), "a side outside the radius blocks the start");
+		check("start-ready", com.livingworlds.botai.director.MassPlan.battleStart(2, 2, java.util.List.of(900, 1100), java.util.List.of(1000, 800)), "2v2 assembled inside radius must start");
+		check("start-one-side", !com.livingworlds.botai.director.MassPlan.battleStart(2, 2, java.util.List.of(900, 1100), java.util.List.of(2500, 9000)), "a side outside the radius blocks the start");
 		check("start-count", !com.livingworlds.botai.director.MassPlan.battleStart(2, 2, java.util.List.of(1500), java.util.List.of(1900, 1200)), "below min assembled parties blocks the start");
 
 		// assembly time norm: <= 15 min (KPI §14.1)

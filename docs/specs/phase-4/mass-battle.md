@@ -42,5 +42,5 @@
 
 ## Конфиг (Прил. E)
 massBattleEnabled=true, massBattleCooldownMin=240, massBattleMinParties=2,
-assemblyGraceMin=3, battleStartRadius=2000, waveDelaySec=20,
+assemblyGraceMin=5 (Wi 0.6 Прил. E), battleStartRadius=1200 (Wi 0.6 Прил. E), waveDelaySec=20,
 massBattleWindowMin=10.
