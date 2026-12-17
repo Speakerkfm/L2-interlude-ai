@@ -150,6 +150,7 @@ public class BotAiConfig
 	public static double CHEST_SHARE_MAX = 0.30;
 	public static long WAR_RESERVE = 100000;
 	public static long COMPENSATION_COST = 50000;
+	public static boolean ECONOMY_ENABLED = true;
 	public static double MERC_REWARD_SHARE_MAX = 0.30;
 	public static int PRIME_TIME_START = 18;
 	public static int PRIME_TIME_END = 23;
@@ -367,6 +368,7 @@ public class BotAiConfig
 		CHEST_SHARE_MAX = r.getDouble("chestShareMax", CHEST_SHARE_MAX);
 		WAR_RESERVE = r.getLong("warReserve", WAR_RESERVE);
 		COMPENSATION_COST = r.getLong("compensationCost", COMPENSATION_COST);
+		ECONOMY_ENABLED = r.getBoolean("econEnabled", ECONOMY_ENABLED);
 		MERC_REWARD_SHARE_MAX = r.getDouble("mercRewardShareMax", MERC_REWARD_SHARE_MAX);
 		PRIME_TIME_START = r.getInt("primeTimeStart", PRIME_TIME_START);
 		PRIME_TIME_END = r.getInt("primeTimeEnd", PRIME_TIME_END);

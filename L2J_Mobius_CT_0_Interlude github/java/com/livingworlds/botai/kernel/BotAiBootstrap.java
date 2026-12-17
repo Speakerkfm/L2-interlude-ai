@@ -157,6 +157,7 @@ public final class BotAiBootstrap
 	private static java.io.BufferedWriter _eventJournal;
 	private static java.io.File _eventJournalFile;
 	/** Wi 2.9b: per-cast combat journal (owner request — bot-vs-bot skill use). */
+	private static com.livingworlds.botai.persistence.WarChestDao _chests;
 	private static java.io.BufferedWriter _combatJournal;
 	private static java.io.File _combatJournalFile;
 	private static final Object COMBAT_JR_LOCK = new Object();
@@ -216,6 +217,8 @@ public final class BotAiBootstrap
 		spawnStandEpics();
 		standWarPrimer();
 		_mercs = new com.livingworlds.botai.social.MercService(new com.livingworlds.botai.persistence.WarChestDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection()));
+		// Wi 5.3: the same chest dao feeds the war-economy flows.
+		_chests = new com.livingworlds.botai.persistence.WarChestDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection());
 		org.l2jmobius.gameserver.handler.VoicedCommandHandler.getInstance().registerHandler(new com.livingworlds.botai.social.MercCommand(_mercs));
 		if (BotAiConfig.MERC_STAND_PRIME && (_standClanIds.size() >= 1))
 		{
@@ -1161,6 +1164,36 @@ public final class BotAiBootstrap
 	 * pair, and run WAR_REVIEW through the council when §7.2 fires. Runs on
 	 * the exporter thread every 5th tick (5 minutes); never throws.
 	 */
+	/** Wi 5.3 (§11): farm->chest deposit by greed + compensation to the fallen. */
+	private static void economyOnKill(Player killer, Player victim)
+	{
+		try
+		{
+			if (!BotAiConfig.ECONOMY_ENABLED || (_chests == null))
+			{
+				return;
+			}
+			final com.livingworlds.botai.persistence.BotProfile kp = _profiles == null ? null : _profiles.profileOf((int) botIdOf(killer), killer.getName());
+			final double greed = kp == null ? 0.5 : kp.greed();
+			final long deposit = com.livingworlds.botai.economy.EconomyFlow.farmShare(2000, greed, BotAiConfig.CHEST_SHARE_MIN, BotAiConfig.CHEST_SHARE_MAX);
+			final int kc = standClanOf(botIdOf(killer));
+			_chests.add(kc, deposit);
+			LOGGER.info("BotAi econ: clan " + kc + " +" + deposit + " (farm share, greed=" + String.format("%.2f", greed) + ")");
+			final int vc = standClanOf(botIdOf(victim));
+			final long comp = com.livingworlds.botai.economy.EconomyFlow.compensation(victim.getLevel(), BotAiConfig.COMPENSATION_COST);
+			if (com.livingworlds.botai.economy.EconomyFlow.canCompensate(_chests.balance(vc), BotAiConfig.WAR_RESERVE, comp))
+			{
+				_chests.deduct(vc, comp);
+				victim.getInventory().addAdena("BotAi-compensation", comp, victim, null);
+				LOGGER.info("BotAi econ: clan " + vc + " -" + comp + " (compensation to " + victim.getName() + ")");
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi econ tick failed: " + t);
+		}
+	}
+
 	/** Wi 5.1: append one metrics snapshot to log/BotAi-director.jsonl (10MB rotation). */
 	private static void appendDirectorJournal(com.livingworlds.botai.director.WorldMetrics.Snapshot snap)
 	{
@@ -2820,6 +2853,7 @@ public final class BotAiBootstrap
 						{
 							final Party mine = player.getParty();
 							_grudges.onBotDeath((int) botIdOf(target), player.getObjectId(), false, _anchor == null ? "field" : _anchor.name(), (mine != null) && (mine.getMemberCount() > 1), player.getKarma(), vendetta ? com.livingworlds.botai.social.FactionAxis.grudgeBoost() : 0);
+						economyOnKill(player, target);
 						}
 						// Wi 4.6 (§9.4): the vendetta also lands in war_event.
 						if ((_warEvents != null) && vendetta)
