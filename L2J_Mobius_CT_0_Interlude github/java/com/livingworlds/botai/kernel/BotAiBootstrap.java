@@ -170,6 +170,7 @@ public final class BotAiBootstrap
 		_presence = new com.livingworlds.botai.director.PresenceRegistry();
 		_claims = new com.livingworlds.botai.social.SpotClaims();
 		_warEvents = new com.livingworlds.botai.persistence.WarEventDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection());
+		spawnStandEpics();
 		_roster = new TickRoster(BotAiBootstrap::hotBots, LivingBotAdapter::new, _kernel, 5000L);
 		final java.nio.file.Path export = java.nio.file.Path.of("log", "BotAi-ticks.txt");
 		_exporter = new ScheduledThreadPoolExecutor(1, r ->
@@ -583,6 +584,57 @@ public final class BotAiBootstrap
 		{
 			// A throwing periodic task is cancelled silently by the executor.
 			LOGGER.warning("BotAi rb hunt tick failed: " + t);
+		}
+	}
+
+	/**
+	 * Wi 4.3 stand lever: the engine keeps grand bosses dormant at boot
+	 * (status 0 — their AI scripts wait for triggers that never come on a
+	 * headless stand). Spawn the nine grandboss_data rows directly so the
+	 * epic scheduler has live targets. Dev stand only (ini-gated).
+	 */
+	private static void spawnStandEpics()
+	{
+		if (!BotAiConfig.EPIC_HUNT_ENABLED || !BotAiConfig.EPIC_STAND_SPAWN)
+		{
+			return;
+		}
+		final String sql = "SELECT boss_id, loc_x, loc_y, loc_z, heading FROM grandboss_data";
+		try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection(); java.sql.Statement st = c.createStatement(); java.sql.ResultSet rs = st.executeQuery(sql))
+		{
+			int spawned = 0;
+			while (rs.next())
+			{
+				try
+				{
+					final var template = org.l2jmobius.gameserver.data.xml.NpcData.getInstance().getTemplate(rs.getInt("boss_id"));
+					if (template == null)
+					{
+						continue;
+					}
+					final var spawn = new org.l2jmobius.gameserver.model.spawns.Spawn(template);
+					spawn.setX(rs.getInt("loc_x"));
+					spawn.setY(rs.getInt("loc_y"));
+					spawn.setZ(rs.getInt("loc_z"));
+					spawn.setHeading(rs.getInt("heading"));
+					spawn.setAmount(1);
+					final var npc = spawn.doSpawn();
+					if (npc != null)
+					{
+						spawn.init();
+						spawned++;
+					}
+				}
+				catch (Throwable t)
+				{
+					LOGGER.warning("BotAi stand epic spawn failed for boss " + rs.getInt("boss_id") + ": " + t);
+				}
+			}
+			LOGGER.info("BotAi stand: spawned " + spawned + " grand boss(es) for epic hunts");
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi stand epic spawn query failed: " + t);
 		}
 	}
 

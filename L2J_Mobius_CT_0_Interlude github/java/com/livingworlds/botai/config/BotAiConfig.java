@@ -183,6 +183,7 @@ public class BotAiConfig
 	public static boolean EPIC_HUNT_ENABLED = true;
 	public static int EPIC_MAX_PARTIES = 2;
 	public static int EPIC_HUNT_RADIUS = 60000;
+	public static boolean EPIC_STAND_SPAWN = false;
 	public static int BAND_PROXIMITY_AMBUSH = 1;
 	public static double PK_HUNT_PER_PARTY_PER_HOUR = 0.15;
 	public static boolean PK_KARMA_AWARENESS = true;
@@ -367,6 +368,7 @@ public class BotAiConfig
 		EPIC_HUNT_ENABLED = r.getBoolean("epicHuntEnabled", EPIC_HUNT_ENABLED);
 		EPIC_MAX_PARTIES = r.getInt("epicMaxParties", EPIC_MAX_PARTIES);
 		EPIC_HUNT_RADIUS = r.getInt("epicHuntRadius", EPIC_HUNT_RADIUS);
+		EPIC_STAND_SPAWN = r.getBoolean("epicStandSpawn", EPIC_STAND_SPAWN);
 		AMBUSH_COOLDOWN_MIN = r.getInt("ambushCooldownMin", AMBUSH_COOLDOWN_MIN);
 		BAND_PROXIMITY_AMBUSH = r.getInt("bandProximityAmbush", BAND_PROXIMITY_AMBUSH);
 		PK_HUNT_PER_PARTY_PER_HOUR = r.getDouble("pkHuntPerPartyPerHour", PK_HUNT_PER_PARTY_PER_HOUR);

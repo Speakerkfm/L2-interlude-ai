@@ -71,6 +71,8 @@ patch_ini "$BOTAI_INI" botAiEnabled True
 # Wi 2.9b owner-facing observability + stand keep-warm (roster bleed fix).
 patch_ini "$BOTAI_INI" combatJournal True
 patch_ini "$BOTAI_INI" standKeepWarm True
+# Wi 4.3: engine keeps grand bosses dormant at boot — spawn them for epic hunts
+patch_ini "$BOTAI_INI" epicStandSpawn True
 # Wi 3.4: council with the real LLM (key arrives via the environment only).
 if [ "${LLM_RUN:-0}" = "1" ]; then
 	patch_ini "$BOTAI_INI" llmEnabled True
