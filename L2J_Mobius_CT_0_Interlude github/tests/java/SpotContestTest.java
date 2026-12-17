@@ -22,8 +22,7 @@ public class SpotContestTest
 	public static void main(String[] args) throws Exception
 	{
 		final long MIN = 60_000L;
-		final var C = com.livingworlds.botai.config.BotAiConfig;
-		final long TTL = C.SPOT_CLAIM_MINUTES * MIN;
+		final long TTL = com.livingworlds.botai.config.BotAiConfig.SPOT_CLAIM_MINUTES * MIN;
 		final var claims = new com.livingworlds.botai.social.SpotClaims();
 
 		// claim: touch creates, refresh keeps alive, TTL expires
@@ -37,7 +36,7 @@ public class SpotContestTest
 		check("no-claim-elsewhere", claims.claimOf("deaths-pass-1", 0L) == null, "untouched anchor has no claim");
 
 		// density gate: contest only at >= SPOT_CONTEST_DENSITY stranger parties
-		final int D = C.SPOT_CONTEST_DENSITY;
+		final int D = com.livingworlds.botai.config.BotAiConfig.SPOT_CONTEST_DENSITY;
 		claims.touch("ant-nest-3", 100L, 41, 2, 0L);
 		check("density-below", !claims.shouldContest("ant-nest-3", 100L, D - 1, 0L), (D - 1) + " strangers must not contest (threshold " + D + ")");
 		check("density-at", claims.shouldContest("ant-nest-3", 100L, D, 0L), D + " strangers must contest");
@@ -45,21 +44,21 @@ public class SpotContestTest
 
 		// ultimatum: once per (anchor, A, B) inside cooldown, fresh pair allowed
 		check("ultimatum-open", claims.openUltimatum("ant-nest-3", 100L, 200L, 0L), "first ultimatum must be allowed");
-		check("ultimatum-cooldown", !claims.openUltimatum("ant-nest-3", 100L, 200L, C.SPOT_ULTIMATUM_COOLDOWN_SEC * 1000L - 1), "same pair must cool down");
-		check("ultimatum-after-cooldown", claims.openUltimatum("ant-nest-3", 100L, 200L, C.SPOT_ULTIMATUM_COOLDOWN_SEC * 1000L + 1), "pair may retry after cooldown");
+		check("ultimatum-cooldown", !claims.openUltimatum("ant-nest-3", 100L, 200L, com.livingworlds.botai.config.BotAiConfig.SPOT_ULTIMATUM_COOLDOWN_SEC * 1000L - 1), "same pair must cool down");
+		check("ultimatum-after-cooldown", claims.openUltimatum("ant-nest-3", 100L, 200L, com.livingworlds.botai.config.BotAiConfig.SPOT_ULTIMATUM_COOLDOWN_SEC * 1000L + 1), "pair may retry after cooldown");
 		check("ultimatum-other-pair", claims.openUltimatum("ant-nest-3", 100L, 300L, 0L), "different pair is not blocked");
 		check("ultimatum-other-anchor", claims.openUltimatum("giant-s-cave-1", 100L, 200L, 0L), "different anchor is not blocked");
 
 		// utility: fight when strong/aggressive, withdraw when outmatched
-		final var U = com.livingworlds.botai.social.ContestUtility;
-		check("fight-strong", U.decide(2.0, 0.5, 0.5, 0) == U.Decision.FIGHT, "2x strength must fight");
-		check("withdraw-weak", U.decide(0.3, 0.2, 0.2, 0) == U.Decision.WITHDRAW, "0.3x strength pacifist must withdraw");
-		check("grudge-fights-weak", U.decide(0.45, 0.5, 0.5, 5) == U.Decision.FIGHT, "grudge heat must push a marginal case to fight");
-		check("never-suicidal", U.decide(0.05, 1.0, 1.0, 0) == U.Decision.WITHDRAW, "0.05x strength is suicide even for berserkers");
+		final var U = com.livingworlds.botai.social.ContestUtility.class;
+		check("fight-strong", com.livingworlds.botai.social.ContestUtility.decide(2.0, 0.5, 0.5, 0) == com.livingworlds.botai.social.ContestUtility.Decision.FIGHT, "2x strength must fight");
+		check("withdraw-weak", com.livingworlds.botai.social.ContestUtility.decide(0.3, 0.2, 0.2, 0) == com.livingworlds.botai.social.ContestUtility.Decision.WITHDRAW, "0.3x strength pacifist must withdraw");
+		check("grudge-fights-weak", com.livingworlds.botai.social.ContestUtility.decide(0.45, 0.5, 0.5, 5) == com.livingworlds.botai.social.ContestUtility.Decision.FIGHT, "grudge heat must push a marginal case to fight");
+		check("never-suicidal", com.livingworlds.botai.social.ContestUtility.decide(0.05, 1.0, 1.0, 0) == com.livingworlds.botai.social.ContestUtility.Decision.WITHDRAW, "0.05x strength is suicide even for berserkers");
 		int fights = 0;
 		for (double r = 0.5; r <= 1.6; r += 0.1)
 		{
-			if (U.decide(r, 0.5, 0.5, 0) == U.Decision.FIGHT)
+			if (com.livingworlds.botai.social.ContestUtility.decide(r, 0.5, 0.5, 0) == com.livingworlds.botai.social.ContestUtility.Decision.FIGHT)
 			{
 				fights++;
 			}

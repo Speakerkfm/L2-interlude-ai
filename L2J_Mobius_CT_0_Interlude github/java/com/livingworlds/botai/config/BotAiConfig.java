@@ -168,6 +168,11 @@ public class BotAiConfig
 	public static boolean PLAYER_AGGRO_AUTO_REGULATE = false;
 	public static double AMBUSH_AGGRESSION_THRESHOLD = 0.70;
 	public static int AMBUSH_COOLDOWN_MIN = 120;
+	public static int SPOT_CLAIM_MINUTES = 5;
+	public static int SPOT_CONTEST_DENSITY = 2;
+	public static int SPOT_ULTIMATUM_SEC = 10;
+	public static int SPOT_ULTIMATUM_COOLDOWN_SEC = 600;
+	public static double SPOT_CONTEST_UTILITY_BASE = 0.5;
 	public static int BAND_PROXIMITY_AMBUSH = 1;
 	public static double PK_HUNT_PER_PARTY_PER_HOUR = 0.15;
 	public static boolean PK_KARMA_AWARENESS = true;
@@ -337,6 +342,11 @@ public class BotAiConfig
 		PLAYER_KILL_SHARE_ALERT = r.getDouble("playerKillShareAlert", PLAYER_KILL_SHARE_ALERT);
 		PLAYER_AGGRO_AUTO_REGULATE = r.getBoolean("playerAggroAutoRegulate", PLAYER_AGGRO_AUTO_REGULATE);
 		AMBUSH_AGGRESSION_THRESHOLD = r.getDouble("ambushAggressionThreshold", AMBUSH_AGGRESSION_THRESHOLD);
+		SPOT_CLAIM_MINUTES = r.getInt("spotClaimMinutes", SPOT_CLAIM_MINUTES);
+		SPOT_CONTEST_DENSITY = r.getInt("spotContestDensity", SPOT_CONTEST_DENSITY);
+		SPOT_ULTIMATUM_SEC = r.getInt("spotUltimatumSec", SPOT_ULTIMATUM_SEC);
+		SPOT_ULTIMATUM_COOLDOWN_SEC = r.getInt("spotUltimatumCooldownSec", SPOT_ULTIMATUM_COOLDOWN_SEC);
+		SPOT_CONTEST_UTILITY_BASE = r.getDouble("spotContestUtilityBase", SPOT_CONTEST_UTILITY_BASE);
 		AMBUSH_COOLDOWN_MIN = r.getInt("ambushCooldownMin", AMBUSH_COOLDOWN_MIN);
 		BAND_PROXIMITY_AMBUSH = r.getInt("bandProximityAmbush", BAND_PROXIMITY_AMBUSH);
 		PK_HUNT_PER_PARTY_PER_HOUR = r.getDouble("pkHuntPerPartyPerHour", PK_HUNT_PER_PARTY_PER_HOUR);

@@ -44,15 +44,25 @@ cp "$MEASURE_INI" "$OUT/measure.ini.backup"
 cp "$BOTAI_INI" "$OUT/BotAi.ini.backup"
 restore()
 {
-	cp "$OUT/module.ini.backup" "$MODULE_INI"
-	cp "$OUT/measure.ini.backup" "$MEASURE_INI"
-	cp "$OUT/BotAi.ini.backup" "$BOTAI_INI"
+	# HEAD baseline, not backups: a soak that starts on a dirty ini must not
+	# launder that dirt through its own backup (lesson: backup-inheritance).
+	git -C "$SERVER" show "HEAD:dist/game/config/Custom/BotAi.ini" > "$BOTAI_INI" 2>/dev/null
+	git -C "$SERVER" show "HEAD:${MODULE_INI#"$SERVER"/}" > "$MODULE_INI" 2>/dev/null
+	git -C "$SERVER" show "HEAD:${MEASURE_INI#"$SERVER"/}" > "$MEASURE_INI" 2>/dev/null
+}
+
+baseline_from_head()
+{
+	git -C "$SERVER" show "HEAD:dist/game/config/Custom/BotAi.ini" > "$BOTAI_INI" 2>/dev/null
+	git -C "$SERVER" show "HEAD:${MODULE_INI#"$SERVER"/}" > "$MODULE_INI" 2>/dev/null
+	git -C "$SERVER" show "HEAD:${MEASURE_INI#"$SERVER"/}" > "$MEASURE_INI" 2>/dev/null
 }
 trap restore EXIT
 
 # PopulationSize must cover the full seed too: the module only manages (and
 # lets living-measure hot) at most PopulationSize bots — 474 seeds under a
 # 100 cap left 372 rows inert ("cold bots" on the owner's screen).
+baseline_from_head
 patch_ini "$MODULE_INI" PopulationSize "${HOT_BOTS:-474}"
 patch_ini "$MODULE_INI" BirthBatch "${HOT_BOTS:-474}"
 patch_ini "$MODULE_INI" BirthIntervalMinutes 360

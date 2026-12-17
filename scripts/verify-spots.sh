@@ -17,13 +17,17 @@ else
 	fail AC0 "war_event missing"
 fi
 
-# AC1: unit harness (game-free + DAO)
-OUT=$(cd "$SERVER" && java -cp "build/dist/libs/*:tests/java" SpotContestTest 2>&1)
-echo "$OUT" | tail -3
-if echo "$OUT" | grep -q "SpotContestTest OK"; then
+# AC1: unit harness (game-free + DAO) — compiled together with its production sources
+if (cd "$SERVER" && mkdir -p build/test-classes && /opt/homebrew/opt/openjdk@25/bin/javac -cp "dist/libs/*" -d build/test-classes \
+	java/com/livingworlds/botai/config/BotAiConfig.java \
+	java/com/livingworlds/botai/social/SpotClaims.java \
+	java/com/livingworlds/botai/social/ContestUtility.java \
+	java/com/livingworlds/botai/persistence/WarEventDao.java \
+	tests/java/SpotContestTest.java \
+	&& java -cp "build/test-classes:dist/libs/GameServer.jar" SpotContestTest | tee /tmp/wi41-unit.log | tail -3 | grep -q "SpotContestTest OK"); then
 	note OK "AC1 SpotContestTest green"
 else
-	fail AC1 "SpotContestTest failed"
+	fail AC1 "SpotContestTest failed (see /tmp/wi41-unit.log)"
 fi
 
 # AC2: stand smoke — 15 min seeded soak, then evidence
@@ -37,7 +41,7 @@ else
 		fail AC2 "kernel-soak failed"
 	fi
 fi
-GLOG="$SERVER/logs/kernel-soak/game-stdout.log"
+GLOG="$PWD/logs/kernel-soak/game-stdout.log"
 SEVERE=$(grep -c "SEVERE" "$GLOG")
 [ -z "$SEVERE" ] && SEVERE=0
 [ "$SEVERE" -eq 0 ] && note OK "AC2 SEVERE=0" || fail AC2 "SEVERE=$SEVERE"

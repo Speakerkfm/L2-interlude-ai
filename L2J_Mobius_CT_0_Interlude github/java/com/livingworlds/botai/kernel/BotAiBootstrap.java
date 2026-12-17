@@ -62,6 +62,8 @@ public final class BotAiBootstrap
 	private static com.livingworlds.botai.mind.GrudgeService _grudges;
 	/** Wi 2.7: anchor presence; in-memory, event-fed, never read by targeting. */
 	private static com.livingworlds.botai.director.PresenceRegistry _presence;
+	private static com.livingworlds.botai.social.SpotClaims _claims;
+	private static com.livingworlds.botai.persistence.WarEventDao _warEvents;
 	/** Wi 2.6: zone anchors from data/botai/zone-anchors.json (empty without the file). */
 	private static final java.util.List<com.livingworlds.botai.mind.Anchor> _anchors = new java.util.ArrayList<>();
  
@@ -158,6 +160,8 @@ public final class BotAiBootstrap
 			LOGGER.warning("BotAi profiles unavailable, running without persistence: " + t);
 		}
 		_presence = new com.livingworlds.botai.director.PresenceRegistry();
+		_claims = new com.livingworlds.botai.social.SpotClaims();
+		_warEvents = new com.livingworlds.botai.persistence.WarEventDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection());
 		_roster = new TickRoster(BotAiBootstrap::hotBots, LivingBotAdapter::new, _kernel, 5000L);
 		final java.nio.file.Path export = java.nio.file.Path.of("log", "BotAi-ticks.txt");
 		_exporter = new ScheduledThreadPoolExecutor(1, r ->
@@ -742,6 +746,9 @@ public final class BotAiBootstrap
 		private volatile SafePoint _safePoint;
 		private long _attackHoldUntilMs;
 		private long _attackedTargetId;
+		private long _contestPartyKey;
+		private long _contestUntilMs;
+		private long _nextContestCheckMs;
 		/** P1: unresolved-fight watchdog — potion stalemates must disengage. */
 		private long _fightStartMs;
 		private final java.util.Map<Long, Long> _pairCooldownUntil = new java.util.concurrent.ConcurrentHashMap<>();
@@ -916,7 +923,8 @@ public final class BotAiBootstrap
 				{
 					return;
 				}
-				HostilityReason reason = hostilityOf(player, p);
+				final boolean contested = (_contestPartyKey != 0) && (System.currentTimeMillis() < _contestUntilMs) && (partyKeyOf(p, botIdOf(p)) == _contestPartyKey);
+				HostilityReason reason = hostilityOf(player, p, contested);
 				if (reason == HostilityReason.NONE)
 				{
 					// §9.7: a foreign party in range can still be ambushed
@@ -1119,13 +1127,13 @@ public final class BotAiBootstrap
 			return (party != null) && (party.getLeader() != null) ? party.getLeader().getObjectId() : botId;
 		}
 
-		private static HostilityReason hostilityOf(Player self, Player other)
+		private static HostilityReason hostilityOf(Player self, Player other, boolean contested)
 		{
-			// Wi 2.3: full §4.3 table. SPOT_CONTEST needs the anchor spot key
-			// (Wi 2.6 PresenceRegistry) — contested=false until then.
+			// Wi 2.3: full §4.3 table; Wi 4.1 feeds the contested flag from the
+			// spot-claim layer (§9.1) when an ultimatum was issued and honored.
 			final boolean war = (self.getClan() != null) && (other.getClan() != null) && self.getClan().isAtWarWith(other.getClan());
 			final int grudge = _grudges == null ? 0 : _grudges.openSeverityFor(self.getObjectId(), other.getObjectId());
-			return com.livingworlds.botai.layers.HostilityVerdict.classify(war, grudge, false, other.getPvpFlag(), false, other.getKarma()).reason();
+			return com.livingworlds.botai.layers.HostilityVerdict.classify(war, grudge, contested, other.getPvpFlag(), false, other.getKarma()).reason();
 		}
 
 		private static long leaderTargetObjectId(Player player)
@@ -1447,6 +1455,9 @@ public final class BotAiBootstrap
 				if (at != null)
 				{
 					_presence.onHeartbeat(partyKeyOf(player, _id), at, now);
+					// Wi 4.1 (§9.1): standing on an anchor holds/contests its claim.
+					touchClaim(player, at, now);
+					contestTick(player, at, now);
 				}
 				return;
 			}
@@ -1462,6 +1473,78 @@ public final class BotAiBootstrap
 				_presence.onZoneEnter(pk, at, 0, now);
 				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.ZONE_ENTER, _id, 0, 0));
 				LOGGER.info("BotAi zone: bot=" + player.getName() + " anchor=" + at + " dist=" + bestDist);
+			}
+		}
+
+		/** Wi 4.1 (§9.1): farming party refreshes its claim on the anchor. */
+		private void touchClaim(Player player, String anchorKey, long now)
+		{
+			if (_claims == null)
+			{
+				return;
+			}
+			final Party party = player.getParty();
+			_claims.touch(anchorKey, partyKeyOf(player, _id), player.getLevel(), party != null ? party.getMemberCount() : 1, now);
+		}
+
+		/**
+		 * Wi 4.1 (§9.1): a stranger party on a claimed anchor contests it —
+		 * ultimatum once per cooldown pair, then utility decides fight/withdraw.
+		 * Runs only while not already engaged.
+		 */
+		private void contestTick(Player player, String anchorKey, long now)
+		{
+			if ((_claims == null) || (_presence == null) || (_intendedTargetId != 0) || (now < _nextContestCheckMs))
+			{
+				return;
+			}
+			_nextContestCheckMs = now + 5000L;
+			final var claim = _claims.claimOf(anchorKey, now);
+			if (claim == null)
+			{
+				return;
+			}
+			final long myParty = partyKeyOf(player, _id);
+			if (claim.partyKey() == myParty)
+			{
+				return; // we hold this anchor
+			}
+			final int partiesHere = _presence.snapshot(now).occupancyByParty().getOrDefault(anchorKey, 0);
+			final int strangers = Math.max(0, partiesHere - 1); // owner excluded, challenger (we) included
+			if (!_claims.shouldContest(anchorKey, claim.partyKey(), strangers, now))
+			{
+				return;
+			}
+			if (!_claims.openUltimatum(anchorKey, claim.partyKey(), myParty, now))
+			{
+				return;
+			}
+			final Party mine = player.getParty();
+			final int mySize = mine != null ? mine.getMemberCount() : 1;
+			final double strengthRatio = (double) (player.getLevel() * mySize) / (double) Math.max(1, claim.level() * claim.size());
+			final double aggression = _profile == null ? 0.5 : _profile.aggression();
+			final double discipline = _profile == null ? 0.5 : _profile.discipline();
+			final int grudgeHeat = _grudges == null ? 0 : _grudges.openSeverityFor(player.getObjectId(), (int) claim.partyKey());
+			final var decision = com.livingworlds.botai.social.ContestUtility.decide(strengthRatio, aggression, discipline, grudgeHeat);
+			LOGGER.info("BotAi ultimatum: bot=" + player.getName() + " (id=" + _id + ", party=" + myParty + ") demands " + anchorKey + " from party=" + claim.partyKey() + " (" + decision + ", ratio=" + String.format("%.2f", strengthRatio) + ")");
+			for (Player b : hotBots().values())
+			{
+				final long bp = partyKeyOf(b, botIdOf(b));
+				if ((bp == claim.partyKey()) || (bp == myParty))
+				{
+					b.sendMessage("[Спот] " + anchorKey + ": освободите территорию!");
+				}
+			}
+			if (decision == com.livingworlds.botai.social.ContestUtility.Decision.FIGHT)
+			{
+				_contestPartyKey = claim.partyKey();
+				_contestUntilMs = now + (BotAiConfig.SPOT_ULTIMATUM_SEC + 60) * 1000L;
+			}
+			else
+			{
+				// §9.1: withdraw — farm a different anchor.
+				_badAnchors.add(anchorKey);
+				repickAnchor(player);
 			}
 		}
 
@@ -1638,6 +1721,14 @@ public final class BotAiBootstrap
 						{
 							final Party mine = player.getParty();
 							_grudges.onBotDeath((int) botIdOf(target), player.getObjectId(), false, _anchor == null ? "field" : _anchor.name(), (mine != null) && (mine.getMemberCount() > 1), player.getKarma());
+						}
+						// Wi 4.1 (§9.1): a kill inside an honored ultimatum is a
+						// spot contest outcome — war_event row, winner = killer side.
+						if ((_warEvents != null) && (_contestPartyKey != 0) && (partyKeyOf(target, botIdOf(target)) == _contestPartyKey))
+						{
+							final Party mineK = player.getParty();
+							final int participants = (mineK != null ? mineK.getMemberCount() : 1) + 2;
+							_warEvents.record("SPOT_CONTEST", null, player.getClanId() > 0 ? player.getClanId() : null, target.getClanId() > 0 ? target.getClanId() : null, player.getClanId() > 0 ? player.getClanId() : null, participants, _anchor == null ? "field" : _anchor.name(), "contest-kill");
 						}
 					}
 					_fightStartMs = 0;

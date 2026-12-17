@@ -52,6 +52,9 @@ PROD_SOURCES=(
 	"java/com/livingworlds/botai/persistence/BotProfileDao.java"
 	"java/com/livingworlds/botai/persistence/BotGrudge.java"
 	"java/com/livingworlds/botai/persistence/GrudgeDao.java"
+	"java/com/livingworlds/botai/persistence/WarEventDao.java"
+	"java/com/livingworlds/botai/social/SpotClaims.java"
+	"java/com/livingworlds/botai/social/ContestUtility.java"
 	"java/com/livingworlds/botai/persistence/RelationsDao.java"
 	"java/com/livingworlds/botai/persistence/ProfileService.java"
 	"java/com/livingworlds/botai/mind/TraitTuning.java"
@@ -280,6 +283,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/LivingChat.java"
 )
 JAVA_MAIN_CLASSES=(
+	"SpotContestTest"
 	"BotAiConfigTest"
 	"BehaviorKernelTest"
 	"TickMonitorTest"
