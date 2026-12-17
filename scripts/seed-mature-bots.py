@@ -91,10 +91,10 @@ else:
                 # bare Human Fighter (owner observation mid-run).
                 sq = lambda v: v.replace("'", "''")
                 cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, activity, zone, party, gear, gear_tier, soulshots, potions, stats_json"
-                vals = f"'{name}', '{d[2]}', {d[3]}, {level}, 0, 0, 30_000_000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', {party}, '{sq(d[4])}', {d[5] or 0}, {d[6] or 0}, {d[7] or 0}, '{sq(d[8])}'"
+                vals = f"'{name}', '{d[2]}', {d[3]}, {level}, 0, 0, 30000000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', {party}, '{sq(d[4])}', {d[5] or 0}, {d[6] or 0}, {d[7] or 0}, '{sq(d[8])}'"
             else:
                 cols = "name, race, class_id, level, level_exp, sp, adena, x, y, z, activity, zone, party"
-                vals = f"'{name}', '{races[i % 5]}', 0, {level}, 0, 0, 30_000_000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', {party}"
+                vals = f"'{name}', '{races[i % 5]}', 0, {level}, 0, 0, 30000000, {x}, {y}, {int(a['z'])}, 'hunting', '{a['id']}', {party}"
             updates.append(f"INSERT INTO living_population_bots ({cols}) VALUES ({vals});")
 
 # Feed the SQL via stdin: the cloned stats_json payloads blow past the
