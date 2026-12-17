@@ -30,3 +30,4 @@ __pycache__/
 # Dev stand runtime logs (Wi 0.1)
 /logs/
 L2J_Mobius_CT_0_Interlude\ github/logs/
+data/botai/geo-learned.json
