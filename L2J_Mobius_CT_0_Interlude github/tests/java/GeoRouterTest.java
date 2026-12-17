@@ -1,4 +1,4 @@
-package com.livingworlds.botai.director;
+import com.livingworlds.botai.director.*;
 
 import java.util.List;
 
@@ -29,7 +29,9 @@ public class GeoRouterTest
 		List<String> route = r.route("a", "d");
 		check("route across the chain", route != null && route.size() == 4 && route.get(0).equals("a") && route.get(3).equals("d"));
 
-		// blocked edge b-c fails out
+		// blocked edge b-c fails out (3-strike semantics)
+		learned.edgeFailed("b", "c");
+		learned.edgeFailed("b", "c");
 		learned.edgeFailed("b", "c");
 		List<String> detour = r.route("a", "d");
 		check("blocked edge -> no path -> GK fallback signal", detour == null || detour.isEmpty());

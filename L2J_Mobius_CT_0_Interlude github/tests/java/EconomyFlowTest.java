@@ -1,4 +1,4 @@
-package com.livingworlds.botai.economy;
+import com.livingworlds.botai.economy.*;
 
 /**
  * Wi 5.3 red harness: war economy flows (TDD §11). Game-free, main()-convention.
