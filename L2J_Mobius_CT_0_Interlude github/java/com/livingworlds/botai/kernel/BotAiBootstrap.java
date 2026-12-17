@@ -160,6 +160,7 @@ public final class BotAiBootstrap
 	private static java.io.BufferedWriter _combatJournal;
 	private static java.io.File _combatJournalFile;
 	private static final Object COMBAT_JR_LOCK = new Object();
+	private static final Object EVENT_JR_LOCK = new Object();
 	/** Wi 3.4: the council stack and its cadence counter. */
 	private static com.livingworlds.botai.social.ClanCouncil _council;
 	private static int _clanTick;
@@ -389,16 +390,22 @@ public final class BotAiBootstrap
 	{
 		try
 		{
-			_eventJournal.write(event.toJson());
-			_eventJournal.newLine();
-			if (_eventJournalFile.length() > BotAiConfig.EVENT_LOG_MAX_BYTES)
+			// Wi 4.10 fix: 8 shard threads append concurrently — an unlocked
+			// rotation race left a writer bound to the renamed inode and the
+			// journal froze (4h acceptance event-stall, counters kept growing).
+			synchronized (EVENT_JR_LOCK)
 			{
-				_eventJournal.flush();
-				final java.io.File rotated = new java.io.File(_eventJournalFile.getParentFile(), "BotAi-events.jsonl.1");
-				rotated.delete();
-				_eventJournal.close();
-				_eventJournalFile.renameTo(rotated);
-				_eventJournal = new java.io.BufferedWriter(new java.io.FileWriter(_eventJournalFile, true));
+				_eventJournal.write(event.toJson());
+				_eventJournal.newLine();
+				if (_eventJournalFile.length() > BotAiConfig.EVENT_LOG_MAX_BYTES)
+				{
+					_eventJournal.flush();
+					final java.io.File rotated = new java.io.File(_eventJournalFile.getParentFile(), "BotAi-events.jsonl.1");
+					rotated.delete();
+					_eventJournal.close();
+					_eventJournalFile.renameTo(rotated);
+					_eventJournal = new java.io.BufferedWriter(new java.io.FileWriter(_eventJournalFile, true));
+				}
 			}
 		}
 		catch (Exception e)

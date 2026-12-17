@@ -401,7 +401,7 @@ else
 		for main in "${JAVA_MAIN_CLASSES[@]}"; do
 			echo
 			echo ">>> Java: ${main}"
-			if java -cp build/test-classes "${main}"; then
+			if java -cp "build/test-classes:dist/libs/mysql-connector-j-9.5.0.jar" "${main}"; then
 				record "java ${main}" 0
 			else
 				record "java ${main}" 1
