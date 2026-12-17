@@ -391,7 +391,17 @@ public final class BotAiBootstrap
 				{
 					js.append(",\"skillId\":").append(s.getId()).append(",\"skill\":\"").append(s.getName()).append('"').append(",\"magic\":").append(s.isMagic());
 				}
-				js.append(",\"targetId\":").append(t == null ? 0 : t.getObjectId()).append(",\"target\":\"").append(targetName).append("\",\"pvp\":").append(pvp).append('}');
+				js.append(",\"targetId\":").append(t == null ? 0 : t.getObjectId()).append(",\"target\":\"").append(targetName).append("\",\"pvp\":").append(pvp);
+				final Party cp = caster.getParty();
+				js.append(",\"party\":").append((cp != null) && (cp.getLeader() != null) ? cp.getLeader().getObjectId() : botId);
+				js.append(",\"bx\":").append(caster.getX()).append(",\"by\":").append(caster.getY());
+				js.append(",\"tx\":").append(t == null ? 0 : t.getX()).append(",\"ty\":").append(t == null ? 0 : t.getY());
+				if (t instanceof org.l2jmobius.gameserver.model.actor.Player)
+				{
+					final Party tpp = ((org.l2jmobius.gameserver.model.actor.Player) t).getParty();
+					js.append(",\"tparty\":").append((tpp != null) && (tpp.getLeader() != null) ? tpp.getLeader().getObjectId() : 0);
+				}
+				js.append('}');
 				_combatJournal.write(js.toString());
 				_combatJournal.newLine();
 				_combatJournal.flush();
@@ -1921,7 +1931,11 @@ public final class BotAiBootstrap
 					{
 						// P3: victim flag state at the kill — a white victim means
 						// the killer went PK/red and the §8.6 karma gate engages.
-						LOGGER.info("BotAi kill: bot=" + player.getName() + " (id=" + _id + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ", victimFlag=" + target.getPvpFlag() + ", victimKarma=" + target.getKarma() + ", killerKarma=" + player.getKarma() + ")");
+						{
+						final Party kp = player.getParty();
+						final Party vp = target.getParty();
+						LOGGER.info("BotAi kill: bot=" + player.getName() + " (id=" + _id + ", party=" + ((kp != null) && (kp.getLeader() != null) ? kp.getLeader().getObjectId() : _id) + ", at=" + player.getX() + "," + player.getY() + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((vp != null) && (vp.getLeader() != null) ? vp.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", victimFlag=" + target.getPvpFlag() + ", victimKarma=" + target.getKarma() + ", killerKarma=" + player.getKarma() + ")");
+					}
 						event(com.livingworlds.botai.events.BotEventType.KILL, target.getObjectId());
 						// Wi 3.4: write the grudge HERE — the FSM DEATH events
 						// carry targetId=0 and GrudgeService rightly drops them,
@@ -1980,7 +1994,11 @@ public final class BotAiBootstrap
 					{
 						_attackedTargetId = target.getObjectId();
 						_fightStartMs = now;
-						LOGGER.info("BotAi attack: bot=" + player.getName() + " (id=" + _id + ") -> player=" + target.getName() + " (objectId=" + target.getObjectId() + ", best=" + (_bestTarget == null ? "?" : _bestTarget.hostility()) + ")");
+						{
+					final Party ap = player.getParty();
+					final Party tpk = target.getParty();
+					LOGGER.info("BotAi attack: bot=" + player.getName() + " (id=" + _id + ", party=" + ((ap != null) && (ap.getLeader() != null) ? ap.getLeader().getObjectId() : _id) + ", at=" + player.getX() + "," + player.getY() + ") -> player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((tpk != null) && (tpk.getLeader() != null) ? tpk.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", best=" + (_bestTarget == null ? "?" : _bestTarget.hostility()) + ")");
+				}
 					}
 					player.setTarget(target);
 					player.getAI().setIntention(Intention.ATTACK, target);
