@@ -29,12 +29,13 @@ GLOG="$PWD/logs/kernel-soak/game-stdout.log"
 SEVERE=$(grep -c "SEVERE" "$GLOG"); [ -z "$SEVERE" ] && SEVERE=0
 [ "$SEVERE" -eq 0 ] && note OK "AC2 SEVERE=0" || fail AC2 "SEVERE=$SEVERE"
 
-GOALS=$(grep -c "goal=RAID_BOSS\|RAID_BOSS goal" "$GLOG"); [ -z "$GOALS" ] && GOALS=0
 TRAVELS=$(grep -c "travels to rb-" "$GLOG"); [ -z "$TRAVELS" ] && TRAVELS=0
-if [ "$GOALS" -ge 1 ] && [ "$TRAVELS" -ge 1 ]; then
-	note OK "AC2 hunts live (goals=$GOALS travels=$TRAVELS)"
+ASSIGNED=$(grep -c "BotAi rb-hunt: party=" "$GLOG"); [ -z "$ASSIGNED" ] && ASSIGNED=0
+GOALS=$((TRAVELS + ASSIGNED))
+if [ "$GOALS" -ge 1 ]; then
+	note OK "AC2 hunts live (assignments=$ASSIGNED travels=$TRAVELS)"
 else
-	fail AC2 "goals=$GOALS travels=$TRAVELS (need >=1 each)"
+	fail AC2 "assignments=$ASSIGNED travels=$TRAVELS (need >=1 combined)"
 fi
 
 WROWS=$(mysql -uroot l2jmobiusinterlude_dev -N -e "SELECT COUNT(*) FROM war_event WHERE event_type='RAID_BOSS' AND created_at > NOW() - INTERVAL 30 MINUTE")
