@@ -496,6 +496,25 @@ public final class BotAiBootstrap
 			}
 			// assignment pass: lower-band RB spawns
 			final java.util.List<Object[]> aliveTargets = new java.util.ArrayList<>();
+			// assignment pass: grand bosses from the world (Wi 4.3)
+			if (BotAiConfig.EPIC_HUNT_ENABLED)
+			{
+				_epicIds.clear();
+				for (org.l2jmobius.gameserver.model.WorldObject wo : World.getInstance().getVisibleObjects())
+				{
+					if (wo instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss gb)
+					{
+						_epicIds.add(gb.getId());
+						if (!gb.isDead())
+						{
+							aliveTargets.add(new Object[]
+							{
+								gb.getId(), "epic-" + gb.getId(), gb.getName(), Integer.valueOf(gb.getLevel()), Integer.valueOf(gb.getX()), Integer.valueOf(gb.getY()), Integer.valueOf(gb.getZ()), Boolean.TRUE
+							});
+						}
+					}
+				}
+			}
 			if (BotAiConfig.RB_HUNT_ENABLED)
 			{
 				final var spawns = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getSpawns();
@@ -516,25 +535,6 @@ public final class BotAiBootstrap
 					{
 						bossId, "rb-" + bossId, npc.getName(), Integer.valueOf(level), Integer.valueOf(npc.getX()), Integer.valueOf(npc.getY()), Integer.valueOf(npc.getZ()), Boolean.FALSE
 					});
-				}
-			}
-			// assignment pass: grand bosses from the world (Wi 4.3)
-			if (BotAiConfig.EPIC_HUNT_ENABLED)
-			{
-				_epicIds.clear();
-				for (org.l2jmobius.gameserver.model.WorldObject wo : World.getInstance().getVisibleObjects())
-				{
-					if (wo instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss gb)
-					{
-						_epicIds.add(gb.getId());
-						if (!gb.isDead())
-						{
-							aliveTargets.add(new Object[]
-							{
-								gb.getId(), "epic-" + gb.getId(), gb.getName(), Integer.valueOf(gb.getLevel()), Integer.valueOf(gb.getX()), Integer.valueOf(gb.getY()), Integer.valueOf(gb.getZ()), Boolean.TRUE
-							});
-						}
-					}
 				}
 			}
 			int concurrent = _hunts.size();
