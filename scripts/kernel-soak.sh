@@ -46,9 +46,9 @@ restore()
 {
 	# HEAD baseline, not backups: a soak that starts on a dirty ini must not
 	# launder that dirt through its own backup (lesson: backup-inheritance).
-	git -C "$SERVER" show "HEAD:dist/game/config/Custom/BotAi.ini" > "$BOTAI_INI" 2>/dev/null
-	git -C "$SERVER" show "HEAD:${MODULE_INI#"$SERVER"/}" > "$MODULE_INI" 2>/dev/null
-	git -C "$SERVER" show "HEAD:${MEASURE_INI#"$SERVER"/}" > "$MEASURE_INI" 2>/dev/null
+	git -C "$SERVER" show "HEAD:./dist/game/config/Custom/BotAi.ini" > "$BOTAI_INI"
+	git -C "$SERVER" show "HEAD:./dist/game/modules/living-population/config/module.ini" > "$MODULE_INI"
+	git -C "$SERVER" show "HEAD:./dist/game/modules/living-measure/config/module.ini" > "$MEASURE_INI"
 }
 
 baseline_from_head()
