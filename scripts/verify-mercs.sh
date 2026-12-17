@@ -29,6 +29,7 @@ else
 fi
 
 # AC3 stand smoke: seeded window; merc publish needs a mass call
+cd .. >/dev/null
 if SEED_MATURE=1 MASS_STAND=1 MERC_RUN=1 bash scripts/kernel-soak.sh "${MERC_MINUTES:-15}" > /tmp/wi47-smoke.log 2>&1 && grep -q "kernel-soak: OK" /tmp/wi47-smoke.log; then
   ok "AC3 smoke ran clean"
 else
@@ -53,6 +54,7 @@ if [ "$PUB" -ge 1 ]; then
 else
   echo "[INFO] AC3 no mass call this window — publish evidence deferred to 4.9 (unit covers gates)"
 fi
+cd "$SERVER" >/dev/null
 
 # AC4 surgical + flags + configs
 DIFF=$(cd .. && git diff --name-only HEAD -- "L2J_Mobius_CT_0_Interlude github/java" | grep -v "botai" | wc -l | tr -d ' ')
