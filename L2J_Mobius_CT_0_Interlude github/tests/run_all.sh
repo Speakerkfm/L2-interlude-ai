@@ -278,6 +278,8 @@ JAVA_MAIN_CLASSES=(
 	"GoapLiteTest"
 	"SpotPickerTest"
 	"PresenceRegistryTest"
+	"WorldMetricsTest"
+	"WorldDirectorTest"
 	"ConfigUpdatesTest"
 	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"
