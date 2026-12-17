@@ -283,6 +283,7 @@ JAVA_MAIN_CLASSES=(
 	"EconomyFlowTest"
 	"GeoLearnedTest"
 	"GeoRouterTest"
+	"HotTriggersTest"
 	"ConfigUpdatesTest"
 	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"

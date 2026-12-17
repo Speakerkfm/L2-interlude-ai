@@ -77,6 +77,11 @@ patch_ini "$BOTAI_INI" combatJournal True
 patch_ini "$BOTAI_INI" standKeepWarm True
 # Wi 4.3: engine keeps grand bosses dormant at boot — spawn them for epic hunts
 patch_ini "$BOTAI_INI" epicStandSpawn True
+# Wi 5.8 stand lever: cold->hot triggers on (KPI starvation wakes cold bots)
+if [ "${HOT_TRIGGERS:-0}" = "1" ]; then
+	patch_ini "$BOTAI_INI" hotTriggersEnabled True
+fi
+
 # Wi 5.1 stand lever: director cycle squeezed to 5 min so a 20-min window
 # sees status lines and the jsonl (30-min default fits only long soaks)
 if [ "${DIRECTOR_STAND:-0}" = "1" ]; then
