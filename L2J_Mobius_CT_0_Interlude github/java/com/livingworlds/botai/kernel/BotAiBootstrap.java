@@ -2436,11 +2436,6 @@ public final class BotAiBootstrap
 						}
 						// Wi 4.4 (§9.6): a patrol kill of a white victim is PK —
 						// the killer carries karma from here on (engine side).
-						// Wi 4.6 (§9.4): a faction kill on a faction anchor is a
-						// vendetta — boosted grudge severity and a skirmish record.
-						final boolean vendetta = BotAiConfig.FACTION_AXIS_ENABLED
-							&& com.livingworlds.botai.social.FactionAxis.inFactionZone(_presenceAnchor)
-							&& com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.of(standClanOf(_id)), com.livingworlds.botai.social.FactionAxis.of(standClanOf(botIdOf(target))));
 						final MassState msK = _mass;
 						if ((msK != null) && msK.active)
 						{
