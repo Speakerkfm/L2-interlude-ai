@@ -186,6 +186,10 @@ public class BotAiConfig
 	public static boolean EPIC_STAND_SPAWN = false;
 	public static int BAND_PROXIMITY_AMBUSH = 1;
 	public static double PK_HUNT_PER_PARTY_PER_HOUR = 0.15;
+	public static double PK_HUNT_AGGRESSION_MIN = 0.65;
+	public static int PK_HUNT_COOLDOWN_MIN = 45;
+	public static int PK_HUNT_MAX_PATROLS = 6;
+	public static int PK_HUNT_WINDOW_MIN = 15;
 	public static boolean PK_KARMA_AWARENESS = true;
 	public static int SNOWBALL_TOP_HOURS = 48;
 
@@ -372,6 +376,10 @@ public class BotAiConfig
 		AMBUSH_COOLDOWN_MIN = r.getInt("ambushCooldownMin", AMBUSH_COOLDOWN_MIN);
 		BAND_PROXIMITY_AMBUSH = r.getInt("bandProximityAmbush", BAND_PROXIMITY_AMBUSH);
 		PK_HUNT_PER_PARTY_PER_HOUR = r.getDouble("pkHuntPerPartyPerHour", PK_HUNT_PER_PARTY_PER_HOUR);
+		PK_HUNT_AGGRESSION_MIN = r.getDouble("pkHuntAggressionMin", PK_HUNT_AGGRESSION_MIN);
+		PK_HUNT_COOLDOWN_MIN = r.getInt("pkHuntCooldownMin", PK_HUNT_COOLDOWN_MIN);
+		PK_HUNT_MAX_PATROLS = r.getInt("pkHuntMaxPatrols", PK_HUNT_MAX_PATROLS);
+		PK_HUNT_WINDOW_MIN = r.getInt("pkHuntWindowMin", PK_HUNT_WINDOW_MIN);
 		PK_KARMA_AWARENESS = r.getBoolean("pkKarmaAwareness", PK_KARMA_AWARENESS);
 		SNOWBALL_TOP_HOURS = r.getInt("snowballTopHours", SNOWBALL_TOP_HOURS);
 

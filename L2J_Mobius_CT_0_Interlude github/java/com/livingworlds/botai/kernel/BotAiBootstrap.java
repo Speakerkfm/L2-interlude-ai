@@ -72,6 +72,8 @@ public final class BotAiBootstrap
 	private static final java.util.Map<Long, Long> _rbLastEnd = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final java.util.Map<String, Long> _rbBenched = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final java.util.Set<Integer> _epicIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private static final java.util.Map<Long, Long> _pkPatrols = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final java.util.Map<Long, Long> _pkPatrolEnd = new java.util.concurrent.ConcurrentHashMap<>();
 	/** Wi 2.6: zone anchors from data/botai/zone-anchors.json (empty without the file). */
 	private static final java.util.List<com.livingworlds.botai.mind.Anchor> _anchors = new java.util.ArrayList<>();
  
@@ -221,6 +223,9 @@ public final class BotAiBootstrap
 			flushCombatJournal();
 			keepWarmTick();
 			rbHuntTick();
+			// Wi 4.4: expire patrol windows so the cap frees up
+			final long sweepNow = System.currentTimeMillis();
+			_pkPatrols.values().removeIf(until -> until < sweepNow);
 			if ((++_clanTick % 5) == 0)
 			{
 				clanSenseTick();
@@ -1031,6 +1036,9 @@ public final class BotAiBootstrap
 		private long _contestPartyKey;
 		private long _contestUntilMs;
 		private long _nextContestCheckMs;
+		private long _pkPatrolUntilMs;
+		private String _pkPatrolAnchor;
+		private long _pkPatrolNextRollMs;
 		/** P1: unresolved-fight watchdog — potion stalemates must disengage. */
 		private long _fightStartMs;
 		private final java.util.Map<Long, Long> _pairCooldownUntil = new java.util.concurrent.ConcurrentHashMap<>();
@@ -1207,6 +1215,15 @@ public final class BotAiBootstrap
 				}
 				final boolean contested = (_contestPartyKey != 0) && (System.currentTimeMillis() < _contestUntilMs) && (partyKeyOf(p, botIdOf(p)) == _contestPartyKey);
 				HostilityReason reason = hostilityOf(player, p, contested);
+				if (reason == HostilityReason.NONE)
+				{
+					// Wi 4.4 (§9.6): an active PK patrol may hunt a white
+					// single/weak party — deliberate aggression, flag on us.
+					if (pkHuntActive() && com.livingworlds.botai.mind.PkPlan.victimOk(p.getLevel(), p.getParty() != null ? p.getParty().getMemberCount() : 1, player.getLevel(), p.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.TOWN) || p.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.PEACE)))
+					{
+						reason = HostilityReason.PK_HUNT;
+					}
+				}
 				if (reason == HostilityReason.NONE)
 				{
 					// §9.7: a foreign party in range can still be ambushed
@@ -1678,6 +1695,49 @@ public final class BotAiBootstrap
 				}
 				return;
 			}
+			// Wi 4.4 (§9.6): PK patrol — roll, travel to a busy foreign anchor,
+			// hunt whites through the L1 PK_HUNT reason, timebox the window.
+			if ((now >= _pkPatrolNextRollMs) && !pkHuntActive() && (_intendedTargetId == 0))
+			{
+				_pkPatrolNextRollMs = now + 60_000L;
+				final long myParty = partyKeyOf(player, _id);
+				final double aggr = _profile == null ? 0.5 : _profile.aggression();
+				if (com.livingworlds.botai.mind.PkPlan.shouldPatrol(aggr, myParty, (int) (now / 60_000L), _pkPatrols.size(), BotAiConfig.PK_HUNT_PER_PARTY_PER_HOUR)
+					&& com.livingworlds.botai.mind.PkPlan.cooldownOk(myParty, now, _pkPatrolEnd, BotAiConfig.PK_HUNT_COOLDOWN_MIN * 60_000L))
+				{
+					final var occ = _presence == null ? java.util.Map.<String, Integer>of() : _presence.snapshot(now).occupancyExcept(myParty);
+					final java.util.List<com.livingworlds.botai.mind.PkPlan.AnchorOpt> pool = new java.util.ArrayList<>();
+					for (com.livingworlds.botai.mind.Anchor a : _anchors)
+					{
+						pool.add(new com.livingworlds.botai.mind.PkPlan.AnchorOpt(a.name(), a.minLevel(), a.maxLevel(), a.x(), a.y()));
+					}
+					final var target = com.livingworlds.botai.mind.PkPlan.pickAnchor(pool, occ, player.getLevel(), player.getX(), player.getY());
+					if (target != null)
+					{
+						_pkPatrolUntilMs = now + BotAiConfig.PK_HUNT_WINDOW_MIN * 60_000L;
+						_pkPatrols.put(myParty, _pkPatrolUntilMs);
+						_pkPatrolAnchor = target.name();
+						for (com.livingworlds.botai.mind.Anchor a : _anchors)
+						{
+							if (a.name().equals(target.name()))
+							{
+								_anchor = a;
+								break;
+							}
+						}
+						LOGGER.info("BotAi pk-patrol: bot=" + player.getName() + " (party=" + myParty + ") hunts " + target.name() + " for " + BotAiConfig.PK_HUNT_WINDOW_MIN + " min");
+					}
+				}
+			}
+			if ((_pkPatrolUntilMs > 0) && (now >= _pkPatrolUntilMs))
+			{
+				// window closed: cooldown starts
+				_pkPatrolEnd.put(partyKeyOf(player, _id), now);
+				_pkPatrols.remove(partyKeyOf(player, _id));
+				_pkPatrolUntilMs = 0;
+				_pkPatrolAnchor = null;
+				LOGGER.info("BotAi pk-patrol: bot=" + player.getName() + " returns to farming");
+			}
 			// travel when far from the anchor; farm the nearest monster when on it
 			if (anchorDistance(player) > 1500)
 			{
@@ -1834,6 +1894,11 @@ public final class BotAiBootstrap
 				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.ZONE_ENTER, _id, 0, 0));
 				LOGGER.info("BotAi zone: bot=" + player.getName() + " anchor=" + at + " dist=" + bestDist);
 			}
+		}
+
+		private boolean pkHuntActive()
+		{
+			return System.currentTimeMillis() < _pkPatrolUntilMs;
 		}
 
 		/** Wi 4.1 (§9.1): farming party refreshes its claim on the anchor. */
@@ -2085,6 +2150,13 @@ public final class BotAiBootstrap
 						{
 							final Party mine = player.getParty();
 							_grudges.onBotDeath((int) botIdOf(target), player.getObjectId(), false, _anchor == null ? "field" : _anchor.name(), (mine != null) && (mine.getMemberCount() > 1), player.getKarma());
+						}
+						// Wi 4.4 (§9.6): a patrol kill of a white victim is PK —
+						// the killer carries karma from here on (engine side).
+						if ((_warEvents != null) && pkHuntActive() && (target.getPvpFlag() == 0) && (target.getKarma() == 0))
+						{
+							final Party minePK = player.getParty();
+							_warEvents.record("PK", null, player.getClanId() > 0 ? player.getClanId() : null, target.getClanId() > 0 ? target.getClanId() : null, null, (minePK != null ? minePK.getMemberCount() : 1) + 1, _pkPatrolAnchor == null ? "field" : _pkPatrolAnchor, "pk-patrol");
 						}
 						// Wi 4.1 (§9.1): a kill inside an honored ultimatum is a
 						// spot contest outcome — war_event row, winner = killer side.

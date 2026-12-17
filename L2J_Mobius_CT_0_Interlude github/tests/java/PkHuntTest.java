@@ -25,17 +25,17 @@ public class PkHuntTest
 
 		// shouldPatrol: aggression gate
 		check("aggression-gate", !com.livingworlds.botai.mind.PkPlan.shouldPatrol(0.3, 0, 0, 6, 1.0), "aggression below the gate must never patrol");
-		// roll: rate 1.0 over one hour window -> true somewhere in 60 minutes
+		// roll: stand rate 6.0/h must fire within two hours of minute slots
 		boolean rolled = false;
-		for (int m = 0; m < 60; m++)
+		for (int m = 0; m < 120; m++)
 		{
-			if (com.livingworlds.botai.mind.PkPlan.shouldPatrol(0.9, 0, m, 6, 1.0))
+			if (com.livingworlds.botai.mind.PkPlan.shouldPatrol(0.9, 0, m, 5, 6.0))
 			{
 				rolled = true;
 				break;
 			}
 		}
-		check("roll-fires", rolled, "rate 1.0/h must fire within an hour of minutes");
+		check("roll-fires", rolled, "rate 6.0/h must fire within 120 minute slots");
 		// zero rate never
 		boolean never = true;
 		for (int m = 0; m < 120; m++)
@@ -61,8 +61,10 @@ public class PkHuntTest
 			new com.livingworlds.botai.mind.PkPlan.AnchorOpt("ruins-of-agony-1", 18, 25, 100, 100),
 			new com.livingworlds.botai.mind.PkPlan.AnchorOpt("wastelands-2", 20, 26, 500, 500),
 			new com.livingworlds.botai.mind.PkPlan.AnchorOpt("cruma-tower-2", 28, 40, 9000, 9000));
-		final var pick = com.livingworlds.botai.mind.PkPlan.pickAnchor(anchors, occ, 30, 100, 100);
-		check("presence-priority", pick != null && pick.name().equals("ruins-of-agony-1"), "nearest busy anchor of the tier must win, got " + pick);
+		final var pick = com.livingworlds.botai.mind.PkPlan.pickAnchor(anchors, occ, 22, 100, 100);
+		check("presence-priority", pick != null && pick.name().equals("ruins-of-agony-1"), "level 22 must pick the nearest busy 18-25 anchor, got " + pick);
+		final var pickIdleOnly = com.livingworlds.botai.mind.PkPlan.pickAnchor(anchors, java.util.Map.of("ruins-of-agony-1", 0, "cruma-tower-2", 0), 22, 100, 100);
+		check("busy-only", pickIdleOnly == null, "no busy anchors in tier means no patrol target, got " + pickIdleOnly);
 		final var pickNoOcc = com.livingworlds.botai.mind.PkPlan.pickAnchor(anchors, occ, 40, 100, 100);
 		check("tier-filter", pickNoOcc != null && pickNoOcc.name().equals("cruma-tower-2"), "level 40 must pick the busy cruma anchor, got " + pickNoOcc);
 		final var none = com.livingworlds.botai.mind.PkPlan.pickAnchor(java.util.List.of(), occ, 30, 0, 0);

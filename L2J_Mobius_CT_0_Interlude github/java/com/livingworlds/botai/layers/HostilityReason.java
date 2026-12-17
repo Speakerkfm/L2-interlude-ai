@@ -11,6 +11,7 @@ public enum HostilityReason
 	NONE,
 	CLAN_WAR,
 	SPOT_CONTEST,
+	PK_HUNT,
 	GRUDGE,
 	FLAGGED_PK,
 	AMBUSH
