@@ -158,6 +158,7 @@ public final class BotAiBootstrap
 	private static java.io.File _eventJournalFile;
 	/** Wi 2.9b: per-cast combat journal (owner request — bot-vs-bot skill use). */
 	private static com.livingworlds.botai.persistence.WarChestDao _chests;
+	private static volatile long _econM0;
 	private static java.io.BufferedWriter _combatJournal;
 	private static java.io.File _combatJournalFile;
 	private static final Object COMBAT_JR_LOCK = new Object();
@@ -1218,7 +1219,7 @@ public final class BotAiBootstrap
 					f.getParentFile().mkdirs();
 					_directorJournal = new java.io.BufferedWriter(new java.io.FileWriter(f, true));
 				}
-				_directorJournal.write("{\"ts\":" + System.currentTimeMillis() + ",\"gini\":" + String.format("%.3f", snap.gini) + ",\"clans\":" + snap.clanPower.length + ",\"incPh\":" + snap.incidentsPerHour + ",\"pk24\":" + snap.pkSkirmishes24h + ",\"mass24\":" + snap.massBattles24h + ",\"wars\":" + snap.activeWars + ",\"encounter\":" + String.format("%.2f", snap.encounterRate) + "}");
+				_directorJournal.write("{\"ts\":" + System.currentTimeMillis() + ",\"gini\":" + String.format("%.3f", snap.gini) + ",\"clans\":" + snap.clanPower.length + ",\"incPh\":" + snap.incidentsPerHour + ",\"pk24\":" + snap.pkSkirmishes24h + ",\"mass24\":" + snap.massBattles24h + ",\"wars\":" + snap.activeWars + ",\"encounter\":" + String.format("%.2f", snap.encounterRate) + ",\"m0\":" + _econM0 + "}");
 				_directorJournal.newLine();
 				_directorJournal.flush();
 			}
@@ -1286,6 +1287,28 @@ public final class BotAiBootstrap
 			{
 				power[pi++] = n;
 			}
+			// Wi 5.3: adena in circulation (m0) = member wallets + clan chests
+			long m0 = 0;
+			for (Player hp : hotBots().values())
+			{
+				m0 += hp.getAdena();
+			}
+			if (BotAiConfig.EVENT_LOG_ENABLED)
+			{
+				try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+					java.sql.Statement st = c.createStatement();
+					java.sql.ResultSet rs = st.executeQuery("SELECT COALESCE(SUM(adena),0) FROM war_chest"))
+				{
+					while (rs.next())
+					{
+						m0 += rs.getLong(1);
+					}
+				}
+				catch (Throwable ignored)
+				{
+				}
+			}
+			_econM0 = m0;
 			final com.livingworlds.botai.director.WorldMetrics.Snapshot snap = new com.livingworlds.botai.director.WorldMetrics.Snapshot(com.livingworlds.botai.director.WorldMetrics.gini(power), power, incidents / 24, incidents / 48, pk, mass, wars, 0, hotBots().size() / 100.0);
 			LOGGER.info("BotAi director: gini=" + String.format("%.2f", snap.gini) + " clans=" + power.length + " inc/h=" + snap.incidentsPerHour + " mass24=" + snap.massBattles24h + " wars=" + snap.activeWars);
 			appendDirectorJournal(snap);
