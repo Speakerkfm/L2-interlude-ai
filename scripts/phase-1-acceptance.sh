@@ -43,7 +43,7 @@ ok() { echo "[OK] $1"; }
 TCLS="$SERVER/build/test-classes"
 mkdir -p "$TCLS"
 SOURCES=("$SERVER"/java/com/livingworlds/botai/config/BotAiConfig.java "$SERVER"/java/com/livingworlds/botai/layers/*.java "$SERVER"/java/com/livingworlds/botai/events/*.java "$SERVER"/java/com/livingworlds/botai/persistence/*.java "$SERVER"/java/com/livingworlds/botai/mind/*.java "$SERVER"/java/com/livingworlds/botai/kernel/BehaviorKernel.java "$SERVER"/java/com/livingworlds/botai/kernel/BotHandle.java "$SERVER"/java/com/livingworlds/botai/kernel/TickContext.java "$SERVER"/java/com/livingworlds/botai/kernel/TickRoster.java "$SERVER"/java/com/livingworlds/botai/observe/TickMonitor.java)
-TESTS=(PersistenceDaoTest TraitTuningTest HostilityClassifierTest GrudgeFlowTest KarmaPolicyTest GrudgePkWeightTest AmbushRollTest GoapLiteTest SpotPickerTest PresenceRegistryTest BehaviorKernelTest TickMonitorTest CombatFsmTest PotionThresholdsTest L1ScoringTest FocusBusTest DisciplineTest RetreatSignalTest OverkillTest SafePointTest PursuitTest EventBusTest SpotContestTest RbPlanTest BotAiConfigTest)
+TESTS=(PersistenceDaoTest TraitTuningTest HostilityClassifierTest GrudgeFlowTest KarmaPolicyTest GrudgePkWeightTest AmbushRollTest GoapLiteTest SpotPickerTest PresenceRegistryTest BehaviorKernelTest TickMonitorTest CombatFsmTest PotionThresholdsTest L1ScoringTest FocusBusTest DisciplineTest RetreatSignalTest OverkillTest SafePointTest PursuitTest EventBusTest SpotContestTest RbPlanTest FactionTest BotAiConfigTest)
 if javac -cp "$ROOT/build/dist/libs/*" -d "$TCLS" "${SOURCES[@]}" "$SERVER"/tests/java/*.java >"$WORK"/p18-javac.log 2>&1; then
 	ALL_PASS=1
 	for t in "${TESTS[@]}"; do

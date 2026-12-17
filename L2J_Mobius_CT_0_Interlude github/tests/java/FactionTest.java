@@ -31,7 +31,7 @@ public class FactionTest
 		int ketra = 0;
 		for (int c = 1; c <= 50; c++)
 		{
-			if (com.livingworlds.botai.social.FactionAxis.of(c) == com.livingworlds.botai.social.FactionAxis.KETRA)
+			if (com.livingworlds.botai.social.FactionAxis.of(c) == com.livingworlds.botai.social.FactionAxis.Faction.KETRA)
 			{
 				ketra++;
 			}
@@ -39,9 +39,9 @@ public class FactionTest
 		check("split-spread", ketra >= 15 && ketra <= 35, "50 clans must split reasonably, ketra=" + ketra);
 
 		// hostility pairs
-		check("cross-hostile", com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.KETRA, com.livingworlds.botai.social.FactionAxis.VARKA), "Ketra vs Varka must be hostile");
-		check("same-peace", !com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.KETRA, com.livingworlds.botai.social.FactionAxis.KETRA), "same faction is peaceful");
-		check("neutral-peace", !com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.NONE, com.livingworlds.botai.social.FactionAxis.VARKA), "faction-less clans are neutral");
+		check("cross-hostile", com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.Faction.KETRA, com.livingworlds.botai.social.FactionAxis.Faction.VARKA), "Ketra vs Varka must be hostile");
+		check("same-peace", !com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.Faction.KETRA, com.livingworlds.botai.social.FactionAxis.Faction.KETRA), "same faction is peaceful");
+		check("neutral-peace", !com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.Faction.NONE, com.livingworlds.botai.social.FactionAxis.Faction.VARKA), "faction-less clans are neutral");
 
 		// zone gate: only faction anchors arm the axis
 		check("zone-ketra", com.livingworlds.botai.social.FactionAxis.inFactionZone("ketra-orc-outpost"), "ketra anchor is a faction zone");

@@ -56,6 +56,7 @@ PROD_SOURCES=(
 	"java/com/livingworlds/botai/social/SpotClaims.java"
 	"java/com/livingworlds/botai/social/ContestUtility.java"
 	"java/com/livingworlds/botai/director/RbPlan.java"
+	"java/com/livingworlds/botai/social/FactionAxis.java"
 	"java/com/livingworlds/botai/persistence/RelationsDao.java"
 	"java/com/livingworlds/botai/persistence/ProfileService.java"
 	"java/com/livingworlds/botai/mind/TraitTuning.java"
@@ -285,6 +286,7 @@ PROD_SOURCES=(
 )
 JAVA_MAIN_CLASSES=(
 	"SpotContestTest"
+	"FactionTest"
 	"RbPlanTest"
 	"BotAiConfigTest"
 	"BehaviorKernelTest"

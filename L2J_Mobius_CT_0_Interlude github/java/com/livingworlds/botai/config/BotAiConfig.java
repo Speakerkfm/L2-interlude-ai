@@ -190,6 +190,8 @@ public class BotAiConfig
 	public static int WAVE_DELAY_SEC = 20;
 	public static int MASS_BATTLE_WINDOW_MIN = 10;
 	public static boolean MASS_STAND_PRIME = false;
+	public static boolean FACTION_AXIS_ENABLED = true;
+	public static int FACTION_GRUDGE_BOOST = 2;
 	public static int BAND_PROXIMITY_AMBUSH = 1;
 	public static double PK_HUNT_PER_PARTY_PER_HOUR = 0.15;
 	public static double PK_HUNT_AGGRESSION_MIN = 0.65;
@@ -385,6 +387,8 @@ public class BotAiConfig
 		WAVE_DELAY_SEC = r.getInt("waveDelaySec", WAVE_DELAY_SEC);
 		MASS_BATTLE_WINDOW_MIN = r.getInt("massBattleWindowMin", MASS_BATTLE_WINDOW_MIN);
 		MASS_STAND_PRIME = r.getBoolean("massStandPrime", MASS_STAND_PRIME);
+		FACTION_AXIS_ENABLED = r.getBoolean("factionAxisEnabled", FACTION_AXIS_ENABLED);
+		FACTION_GRUDGE_BOOST = r.getInt("factionGrudgeBoost", FACTION_GRUDGE_BOOST);
 		AMBUSH_COOLDOWN_MIN = r.getInt("ambushCooldownMin", AMBUSH_COOLDOWN_MIN);
 		BAND_PROXIMITY_AMBUSH = r.getInt("bandProximityAmbush", BAND_PROXIMITY_AMBUSH);
 		PK_HUNT_PER_PARTY_PER_HOUR = r.getDouble("pkHuntPerPartyPerHour", PK_HUNT_PER_PARTY_PER_HOUR);

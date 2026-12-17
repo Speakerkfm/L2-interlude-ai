@@ -1445,6 +1445,14 @@ public final class BotAiBootstrap
 				HostilityReason reason = hostilityOf(player, p, contested);
 				if (reason == HostilityReason.NONE)
 				{
+					// Wi 4.6 (§9.4): Ketra/Varka axis — opposing factions on
+					// their own anchors are enemies without war formalities.
+					if (BotAiConfig.FACTION_AXIS_ENABLED
+						&& com.livingworlds.botai.social.FactionAxis.inFactionZone(_presenceAnchor)
+						&& com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.of(standClanOf(_id)), com.livingworlds.botai.social.FactionAxis.of(standClanOf(botIdOf(p)))))
+					{
+						reason = HostilityReason.FACTION_ENEMY;
+					}
 					// Wi 4.5: map-based clan war — membership is the deterministic
 					// map, Player.getClanId() is 0 for phantoms (setClan lesson).
 					final MassState msL1 = _mass;
@@ -2416,10 +2424,20 @@ public final class BotAiBootstrap
 						if (_grudges != null)
 						{
 							final Party mine = player.getParty();
-							_grudges.onBotDeath((int) botIdOf(target), player.getObjectId(), false, _anchor == null ? "field" : _anchor.name(), (mine != null) && (mine.getMemberCount() > 1), player.getKarma());
+							_grudges.onBotDeath((int) botIdOf(target), player.getObjectId(), false, _anchor == null ? "field" : _anchor.name(), (mine != null) && (mine.getMemberCount() > 1), player.getKarma(), vendetta ? com.livingworlds.botai.social.FactionAxis.grudgeBoost() : 0);
+						}
+						// Wi 4.6 (§9.4): the vendetta also lands in war_event.
+						if ((_warEvents != null) && vendetta)
+						{
+							_warEvents.record("SKIRMISH", null, standClanOf(_id) > 0 ? standClanOf(_id) : null, standClanOf(botIdOf(target)) > 0 ? standClanOf(botIdOf(target)) : null, standClanOf(_id) > 0 ? standClanOf(_id) : null, 2, _anchor == null ? "field" : _anchor.name(), "faction");
 						}
 						// Wi 4.4 (§9.6): a patrol kill of a white victim is PK —
 						// the killer carries karma from here on (engine side).
+						// Wi 4.6 (§9.4): a faction kill on a faction anchor is a
+						// vendetta — boosted grudge severity and a skirmish record.
+						final boolean vendetta = BotAiConfig.FACTION_AXIS_ENABLED
+							&& com.livingworlds.botai.social.FactionAxis.inFactionZone(_presenceAnchor)
+							&& com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.of(standClanOf(_id)), com.livingworlds.botai.social.FactionAxis.of(standClanOf(botIdOf(target))));
 						final MassState msK = _mass;
 						if ((msK != null) && msK.active)
 						{

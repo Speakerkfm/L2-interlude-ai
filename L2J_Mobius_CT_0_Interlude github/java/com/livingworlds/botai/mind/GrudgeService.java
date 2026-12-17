@@ -62,11 +62,21 @@ public class GrudgeService
 	 */
 	public void onBotDeath(int victimId, long killerId, boolean killerIsPc, String spot, boolean groupKill, int killerKarma)
 	{
+		onBotDeath(victimId, killerId, killerIsPc, spot, groupKill, killerKarma, 1);
+	}
+
+	/**
+	 * Wi 4.6 (§9.4): vendetta weight — a faction kill on a faction anchor
+	 * records severity boosted by {@code extraSeverity}.
+	 */
+	public void onBotDeath(int victimId, long killerId, boolean killerIsPc, String spot, boolean groupKill, int killerKarma, int extraSeverity)
+	{
 		int severity = groupKill ? 2 : 1;
 		if (killerKarma > 0)
 		{
 			severity += 2;
 		}
+		severity += Math.max(0, extraSeverity);
 		try
 		{
 			_dao.add(victimId, (int) killerId, killerIsPc, spot, severity);
