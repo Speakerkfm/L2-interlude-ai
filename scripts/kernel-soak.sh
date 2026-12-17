@@ -123,7 +123,7 @@ mysql -uroot l2jmobiusinterlude_dev -e "TRUNCATE TABLE living_population_bots;"
 # preserves existing rows and only tops the population up to its target;
 # post-boot updates get overwritten by its first cold-sim persist.
 if [ "${SEED_MATURE:-0}" = "1" ]; then
-	python3 "$ROOT/scripts/seed-mature-bots.py" "${SEED_PER_ANCHOR:-3}"
+	python3 "$ROOT/scripts/seed-mature-bots.py" "${SEED_PER_ANCHOR:-6}"
 	echo "kernel-soak: mature bots seeded at anchors"
 fi
 
