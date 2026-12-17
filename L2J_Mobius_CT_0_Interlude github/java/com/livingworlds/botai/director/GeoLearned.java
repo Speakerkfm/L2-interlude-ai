@@ -115,6 +115,10 @@ public final class GeoLearned
 		}
 		try
 		{
+			if (file.getParent() != null)
+			{
+				Files.createDirectories(file.getParent());
+			}
 			Files.writeString(file, sb.toString());
 		}
 		catch (IOException ignored)

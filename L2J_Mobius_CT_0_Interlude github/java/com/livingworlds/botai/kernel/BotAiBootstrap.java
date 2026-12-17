@@ -152,13 +152,16 @@ public final class BotAiBootstrap
 				// Wi 5.6: learned-geo store + router over the same anchors;
 				// resolve the repo-root data dir the same way the CSV does
 				_geoLearned = new com.livingworlds.botai.director.GeoLearned();
-				java.nio.file.Path learnedFile = java.nio.file.Path.of("data", "botai", "geo-learned.json");
-				for (java.nio.file.Path cand : new java.nio.file.Path[]
+				// preferred default is the repo-root candidate; an existing file
+				// anywhere wins only when the preferred one is absent
+				final java.nio.file.Path[] cands =
 				{
 					java.nio.file.Path.of("..", "..", "..", "data", "botai", "geo-learned.json"), // dist/game cwd -> repo root (preferred)
 					java.nio.file.Path.of("..", "..", "data", "botai", "geo-learned.json"), // server-dir root
-					learnedFile // repo-root cwd (tests)
-				})
+					java.nio.file.Path.of("data", "botai", "geo-learned.json") // repo-root cwd (tests)
+				};
+				java.nio.file.Path learnedFile = cands[0];
+				for (java.nio.file.Path cand : cands)
 				{
 					if (java.nio.file.Files.exists(cand))
 					{
