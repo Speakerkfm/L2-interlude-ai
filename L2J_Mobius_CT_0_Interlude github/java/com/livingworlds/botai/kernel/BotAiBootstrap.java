@@ -64,11 +64,14 @@ public final class BotAiBootstrap
 	private static com.livingworlds.botai.director.PresenceRegistry _presence;
 	private static com.livingworlds.botai.social.SpotClaims _claims;
 	private static com.livingworlds.botai.persistence.WarEventDao _warEvents;
-	/** Wi 4.2 (§9.2): raid-boss hunts — assignments partyKey→bossId, targets, cooldowns, bench. */
-	private static final java.util.Map<Long, Integer> _rbAssignments = new java.util.concurrent.ConcurrentHashMap<>();
-	private static final java.util.Map<Integer, com.livingworlds.botai.director.RbPlan.RbTarget> _rbTargets = new java.util.concurrent.ConcurrentHashMap<>();
+	/** Wi 4.2/4.3 (§9.2): unified hunts (raid bosses + epics). */
+	private record Hunt(int bossId, String anchorKey, String name, int level, int x, int y, int z, boolean epic)
+	{
+	}
+	private static final java.util.Map<Long, Hunt> _hunts = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final java.util.Map<Long, Long> _rbLastEnd = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final java.util.Map<String, Long> _rbBenched = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final java.util.Set<Integer> _epicIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	/** Wi 2.6: zone anchors from data/botai/zone-anchors.json (empty without the file). */
 	private static final java.util.List<com.livingworlds.botai.mind.Anchor> _anchors = new java.util.ArrayList<>();
  
@@ -447,14 +450,13 @@ public final class BotAiBootstrap
 	 */
 	private static void rbHuntTick()
 	{
-		if (!BotAiConfig.RB_HUNT_ENABLED)
+		if (!BotAiConfig.RB_HUNT_ENABLED && !BotAiConfig.EPIC_HUNT_ENABLED)
 		{
 			return;
 		}
 		try
 		{
 			final long now = System.currentTimeMillis();
-			final var spawns = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getSpawns();
 			// party snapshots from hot bots (leader view)
 			final Map<Long, com.livingworlds.botai.director.RbPlan.PartyRef> refs = new java.util.HashMap<>();
 			for (Map.Entry<Long, Player> e : hotBots().entrySet())
@@ -468,80 +470,112 @@ public final class BotAiBootstrap
 				refs.putIfAbsent(pk, new com.livingworlds.botai.director.RbPlan.PartyRef(pk, p.getLevel(), p.getX(), p.getY(), p.getZ(), true));
 			}
 			// finish/wipe pass
-			for (var it = _rbAssignments.entrySet().iterator(); it.hasNext();)
+			for (var it = _hunts.entrySet().iterator(); it.hasNext();)
 			{
 				final var a = it.next();
-				final Integer bossId = a.getValue();
-				final var spawn = spawns.get(bossId);
-				final var npc = (spawn != null) ? spawn.getLastSpawn() : null;
-				final var target = _rbTargets.get(bossId);
-				final String key = "rb-" + bossId;
-				if ((npc == null) || npc.isDead())
+				final Hunt hunt = a.getValue();
+				final boolean bossDead = hunt.epic() ? !epicAliveCheck(hunt) : !rbAliveCheck(hunt);
+				if (bossDead)
 				{
-					final int participants = 3; // hunter party + rival estimate
 					if (_warEvents != null)
 					{
-						_warEvents.record("RAID_BOSS", null, null, null, null, participants, key, "rb-kill");
+						_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 3, hunt.anchorKey(), hunt.epic() ? "epic-kill" : "rb-kill");
 					}
-					LOGGER.info("BotAi rb-kill: party=" + a.getKey() + " slew " + (target != null ? target.name() : key));
+					LOGGER.info("BotAi " + (hunt.epic() ? "epic-kill" : "rb-kill") + ": party=" + a.getKey() + " slew " + hunt.name() + " (" + hunt.anchorKey() + ")");
 					_rbLastEnd.put(a.getKey(), now);
 					it.remove();
 				}
 				else if (partyAllDead(a.getKey()))
 				{
-					_rbBenched.put(key, now + 3_600_000L);
+					_rbBenched.put(hunt.anchorKey(), now + 3_600_000L);
 					_rbLastEnd.put(a.getKey(), now);
 					it.remove();
-					LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " wiped on " + key + ", benched 1h");
+					LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " wiped on " + hunt.anchorKey() + ", benched 1h");
 				}
 			}
-			// assignment pass
-			int concurrent = _rbAssignments.size();
-			for (Map.Entry<Integer, org.l2jmobius.gameserver.model.spawns.Spawn> e : spawns.entrySet())
+			// assignment pass: lower-band RB spawns
+			final java.util.List<Object[]> aliveTargets = new java.util.ArrayList<>();
+			if (BotAiConfig.RB_HUNT_ENABLED)
+			{
+				final var spawns = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getSpawns();
+				for (Map.Entry<Integer, org.l2jmobius.gameserver.model.spawns.Spawn> e : spawns.entrySet())
+				{
+					final int bossId = e.getKey();
+					final var npc = e.getValue().getLastSpawn();
+					if ((npc == null) || npc.isDead())
+					{
+						continue;
+					}
+					final int level = e.getValue().getTemplate().getLevel();
+					if ((level < 20) || (level > 76))
+					{
+						continue;
+					}
+					aliveTargets.add(new Object[]
+					{
+						bossId, "rb-" + bossId, npc.getName(), Integer.valueOf(level), Integer.valueOf(npc.getX()), Integer.valueOf(npc.getY()), Integer.valueOf(npc.getZ()), Boolean.FALSE
+					});
+				}
+			}
+			// assignment pass: grand bosses from the world (Wi 4.3)
+			if (BotAiConfig.EPIC_HUNT_ENABLED)
+			{
+				_epicIds.clear();
+				for (org.l2jmobius.gameserver.model.WorldObject wo : World.getInstance().getVisibleObjects())
+				{
+					if (wo instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss gb)
+					{
+						_epicIds.add(gb.getId());
+						if (!gb.isDead())
+						{
+							aliveTargets.add(new Object[]
+							{
+								gb.getId(), "epic-" + gb.getId(), gb.getName(), Integer.valueOf(gb.getLevel()), Integer.valueOf(gb.getX()), Integer.valueOf(gb.getY()), Integer.valueOf(gb.getZ()), Boolean.TRUE
+							});
+						}
+					}
+				}
+			}
+			int concurrent = _hunts.size();
+			for (Object[] t : aliveTargets)
 			{
 				if (concurrent >= BotAiConfig.RB_HUNT_MAX_CONCURRENT)
 				{
 					break;
 				}
-				final int bossId = e.getKey();
-				final var spawn = e.getValue();
-				final var npc = spawn.getLastSpawn();
-				if ((npc == null) || npc.isDead())
-				{
-					continue;
-				}
-				final int level = spawn.getTemplate().getLevel();
-				if ((level < 20) || (level > 76))
-				{
-					continue; // lower band only (§9.2); epics are Wi 4.3
-				}
-				final String key = "rb-" + bossId;
+				final int bossId = (Integer) t[0];
+				final String key = (String) t[1];
+				final String name = (String) t[2];
+				final int level = (Integer) t[3];
+				final boolean epic = (Boolean) t[7];
 				if (!com.livingworlds.botai.director.RbPlan.benched(key, now, _rbBenched))
 				{
 					continue;
 				}
-				_rbTargets.put(bossId, new com.livingworlds.botai.director.RbPlan.RbTarget(bossId, npc.getName(), level, npc.getX(), npc.getY(), npc.getZ()));
-				long assignedHere = _rbAssignments.values().stream().filter(b -> b == bossId).count();
-				if (assignedHere >= BotAiConfig.RB_HUNT_MAX_PARTIES)
+				final int cap = epic ? BotAiConfig.EPIC_MAX_PARTIES : BotAiConfig.RB_HUNT_MAX_PARTIES;
+				final int radius = epic ? BotAiConfig.EPIC_HUNT_RADIUS : BotAiConfig.RB_HUNT_RADIUS;
+				long assignedHere = _hunts.values().stream().filter(h -> h.bossId() == bossId).count();
+				if (assignedHere >= cap)
 				{
 					continue;
 				}
+				final com.livingworlds.botai.director.RbPlan.RbTarget target = new com.livingworlds.botai.director.RbPlan.RbTarget(bossId, name, level, (Integer) t[4], (Integer) t[5], (Integer) t[6]);
 				final java.util.List<com.livingworlds.botai.director.RbPlan.PartyRef> free = new java.util.ArrayList<>();
 				for (Map.Entry<Long, com.livingworlds.botai.director.RbPlan.PartyRef> r : refs.entrySet())
 				{
-					if (_rbAssignments.containsKey(r.getKey()) || !com.livingworlds.botai.director.RbPlan.cooldownOk(r.getKey(), now, _rbLastEnd))
+					if (_hunts.containsKey(r.getKey()) || !com.livingworlds.botai.director.RbPlan.cooldownOk(r.getKey(), now, _rbLastEnd))
 					{
 						continue;
 					}
 					free.add(r.getValue());
 				}
-				final var picked = com.livingworlds.botai.director.RbPlan.pickParties(_rbTargets.get(bossId), free, BotAiConfig.RB_HUNT_MAX_PARTIES - (int) assignedHere, BotAiConfig.RB_HUNT_RADIUS, 7);
+				final var picked = com.livingworlds.botai.director.RbPlan.pickParties(target, free, cap - (int) assignedHere, radius, 7);
 				for (Long pk : picked)
 				{
-					_rbAssignments.put(pk, bossId);
+					_hunts.put(pk, new Hunt(bossId, key, name, level, target.x(), target.y(), target.z(), epic));
 					concurrent++;
 					assignedHere++;
-					LOGGER.info("BotAi rb-hunt: party=" + pk + " assigned " + key + " (" + npc.getName() + ", lv" + level + ")" + (assignedHere == 1 ? " single" : " contested"));
+					LOGGER.info("BotAi rb-hunt: party=" + pk + " assigned " + key + " (" + name + ", lv" + level + ")" + (assignedHere == 1 ? " single" : " contested"));
 				}
 			}
 		}
@@ -550,6 +584,28 @@ public final class BotAiBootstrap
 			// A throwing periodic task is cancelled silently by the executor.
 			LOGGER.warning("BotAi rb hunt tick failed: " + t);
 		}
+	}
+
+	/** Grand boss still spawned and alive in the world? */
+	private static boolean epicAliveCheck(Hunt hunt)
+	{
+		if (!hunt.epic())
+		{
+			return false; // not an epic — the RB check decides
+		}
+		return _epicIds.contains(hunt.bossId());
+	}
+
+	/** Raid boss still spawned and alive? */
+	private static boolean rbAliveCheck(Hunt hunt)
+	{
+		if (hunt.epic())
+		{
+			return false;
+		}
+		final var spawn = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getSpawns().get(hunt.bossId());
+		final var npc = (spawn != null) ? spawn.getLastSpawn() : null;
+		return (npc != null) && !npc.isDead();
 	}
 
 	private static boolean partyAllDead(long partyKey)
@@ -1466,28 +1522,28 @@ public final class BotAiBootstrap
 			{
 				return;
 			}
-			// Wi 4.2 (§9.2): an assigned party hunts its raid boss instead of farming.
-			final Integer rbBoss = _rbAssignments.get(partyKeyOf(player, _id));
-			final var rbTarget = (rbBoss != null) ? _rbTargets.get(rbBoss) : null;
-			if (rbTarget != null)
+			// Wi 4.2/4.3 (§9.2): an assigned party hunts its boss instead of farming.
+			final Hunt hunt = _hunts.get(partyKeyOf(player, _id));
+			final com.livingworlds.botai.mind.Goal huntGoal = (hunt != null) && hunt.epic() ? com.livingworlds.botai.mind.Goal.EPIC_RUSH : com.livingworlds.botai.mind.Goal.RAID_BOSS;
+			if (hunt != null)
 			{
-				if (_goal != com.livingworlds.botai.mind.Goal.RAID_BOSS)
+				if (_goal != huntGoal)
 				{
-					_goal = com.livingworlds.botai.mind.Goal.RAID_BOSS;
+					_goal = huntGoal;
 					_goalPublished = true;
 					_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, _goal.ordinal()));
 				}
-				final long rdx = player.getX() - rbTarget.x();
-				final long rdy = player.getY() - rbTarget.y();
+				final long rdx = player.getX() - hunt.x();
+				final long rdy = player.getY() - hunt.y();
 				final int rbDist = (int) Math.sqrt((rdx * rdx) + (rdy * rdy));
 				if (rbDist > 1500)
 				{
 					if ((now - _travelLoggedMs) > 60_000L)
 					{
 						_travelLoggedMs = now;
-						LOGGER.info("BotAi goal: bot=" + player.getName() + " travels to " + rbTarget.anchorKey() + " (" + rbTarget.name() + ", " + rbDist + " units)");
+						LOGGER.info("BotAi goal: bot=" + player.getName() + " travels to " + hunt.anchorKey() + " (" + hunt.name() + ", " + rbDist + " units)");
 					}
-					player.getAI().setIntention(Intention.MOVE_TO, new Location(rbTarget.x(), rbTarget.y(), rbTarget.z()));
+					player.getAI().setIntention(Intention.MOVE_TO, new Location(hunt.x(), hunt.y(), hunt.z()));
 					return;
 				}
 				// §9.2 contest: a rival hunter party at the boss — ultimatum once, then PvP via L1
@@ -1499,23 +1555,23 @@ public final class BotAiBootstrap
 					{
 						return;
 					}
-					final Integer theirBoss = _rbAssignments.get(partyKeyOf(p, botIdOf(p)));
-					if ((theirBoss != null) && (theirBoss.intValue() == rbBoss.intValue()))
+					final Hunt theirHunt = _hunts.get(partyKeyOf(p, botIdOf(p)));
+					if ((theirHunt != null) && (theirHunt.bossId() == hunt.bossId()))
 					{
 						rival[0] = partyKeyOf(p, botIdOf(p));
 					}
 				});
 				if (rival[0] != 0)
 				{
-					if ((_claims != null) && _claims.openUltimatum(rbTarget.anchorKey(), myParty, rival[0], now))
+					if ((_claims != null) && _claims.openUltimatum(hunt.anchorKey(), myParty, rival[0], now))
 					{
-						LOGGER.info("BotAi rb-contest: party=" + myParty + " vs party=" + rival[0] + " at " + rbTarget.anchorKey() + " (" + rbTarget.name() + ")");
+						LOGGER.info("BotAi rb-contest: party=" + myParty + " vs party=" + rival[0] + " at " + hunt.anchorKey() + " (" + hunt.name() + ")");
 						for (Player b : hotBots().values())
 						{
 							final long bp = partyKeyOf(b, botIdOf(b));
 							if ((bp == rival[0]) || (bp == myParty))
 							{
-								b.sendMessage("[Рейд] " + rbTarget.name() + ": не мешайте!");
+								b.sendMessage("[Рейд] " + hunt.name() + ": не мешайте!");
 							}
 						}
 					}
@@ -1524,14 +1580,14 @@ public final class BotAiBootstrap
 					return; // the L1 hostility pipeline takes over
 				}
 				// attack the boss (PvE path; farmNearestMonster skips isRaid)
-				if (!player.isAttackingNow() && !(player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss))
+				if (!player.isAttackingNow() && !(player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss) && !(player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss))
 				{
-					World.getInstance().forEachVisibleObjectInRange(player, org.l2jmobius.gameserver.model.actor.instance.RaidBoss.class, 2500, rb ->
+					World.getInstance().forEachVisibleObjectInRange(player, org.l2jmobius.gameserver.model.actor.instance.Monster.class, 2500, mb ->
 					{
-						if ((rb.getId() == rbBoss.intValue()) && !rb.isDead() && (player.getTarget() != rb))
+						if ((mb.getId() == hunt.bossId()) && !mb.isDead() && (player.getTarget() != mb) && (mb.isRaid() || hunt.epic()))
 						{
-							player.setTarget(rb);
-							player.getAI().setIntention(Intention.ATTACK, rb);
+							player.setTarget(mb);
+							player.getAI().setIntention(Intention.ATTACK, mb);
 						}
 					});
 				}
