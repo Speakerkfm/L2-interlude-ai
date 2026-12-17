@@ -1405,6 +1405,8 @@ public final class BotAiBootstrap
 		private int[] _lastTravelPos;
 		private int _stuckStrikes;
 		private long _lastMoveToMs;
+		/** Wi 4.10: last GK-jump (anti-cycle cooldown). */
+		private long _lastGkMs;
 		private final java.util.Set<String> _badAnchors = java.util.concurrent.ConcurrentHashMap.newKeySet();
 		/** Wi 2.7: the anchor the party currently occupies (null = off-grid). */
 		private String _presenceAnchor;
@@ -2260,14 +2262,23 @@ public final class BotAiBootstrap
 					{
 						final String bad = _anchor.name();
 						final double dist = java.lang.Math.hypot(_anchor.x() - player.getX(), _anchor.y() - player.getY());
-						if (BotAiConfig.TRAVEL_GK && (dist > 15000))
+						if (BotAiConfig.TRAVEL_GK && (dist > 15000) && ((now - _lastGkMs) > 60_000L))
 						{
 							// Wi 4.10: §9.8 A5 gatekeeper pattern — dungeons and
-							// cross-map hops are unreachable on foot; jump to a
-							// valid cell near the anchor instead of benching it.
-							player.teleToLocation(GeoEngine.getInstance().getValidLocation(player, dest), false);
+							// cross-map hops are unreachable on foot. Jump to the
+							// anchor cell itself (a proven valid spawn spot);
+							// getValidLocation(player,…) walks from the PLAYER and
+							// loops (6918 jumps/10min in the first smoke). The
+							// 60s cooldown breaks any residual cycle.
+							_lastGkMs = now;
+							final int j = ((int) (_id % 5) - 2) * 120;
+							player.teleToLocation(new Location(_anchor.x() + j, _anchor.y() - j, _anchor.z()), false);
 							LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps to " + bad + " (" + (long) dist + " units, no foot path)");
 							return;
+						}
+						if (BotAiConfig.TRAVEL_GK && (dist > 15000))
+						{
+							return; // within GK cooldown: wait it out, no bench strike
 						}
 						_badAnchors.add(bad);
 						benchStrike(bad);
