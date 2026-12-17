@@ -87,6 +87,14 @@ if [ "${MASS_STAND:-0}" = "1" ]; then
 	patch_ini "$BOTAI_INI" mercStandPrime True
 	patch_ini "$BOTAI_INI" assemblyGraceMin 1
 fi
+if [ "${WINDOWS_STAND:-0}" = "1" ]; then
+	# Wi 4.8 A/B: a 2-hour prime window that deliberately excludes the
+	# current hour — the mass gate must block and say so
+	H=$(date +%H)
+	patch_ini "$BOTAI_INI" activityWindows True
+	patch_ini "$BOTAI_INI" primeTimeStart "$(( (H + 2) % 24 ))"
+	patch_ini "$BOTAI_INI" primeTimeEnd "$(( (H + 3) % 24 ))"
+fi
 # Wi 3.4: council with the real LLM (key arrives via the environment only).
 if [ "${LLM_RUN:-0}" = "1" ]; then
 	patch_ini "$BOTAI_INI" llmEnabled True
