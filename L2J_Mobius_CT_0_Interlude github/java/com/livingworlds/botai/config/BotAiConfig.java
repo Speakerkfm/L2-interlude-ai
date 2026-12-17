@@ -192,6 +192,12 @@ public class BotAiConfig
 	public static boolean MASS_STAND_PRIME = false;
 	public static boolean FACTION_AXIS_ENABLED = true;
 	public static int FACTION_GRUDGE_BOOST = 2;
+	public static long MERC_REWARD_MIN = 100000;
+	public static int MERC_CONTRACT_TTL_MIN = 60;
+	public static int MERC_MAX_JOINS_PER_DAY = 3;
+	public static boolean MERC_STAND_PRIME = false;
+	// Wi 4.8 (§9.5): окна активности — масс-события только в прайм
+	public static boolean ACTIVITY_WINDOWS_ENABLED = false;
 	public static int BAND_PROXIMITY_AMBUSH = 1;
 	public static double PK_HUNT_PER_PARTY_PER_HOUR = 0.15;
 	public static double PK_HUNT_AGGRESSION_MIN = 0.65;
@@ -389,6 +395,11 @@ public class BotAiConfig
 		MASS_STAND_PRIME = r.getBoolean("massStandPrime", MASS_STAND_PRIME);
 		FACTION_AXIS_ENABLED = r.getBoolean("factionAxisEnabled", FACTION_AXIS_ENABLED);
 		FACTION_GRUDGE_BOOST = r.getInt("factionGrudgeBoost", FACTION_GRUDGE_BOOST);
+		MERC_REWARD_MIN = r.getLong("mercRewardMin", MERC_REWARD_MIN);
+		MERC_CONTRACT_TTL_MIN = r.getInt("mercContractTtlMin", MERC_CONTRACT_TTL_MIN);
+		MERC_MAX_JOINS_PER_DAY = r.getInt("mercMaxJoinsPerDay", MERC_MAX_JOINS_PER_DAY);
+		MERC_STAND_PRIME = r.getBoolean("mercStandPrime", MERC_STAND_PRIME);
+		ACTIVITY_WINDOWS_ENABLED = r.getBoolean("activityWindows", ACTIVITY_WINDOWS_ENABLED);
 		AMBUSH_COOLDOWN_MIN = r.getInt("ambushCooldownMin", AMBUSH_COOLDOWN_MIN);
 		BAND_PROXIMITY_AMBUSH = r.getInt("bandProximityAmbush", BAND_PROXIMITY_AMBUSH);
 		PK_HUNT_PER_PARTY_PER_HOUR = r.getDouble("pkHuntPerPartyPerHour", PK_HUNT_PER_PARTY_PER_HOUR);

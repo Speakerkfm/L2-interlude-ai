@@ -103,6 +103,8 @@ public final class BotAiBootstrap
 			this.callMs = callMs;
 		}
 	}
+	private static com.livingworlds.botai.social.MercService _mercs;
+	private static com.livingworlds.botai.director.ActivityWindows _windows;
 	private static volatile MassState _mass;
 	private static final java.util.Map<Long, Long> _massLastEnd = new java.util.concurrent.ConcurrentHashMap<>();
 	private static java.util.List<Integer> _standClanIds = java.util.List.of();
@@ -203,9 +205,17 @@ public final class BotAiBootstrap
 		}
 		_presence = new com.livingworlds.botai.director.PresenceRegistry();
 		_claims = new com.livingworlds.botai.social.SpotClaims();
+		_windows = new com.livingworlds.botai.director.ActivityWindows(BotAiConfig.PRIME_TIME_START, BotAiConfig.PRIME_TIME_END, BotAiConfig.NIGHT_SLEEP_SHARE);
 		_warEvents = new com.livingworlds.botai.persistence.WarEventDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection());
 		spawnStandEpics();
 		standWarPrimer();
+		_mercs = new com.livingworlds.botai.social.MercService(new com.livingworlds.botai.persistence.WarChestDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection()));
+		org.l2jmobius.gameserver.handler.VoicedCommandHandler.getInstance().registerHandler(new com.livingworlds.botai.social.MercCommand(_mercs));
+		if (BotAiConfig.MERC_STAND_PRIME && (_standClanIds.size() >= 1))
+		{
+			_mercs.primeChest(_standClanIds.get(0), 5_000_000);
+			LOGGER.info("BotAi stand: primed war chest of clan " + _standClanIds.get(0) + " with 5M adena");
+		}
 		_roster = new TickRoster(BotAiBootstrap::hotBots, LivingBotAdapter::new, _kernel, 5000L);
 		final java.nio.file.Path export = java.nio.file.Path.of("log", "BotAi-ticks.txt");
 		_exporter = new ScheduledThreadPoolExecutor(1, r ->
@@ -256,6 +266,12 @@ public final class BotAiBootstrap
 			flushCombatJournal();
 			keepWarmTick();
 			rbHuntTick();
+			if (BotAiConfig.ACTIVITY_WINDOWS_ENABLED && (_windows != null))
+			{
+				final int h = java.time.LocalTime.now().getHour();
+				final int cls = _windows.classify(h);
+				LOGGER.info("BotAi windows: hour=" + h + " cls=" + (cls == com.livingworlds.botai.director.ActivityWindows.PRIME ? "PRIME" : cls == com.livingworlds.botai.director.ActivityWindows.NIGHT ? "NIGHT" : "DAY") + " sleep=" + _windows.sleepShare(h) + " lower=" + _windows.lowerBandDensity(h));
+			}
 			massBattleTick();
 			// Wi 4.4: expire patrol windows so the cap frees up
 			final long sweepNow = System.currentTimeMillis();
@@ -779,6 +795,19 @@ public final class BotAiBootstrap
 		{
 			return;
 		}
+		// Wi 4.8 §9.5: массовые события наблюдаемы — только в прайм.
+		if (BotAiConfig.ACTIVITY_WINDOWS_ENABLED && (_windows != null))
+		{
+			final int hour = java.time.LocalTime.now().getHour();
+			if (!_windows.massAllowed(hour))
+			{
+				if (_mass == null)
+				{
+					LOGGER.info("BotAi windows: mass events blocked (hour=" + hour + ", " + (_windows.classify(hour) == com.livingworlds.botai.director.ActivityWindows.NIGHT ? "night" : "day") + ")");
+				}
+				return;
+			}
+		}
 		try
 		{
 			final long now = System.currentTimeMillis();
@@ -820,6 +849,29 @@ public final class BotAiBootstrap
 					_warEvents.record("MASS_BATTLE", null, ms.clanA, ms.clanB, w == 1 ? ms.clanA : (w == 2 ? ms.clanB : null), ms.assembledA.size() + ms.assembledB.size(), ms.rally, "losses " + ms.deathsA + ":" + ms.deathsB);
 				}
 				LOGGER.info("BotAi mass: battle OVER " + ms.clanA + " vs " + ms.clanB + " at " + ms.rally + ", losses " + ms.deathsA + ":" + ms.deathsB + ", winner=" + (w == 0 ? "none" : w));
+				if (_mercs != null)
+				{
+					final var c = _mercs.newest(System.currentTimeMillis());
+					if ((c != null) && (c.clanId == ms.clanA))
+					{
+						final java.util.List<Long> mercenaries = _mercs.joinedPlayers(c);
+						final long paid = _mercs.settle(c);
+						if (paid > 0)
+						{
+							// §8.5: the payout is real adena from the war chest.
+							for (Long merc : mercenaries)
+							{
+								final Player mp = World.getInstance().getPlayer((int) merc.longValue());
+								if ((mp != null) && mp.isOnline())
+								{
+									mp.getInventory().addItem(org.l2jmobius.gameserver.model.item.enums.ItemProcessType.REWARD, 57, (int) c.reward, mp, null);
+									mp.sendMessage("[Наёмники] Контракт #" + c.id + " оплачен: " + c.reward + " адены.");
+								}
+							}
+							LOGGER.info("BotAi merc: contract #" + c.id + " settled, paid " + paid + " adena to " + mercenaries.size() + " mercenar" + (mercenaries.size() == 1 ? "y" : "ies") + " of " + c.clanName);
+						}
+					}
+				}
 				_massLastEnd.put(ms.pairKey, now);
 				_mass = null;
 			}
@@ -906,6 +958,14 @@ public final class BotAiBootstrap
 				final com.livingworlds.botai.mind.Anchor use = ra != null ? ra : _anchors.get(0);
 				_mass = new MassState(com.livingworlds.botai.director.MassPlan.pairKey(a, b), a, b, rallyKey, use.x(), use.y(), use.z(), now);
 				LOGGER.info("BotAi mass: clan " + a + " calls clan " + b + " to " + rallyKey + " (front " + partiesPerClan.getOrDefault(a, 0) + "v" + partiesPerClan.getOrDefault(b, 0) + ")");
+				if (_mercs != null)
+				{
+					final var contract = _mercs.publish(a, org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(a) != null ? org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(a).getName() : String.valueOf(a), now);
+					if (contract != null)
+					{
+						LOGGER.info("BotAi merc: clan " + a + " hires mercenaries, reward " + contract.reward + " adena (chest " + _mercs.chestOf(a) + ")");
+					}
+				}
 				for (Player p : hotBots().values())
 				{
 					final int c = standClanOf(botIdOf(p));
