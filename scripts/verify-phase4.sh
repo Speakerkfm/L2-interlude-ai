@@ -32,7 +32,7 @@ if JAVA_HOME="$JAVA_HOME" PATH="$JAVA_HOME/bin:$PATH" timeout 600 bash tests/run
 else
 	# documented baseline: gen_ini_defaults drift + publish_release (pre-existing)
 	PRE=$(grep -c "FAIL" "$WORK/runall-pre.log")
-	if [ "$PRE" -le 6 ]; then echo "[INFO] Stage A: run_all $Pre FAIL lines — reviewing"; PRE="$PRE"; else fail "Stage A: run_all regressed ($PRE FAIL lines)"; fi
+	if [ "$PRE" -le 6 ]; then echo "[INFO] Stage A: run_all $PRE FAIL lines — reviewing"; else fail "Stage A: run_all regressed ($PRE FAIL lines)"; fi
 	grep "FAIL" "$WORK/runall-pre.log" | head -8
 fi
 
