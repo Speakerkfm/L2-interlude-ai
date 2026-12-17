@@ -67,6 +67,10 @@ patch_ini "$MODULE_INI" PopulationSize "${HOT_BOTS:-474}"
 patch_ini "$MODULE_INI" BirthBatch "${HOT_BOTS:-474}"
 patch_ini "$MODULE_INI" BirthIntervalMinutes 360
 patch_ini "$MODULE_INI" PhaseFile ""
+# Wi 4.5 stand: batch 500 (my speed patch) flips the whole seeded population
+# to town-shopping in the resolver's FIRST 30s tick, before measure can draft
+# hunters — 128 gives the draft a ~2-minute window (hot bots are exempt).
+patch_ini "$MODULE_INI" ColdResolveBatch 128
 patch_ini "$BOTAI_INI" botAiEnabled True
 # Wi 2.9b owner-facing observability + stand keep-warm (roster bleed fix).
 patch_ini "$BOTAI_INI" combatJournal True
