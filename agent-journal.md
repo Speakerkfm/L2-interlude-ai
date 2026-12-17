@@ -458,3 +458,11 @@ BotAi-off бута). Фиксы: setTarget+пара логов attack/kill, гр
 ### Wi 4.6 ketra-varka — ПРИНЯТ (автономия фазы; INFO-пути честные)
 **Красный→зелёный:** FactionTest 12 проверок (детерминированность сплита 50 кланов, hostility-пары, NONE-нейтральность, zone-gate ketra*/varka*, vendetta +2/+1) + стенд 15 мин: SEVERE=0, хирургичность ок; FACTION_ENEMY-свидетельство — INFO (материализация 68 ростеров к концу окна, партии не сошлись на аутпостах) — добор в 4.9.
 **Находки (владелец+я):** (1) `level_exp=0` в сиде демотировал 75-х до 3-х — резолвер пересчитывает уровень по кривой опыта; фикс: level_exp/sp клонируются у донора; (2) MIN(level)=4 в проверках — это единственный движковый новант BirthBatch, не демотивация; (3) ролл-хэш Objects.hash линеен (см. 4.4) — splitmix.
+
+### Wi 4.8 activity-windows (§9.5) — IMPL, приёмка ожидает стенд
+
+- `ActivityWindows` (director, game-free): PRIME/DAY/NIGHT с заворотом за полночь, `massAllowed` (только прайм), `sleepShare` (ночь = NIGHT_SLEEP_SHARE 0.5, канон Прил. E), `lowerBandDensity` (круглосуточно, день ×2). Юнит 11/11.
+- Проводка: гейт в `massBattleTick` (блок + лог «mass events blocked»), минутный статус `BotAi windows: hour=…`. Ключ `activityWindows` (дефолт False).
+- Найден и починен дрейф: run_all компилирует ВСЕ tests/java, а ручной PROD_SOURCES потерял источники Wi 3-4 → каскад 123 FAIL. Заменил botai-часть на glob game-free исходников (искл. Bootstrap/Adapter/MercCommand). Остаток 6 FAIL — БД-харнессы при живом соаке (соединения), перепроверить на тихом стенде.
+- Отклонение: «спящий» режим реализован плотностью режиссёра, не дематериализацией (measure держит стенд горячим; cold-сторона водит в города штатно).
+- Инцидент-урок повторён: chained `git checkout` стёр ini-правку до `git add` (mercStandPrime) — второй раз; правило: коммитить ini-ключи НЕ в цепочке с checkout.
