@@ -62,7 +62,7 @@ public class GrudgeService
 	 */
 	public void onBotDeath(int victimId, long killerId, boolean killerIsPc, String spot, boolean groupKill, int killerKarma)
 	{
-		onBotDeath(victimId, killerId, killerIsPc, spot, groupKill, killerKarma, 1);
+		onBotDeath(victimId, killerId, killerIsPc, spot, groupKill, killerKarma, 0);
 	}
 
 	/**
