@@ -183,6 +183,11 @@ public class BotAiConfig
 	public static int SPOT_ULTIMATUM_SEC = 10;
 	public static int SPOT_ULTIMATUM_COOLDOWN_SEC = 600;
 	public static double SPOT_CONTEST_UTILITY_BASE = 0.5;
+	public static double CONTEST_PUNISH_RATIO_MAX = 0.5;
+	public static double CONTEST_PUNISH_PROB = 0.2;
+	public static int CONTEST_PUNISH_HUNT_MIN = 10;
+	public static int CONTEST_WITHDRAW_BENCH_MIN = 10;
+	public static int CONTEST_WITHDRAW_BENCH_STRIKES = 3;
 	public static boolean RB_HUNT_ENABLED = true;
 	public static int RB_ANCHOR_RADIUS = 2000;
 	public static int RB_HUNT_RADIUS = 30000;
@@ -416,6 +421,11 @@ public class BotAiConfig
 		SPOT_ULTIMATUM_SEC = r.getInt("spotUltimatumSec", SPOT_ULTIMATUM_SEC);
 		SPOT_ULTIMATUM_COOLDOWN_SEC = r.getInt("spotUltimatumCooldownSec", SPOT_ULTIMATUM_COOLDOWN_SEC);
 		SPOT_CONTEST_UTILITY_BASE = r.getDouble("spotContestUtilityBase", SPOT_CONTEST_UTILITY_BASE);
+		CONTEST_PUNISH_RATIO_MAX = r.getDouble("contestPunishRatioMax", CONTEST_PUNISH_RATIO_MAX);
+		CONTEST_PUNISH_PROB = r.getDouble("contestPunishProb", CONTEST_PUNISH_PROB);
+		CONTEST_PUNISH_HUNT_MIN = r.getInt("contestPunishHuntMin", CONTEST_PUNISH_HUNT_MIN);
+		CONTEST_WITHDRAW_BENCH_MIN = r.getInt("contestWithdrawBenchMin", CONTEST_WITHDRAW_BENCH_MIN);
+		CONTEST_WITHDRAW_BENCH_STRIKES = r.getInt("contestWithdrawBenchStrikes", CONTEST_WITHDRAW_BENCH_STRIKES);
 		RB_HUNT_ENABLED = r.getBoolean("rbHuntEnabled", RB_HUNT_ENABLED);
 		RB_ANCHOR_RADIUS = r.getInt("rbAnchorRadius", RB_ANCHOR_RADIUS);
 		RB_HUNT_RADIUS = r.getInt("rbHuntRadius", RB_HUNT_RADIUS);

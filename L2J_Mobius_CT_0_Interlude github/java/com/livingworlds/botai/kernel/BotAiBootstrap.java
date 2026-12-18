@@ -2166,6 +2166,12 @@ public final class BotAiBootstrap
 					{
 						reason = HostilityReason.PK_HUNT;
 					}
+					// Owner 2026-12-18: a punitive hunt our party opened on a weak spot
+					// demander — deliberate aggression on a white target, karma on us.
+					if (com.livingworlds.botai.social.ContestPunish.huntedBy(botIdOf(p), partyKeyOf(player, _id), System.currentTimeMillis()))
+					{
+						reason = HostilityReason.PK_HUNT;
+					}
 				}
 				if (reason == HostilityReason.NONE)
 				{
@@ -2552,6 +2558,11 @@ public final class BotAiBootstrap
 	/** Wi 4.10: bench has a retry-TTL — the anchor gets a second chance. */
 	private static boolean isBenched(String anchorName)
 	{
+		// Owner 2026-12-18: contest-withdraw bench (stream divert) shares this gate.
+		if (com.livingworlds.botai.social.ContestPunish.withdrawBenched(anchorName, System.currentTimeMillis()))
+		{
+			return true;
+		}
 		if (ANCHOR_STRIKES.getOrDefault(anchorName, 0) < 3)
 		{
 			return false;
@@ -3259,7 +3270,16 @@ public final class BotAiBootstrap
 			{
 				// §9.1: withdraw — farm a different anchor.
 				_badAnchors.add(anchorKey);
+				// Owner 2026-12-18: every weak withdrawal strikes the anchor globally —
+				// repeated ones bench it for everyone for a while, diverting the stream.
+				com.livingworlds.botai.social.ContestPunish.withdrawStrike(anchorKey, now);
 				repickAnchor(player);
+				// Owner 2026-12-18: the holder may answer a weak demand with a punitive PK hunt.
+				if (com.livingworlds.botai.social.ContestPunish.shouldPunish(strengthRatio, Math::random))
+				{
+					com.livingworlds.botai.social.ContestPunish.hunt(claim.partyKey(), _id, now);
+					LOGGER.info("BotAi punish: holder party=" + claim.partyKey() + " puts bot=" + player.getName() + " (id=" + _id + ") to a PK hunt after a weak demand (ratio=" + String.format("%.2f", strengthRatio) + ") on " + anchorKey);
+				}
 			}
 		}
 
