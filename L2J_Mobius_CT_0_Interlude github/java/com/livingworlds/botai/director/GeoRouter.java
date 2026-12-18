@@ -39,10 +39,12 @@ public final class GeoRouter
 		{
 			return List.of();
 		}
-		if (dist(a, b) <= _routeMinDist)
+		if ((dist(a, b) <= _routeMinDist) && !_learned.edgeBlocked(from, to, 3))
 		{
 			return List.of(from, to);
 		}
+		// M8: a short hop over a dead edge falls through to the BFS detour
+		// (or the empty GK fallback) instead of walking bots into a wall.
 		// BFS over the neighbour graph, skipping blocked edges
 		final Map<String, String> prev = new HashMap<>();
 		final ArrayDeque<String> queue = new ArrayDeque<>();

@@ -42,6 +42,18 @@ public class GeoRouterTest
 		List<String> short1 = r2.route("a", "b");
 		check("short hop direct", short1 != null && short1.size() == 2);
 
+		// M8 (movement stability): a blocked DIRECT hop must not be handed out
+		// by the short-circuit — wastelands-5 -> wastelands-1 is 4k, the edge
+		// is dead, and the direct pair walked bots into 102 cannot-path fails
+		// in 10 minutes. Expect GK fallback (empty), not the doomed pair.
+		GeoLearned dead = new GeoLearned();
+		dead.edgeFailed("a", "b");
+		dead.edgeFailed("a", "b");
+		dead.edgeFailed("a", "b");
+		GeoRouter r3 = new GeoRouter(anchors, dead, 8000, 15000);
+		List<String> doomed = r3.route("a", "b");
+		check("m8 blocked direct hop -> no route", doomed == null || doomed.isEmpty());
+
 		System.out.println(failures == 0 ? "ALL OK" : "FAILED: " + failures);
 		System.exit(failures == 0 ? 0 : 1);
 	}
