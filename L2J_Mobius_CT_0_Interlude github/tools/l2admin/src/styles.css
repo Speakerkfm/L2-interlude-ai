@@ -933,3 +933,14 @@ input:focus,select:focus{box-shadow:0 0 0 3px #d6b86e22}
 :root:not([data-theme="light"]) .toggle input:checked ~ .thumb{background:var(--good)}
 :root:not([data-theme="light"]) .savebar{background:#0d1a1bf2;border-color:#d8b96d40;border-radius:11px;box-shadow:0 10px 30px #0008}
 .state-pill.on{box-shadow:0 0 10px #7fc79b33}
+
+/* ---- BotAi World section (botai-world.js) ---- */
+.bai-note{color:var(--muted,#888);font-size:.85rem;margin:.4rem 0}
+.bai-card{display:inline-flex;flex-direction:column;gap:.15rem;margin:.3rem .5rem .3rem 0;padding:.55rem .8rem;border:1px solid var(--border,#ccc);border-radius:8px;min-width:9rem;background:var(--surface,#fff)}
+.bai-card span{font-size:.75rem;color:var(--muted,#777)}
+.bai-card strong{font-size:1.15rem}
+.bai-card.warn{border-color:#c33}
+.bai-feed{max-height:30rem;overflow-y:auto;border:1px solid var(--border,#ccc);padding:.5rem;font-size:.85rem;background:var(--surface,#fff)}
+.bai-line{padding:.12rem 0;border-bottom:1px dotted var(--border,#ddd)}
+.bai-line .meta{color:var(--muted,#888);margin-right:.4rem;font-variant-numeric:tabular-nums}
+.bai-f.on{border-color:var(--accent,#888);font-weight:600}

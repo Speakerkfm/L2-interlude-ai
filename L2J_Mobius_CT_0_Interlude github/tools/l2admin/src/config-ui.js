@@ -37,6 +37,8 @@ function buildTabs(){
   // Living Population: the pages that show the snapshot the living-population module writes
   // (log/LivingPopulation.json under the game folder).
   lpBuildPanels().forEach(sec => panels.appendChild(sec));
+  // BotAi World: the human-readable war/council/chronicle dashboard (log/BotAi-dashboard.json + events journal).
+  baiBuildPanels().forEach(sec => panels.appendChild(sec));
   panels.appendChild(buildRawPanel());
 
   openTab(state.activeTab || "__ov");

@@ -1418,7 +1418,10 @@ public final class BotAiBootstrap
 					f.getParentFile().mkdirs();
 					_directorJournal = new java.io.BufferedWriter(new java.io.FileWriter(f, true));
 				}
-				_directorJournal.write("{\"ts\":" + System.currentTimeMillis() + ",\"gini\":" + String.format("%.3f", snap.gini) + ",\"clans\":" + snap.clanPower.length + ",\"incPh\":" + snap.incidentsPerHour + ",\"pk24\":" + snap.pkSkirmishes24h + ",\"mass24\":" + snap.massBattles24h + ",\"wars\":" + snap.activeWars + ",\"encounter\":" + String.format("%.2f", snap.encounterRate) + ",\"m0\":" + _econM0 + "}");
+				// Locale.ROOT: under e.g. a ru locale String.format("%.3f") writes
+			// "0,000" — a decimal comma that breaks every JSON parser reading
+			// the journal (the l2admin page found it first).
+			_directorJournal.write("{\"ts\":" + System.currentTimeMillis() + ",\"gini\":" + String.format(java.util.Locale.ROOT, "%.3f", snap.gini) + ",\"clans\":" + snap.clanPower.length + ",\"incPh\":" + snap.incidentsPerHour + ",\"pk24\":" + snap.pkSkirmishes24h + ",\"mass24\":" + snap.massBattles24h + ",\"wars\":" + snap.activeWars + ",\"encounter\":" + String.format(java.util.Locale.ROOT, "%.2f", snap.encounterRate) + ",\"m0\":" + _econM0 + "}");
 				_directorJournal.newLine();
 				_directorJournal.flush();
 			}
@@ -1581,6 +1584,29 @@ public final class BotAiBootstrap
 			for (org.l2jmobius.gameserver.model.clan.Clan c : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClans())
 			{
 				engineClans.put(c.getId(), c);
+			}
+			// l2admin resolution: stand priming creates clans with fresh ids
+			// each boot, so clan_data alone cannot name a council_decision row
+			// written this run. Persist the live id->name map next to the
+			// journals (same pattern as LivingPopulation.json).
+			try
+			{
+				final StringBuilder cj = new StringBuilder("{");
+				for (Map.Entry<Integer, org.l2jmobius.gameserver.model.clan.Clan> ce : engineClans.entrySet())
+				{
+					if (cj.length() > 1)
+					{
+						cj.append(',');
+					}
+					cj.append('"').append(ce.getKey()).append("\":\"").append(ce.getValue().getName().replace("\"", "'")).append('"');
+				}
+				cj.append('}');
+				java.nio.file.Path.of("log", "BotAi-clans.json").toFile().getParentFile().mkdirs();
+				java.nio.file.Files.write(java.nio.file.Path.of("log", "BotAi-clans.json"), cj.toString().getBytes());
+			}
+			catch (Throwable t)
+			{
+				LOGGER.warning("BotAi: clans map write failed: " + t);
 			}
 			final Map<Integer, com.livingworlds.botai.social.ClanBrief.ClanFacts> facts = new java.util.HashMap<>();
 			for (Map.Entry<Integer, java.util.List<Player>> e : perClan.entrySet())

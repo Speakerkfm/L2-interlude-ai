@@ -42,7 +42,7 @@ def kpi_rows():
     dj = SERVER / "dist" / "game" / "log" / "BotAi-director.jsonl"
     if dj.exists():
         try:
-            last = json.loads(dj.read_text(errors="ignore").strip().splitlines()[-1])
+            last = json.loads(_jfix(dj.read_text(errors="ignore").strip().splitlines()[-1]))
             m0 = last.get("m0", "?")
             gini = last.get("gini", "?")
         except Exception:
@@ -159,11 +159,99 @@ def chronicle_block():
     return f'<p>{buttons}</p>\n<div class="chronicle">{body}</div>'
 
 
+def _jfix(line):
+    """The director journal had locale floats ('0,000') until the Locale.ROOT
+    fix deploys; make any line parseable regardless."""
+    import re
+    return re.sub(r"(\d),(\d)", r"\1.\2", line)
+
+
+def _director_last():
+    dj = SERVER / "dist" / "game" / "log" / "BotAi-director.jsonl"
+    if dj.exists():
+        try:
+            return json.loads(_jfix(dj.read_text(errors="ignore").strip().splitlines()[-1]))
+        except Exception:
+            pass
+    return {}
+
+
+def build_payload():
+    """One JSON file the l2admin BotAi section reads (log/BotAi-dashboard.json).
+    Ids stay raw here; the page decodes labels — the decode maps live in one
+    place (botai-world.js). Names are resolved server-side where MySQL can see
+    them: bots by living id, group keys by char_id (a party key is the leader's
+    objectId), clans by clan_data."""
+    names = {r[0]: r[1] for r in q("SELECT id, name FROM living_population_bots")}
+    obj_names = {r[0]: r[1] for r in q("SELECT char_id, name FROM living_population_bots WHERE char_id IS NOT NULL AND char_id > 0")}
+    # journal targets are world objectIds; characters covers every materialized bot
+    for r in q("SELECT charId, char_name FROM characters WHERE charId > 268000000"):
+        obj_names[r[0]] = r[1]
+    clans = {r[0]: r[1] for r in q("SELECT clan_id, clan_name FROM clan_data")}
+    # the live id->name map the server dumps each sense pass (stand priming
+    # mints fresh clan ids per boot; clan_data alone cannot name this run)
+    try:
+        clans.update(json.loads((SERVER / "dist" / "game" / "log" / "BotAi-clans.json").read_text(errors="ignore")))
+    except Exception:
+        pass
+    d = _director_last()
+    p95 = "?"
+    tj = SERVER / "dist" / "game" / "log" / "BotAi-ticks.txt"
+    if tj.exists():
+        try:
+            line = [l for l in tj.read_text(errors="ignore").splitlines() if l.startswith("L0")][-1]
+            for part in line.split():
+                if part.startswith("p95="):
+                    p95 = part[4:]
+        except Exception:
+            pass
+    return {
+        "stamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "names": names,
+        "objNames": obj_names,
+        "clans": clans,
+        "director": d,
+        "p95": p95,
+        "kpi": {
+            "incidents24": scalar("SELECT COUNT(*) FROM war_event WHERE event_type IN ('SKIRMISH','AMBUSH') AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
+            "pk24": scalar("SELECT COUNT(*) FROM war_event WHERE event_type='PK' AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
+            "mass24": scalar("SELECT COUNT(*) FROM war_event WHERE event_type='MASS_BATTLE' AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
+            "wars": scalar("SELECT COUNT(*) FROM clan_wars WHERE wantspeace1=0 AND wantspeace2=0"),
+            "grudges": scalar("SELECT COUNT(*) FROM bot_grudge"),
+            "chests": scalar("SELECT COALESCE(SUM(adena),0) FROM war_chest"),
+        },
+        "wars": q("SELECT clan1, clan2, wantspeace1, wantspeace2 FROM clan_wars ORDER BY clan1 LIMIT 30"),
+        "events": q("SELECT event_type, attacker_clan, victim_clan, winner_clan, participants, spot, note, created_at FROM war_event ORDER BY id DESC LIMIT 30"),
+        "council": q("SELECT clan_id, decision_point, action, verdict, confidence, rationale, created_at FROM council_decision ORDER BY id DESC LIMIT 15"),
+        "zones": q("SELECT COALESCE(spot,'?'), COUNT(*) FROM war_event WHERE created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR) GROUP BY spot ORDER BY 2 DESC LIMIT 15"),
+        "grudgeTop": q("SELECT victim_id, killer_id, spot, severity FROM bot_grudge WHERE settled=0 ORDER BY severity DESC, id DESC LIMIT 10"),
+        "tokens": {
+            "calls": scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
+            "tokens": scalar("SELECT COALESCE(SUM(tokens_prompt+tokens_completion),0) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
+            "degraded": scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND ok=0"),
+        },
+    }
+
+
+JSON_OUT = SERVER / "dist" / "game" / "log" / "BotAi-dashboard.json"
+
+
+def _export_json():
+    JSON_OUT.parent.mkdir(parents=True, exist_ok=True)
+    payload = build_payload()
+    JSON_OUT.write_text(json.dumps(payload, ensure_ascii=False))
+    print(f"dashboard json: {JSON_OUT} ({JSON_OUT.stat().st_size} bytes)")
+
+
 def main():
     import sys as _s
     watch = "--watch" in _s.argv
+    as_json = "--json" in _s.argv
     while True:
-        _render()
+        if as_json:
+            _export_json()
+        else:
+            _render()
         if not watch:
             return 0
         import time as _t

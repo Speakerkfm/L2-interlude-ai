@@ -283,6 +283,28 @@ once from that snapshot and the item catalog, with every item listed (only the r
 worn gear labelled "at last snapshot"; the gift is queued in the requests file and applies when the server starts. The item list comes from
 `LivingPopulation-itemcatalog.json`, written by the module at start from the server's own item data (custom items included).
 
+## BotAi World
+
+The BotAi dashboard, human-readable: **Overview** (KPI cards), **Wars & spots** (declared wars by clan
+name, hot anchors, the recent war-event table), **Chronicle** (a live feed of decoded events — "Seed16_5
+set up an ambush → Seed57_2", filterable by combat / rallies / spots / economy) and **Councils & grudges**
+(LLM council decisions with the clan name, the point, the verdict and the rationale, plus the deepest
+open grudges). Everything shows **names, never ids**: bots by name, clans by name, and any group
+reference as **"Group of \<leader\>"** (a party key is the leader's objectId, resolved through the
+character table).
+
+It reads two files under the picked game folder and nothing else:
+
+- `log/BotAi-dashboard.json` — the MySQL facts (wars, councils, grudges, tokens). Written by
+  `scripts/gen-dashboard.py --json` in the repository; run it with `--watch` to refresh every second
+  while the server runs. The page also merges the live clan-id map the server dumps to
+  `log/BotAi-clans.json` (stand priming mints fresh clan ids every boot, so `clan_data` alone cannot
+  name this run's councils).
+- `log/BotAi-events.jsonl` — the event journal the kernel writes; the page keeps the last 400 lines.
+
+Without the exporter running the pages say so and the Chronicle still renders from the journal (bot
+names fall back to `log/LivingPopulation.json`). **Live** re-reads every 5 seconds.
+
 ## Living Population
 
 The section of the sidebar for the bot simulation: **Overview**, **World map**, **Bots**, **Rankings**, **Clans**, **Market**,
