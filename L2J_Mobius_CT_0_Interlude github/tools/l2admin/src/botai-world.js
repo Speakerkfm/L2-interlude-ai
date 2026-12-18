@@ -12,7 +12,7 @@
  * and borrows bot names from log/LivingPopulation.json when the
  * exporter has not run. Ids are decoded here, in one place.
  * ============================================================ */
-const baiState = { timer: null, live: true, data: null, names: null, status: "", feed: null, filter: "all" };
+const baiState = { timer: null, live: true, data: null, names: null, status: "", feed: null, filter: "all", q: "" };
 
 const BAI_PAGES = { __bai_ov: "Overview", __bai_wars: "Wars & spots", __bai_feed: "Chronicle", __bai_council: "Councils & grudges" };
 function baiIsPage(id){ return Object.prototype.hasOwnProperty.call(BAI_PAGES, id); }
@@ -127,9 +127,11 @@ function baiRender(){
   if (baiState.live) baiState.timer = setInterval(() => { baiLoad().then(() => baiPaint(baiActivePage())).catch(() => {}); }, 5000);
 }
 function baiHead(title){
+  const rend = new Date();
+  const hh = String(rend.getHours()).padStart(2, "0") + ":" + String(rend.getMinutes()).padStart(2, "0") + ":" + String(rend.getSeconds()).padStart(2, "0");
   return '<div class="lp-bar">' +
     '<div class="lp-title"><span class="lp-eyebrow">BotAi World</span><strong>' + title + '</strong>' +
-    (baiState.data ? '<span class="lp-status">' + escapeHtml(baiState.data.stamp || "") + '</span>' : "") + '</div>' +
+    (baiState.data ? '<span class="lp-status">export ' + escapeHtml(baiState.data.stamp || "") + ' · rendered ' + hh + '</span>' : "") + '</div>' +
     '<div class="lp-actions">' +
       '<label class="lp-live" title="Reload every 5 seconds"><input type="checkbox" class="bai-auto"' + (baiState.live ? " checked" : "") + '><span>Live</span></label>' +
       '<button type="button" data-bai-act="reload" class="btn btn-ghost lp-btn">Reload</button>' +
@@ -185,13 +187,23 @@ function baiPaint(id){
         clan(e[2]) + "</td><td>" + ((e[3] && e[3] !== "NULL") ? escapeHtml(baiClan(e[3])) : "—") + "</td><td>" + baiNum(e[4]) + "</td><td>" + escapeHtml(baiSpot(e[5])) + "</td></tr>";
     });
     html += "</table><p class='bai-note'>Attacker/victim are clans for clan wars; party-level events (spot contests, PK incidents) show their note instead.</p>";
+    const PHASE = { "rb-assign": "gathering", "rb-engage": "fight started", "rb-kill": "slew the boss", "rb-wipe": "wiped (party dead)", "epic-assign": "gathering (epic)", "epic-engage": "fight started (epic)", "epic-kill": "slew the epic boss", "epic-wipe": "wiped (epic)" };
+    html += "<h3>Boss hunts</h3><table><tr><th>Time</th><th>Tier</th><th>Phase</th><th>Party size</th><th>Boss / anchor</th></tr>";
+    const hunts = (d && d.bossHunts) || [];
+    hunts.forEach(b => {
+      html += "<tr><td>" + baiStamp(b[4]) + "</td><td>" + (b[0] === "EPIC" ? "Epic" : "Raid boss") + "</td><td>" + (PHASE[b[1]] || escapeHtml(String(b[1]))) + "</td><td>" + baiNum(b[3]) + "</td><td>" + escapeHtml(baiSpot(b[2])) + "</td></tr>";
+    });
+    html += "</table>";
+    if (!hunts.length) html += "<p>No boss hunts recorded yet.</p>";
   }
   else if (id === "__bai_feed"){
     const cls = ["all", "combat", "rallies", "spots", "economy"];
     html = '<p>' + cls.map(c => '<button type="button" class="btn btn-ghost lp-btn bai-f' + (c === baiState.filter ? " on" : "") + '" data-bai-f="' + c + '">' + c + "</button>").join("") + "</p>";
+    html += '<p><input class="bai-q" type="search" placeholder="Filter by bot name (e.g. Seed30_5)" data-bai-q value="' + escapeHtml(baiState.q) + '"></p>';
     html += '<div class="bai-feed">';
     const feed = baiState.feed || [];
     if (!feed.length) html += "<p>No events in the journal yet.</p>";
+    let shownN = 0;
     feed.forEach(e => {
       if (BAI_EV_DROP[e.type]) return;
       const c = BAI_EV_CLASS[e.type] || "other";
@@ -200,10 +212,15 @@ function baiPaint(id){
       let what = BAI_EV[e.type] || escapeHtml(String(e.type)).toLowerCase();
       if (e.note) what += " " + escapeHtml(String(e.note).replace(/-/g, " ").replace(/\b\w/g, ch => ch.toUpperCase()));
       const tgt = e.targetId != null && Number(e.targetId) > 1e8 ? " \u2192 " + escapeHtml(baiBot(e.targetId)) : "";
+      if (baiState.q){
+        const hay = ((e.bot || baiBot(e.botId) || "") + " " + (Number(e.targetId) > 1e8 ? baiBot(e.targetId) : "")).toLowerCase();
+        if (hay.indexOf(baiState.q.toLowerCase()) < 0) return;
+      }
+      shownN++;
       html += '<div class="bai-line" data-c="' + c + '"><span class="meta">' + baiTime(e.ts) + "</span> " + who + " " + what + tgt + "</div>";
     });
     html += "</div>";
-    if (baiState.feed) html += '<p class="bai-note">Last ' + baiState.feed.length + " journal lines, newest first. Unnamed targets are monsters.</p>";
+    if (baiState.feed) html += '<p class="bai-note">' + shownN + " of " + baiState.feed.length + " journal lines, newest first. Unnamed targets are monsters.</p>";
   }
   else if (id === "__bai_council"){
     html = "<h3>Council decisions</h3><table><tr><th>Time</th><th>Clan</th><th>Point</th><th>Action</th><th>Verdict</th><th>Reason</th><th>Rationale</th></tr>";
@@ -234,6 +251,15 @@ function baiPanel(id){
     if (act && act.dataset.baiAct === "reload"){ baiRender(); return; }
     const f = e.target.closest("[data-bai-f]");
     if (f){ baiState.filter = f.dataset.baiF; baiPaint(baiActivePage()); }
+  });
+  sec.firstChild.addEventListener("input", e => {
+    const q = e.target.closest("[data-bai-q]");
+    if (!q) return;
+    baiState.q = q.value;
+    const pos = q.selectionStart;
+    baiPaint(baiActivePage());
+    const again = sec.querySelector("[data-bai-q]");
+    if (again){ again.focus(); try { again.setSelectionRange(pos, pos); } catch (_){} }
   });
   sec.firstChild.addEventListener("change", e => {
     if (e.target.classList.contains("bai-auto")){

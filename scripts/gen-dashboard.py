@@ -242,7 +242,7 @@ def build_payload():
                     p95 = part[4:]
         except Exception:
             pass
-    return {
+    payload = {
         "stamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "names": names,
         "objNames": obj_names,
@@ -262,6 +262,7 @@ def build_payload():
         },
         "wars": q("SELECT clan1, clan2, wantspeace1, wantspeace2 FROM clan_wars ORDER BY clan1 LIMIT 30"),
         "events": q("SELECT event_type, attacker_clan, victim_clan, winner_clan, participants, spot, note, created_at FROM war_event ORDER BY id DESC LIMIT 30"),
+        "bossHunts": q("SELECT event_type, note, spot, participants, created_at FROM war_event WHERE event_type IN ('RAID_BOSS','EPIC') ORDER BY id DESC LIMIT 40"),
         "council": q("SELECT clan_id, decision_point, action, verdict, confidence, rationale, reject_reason, created_at FROM council_decision ORDER BY id DESC LIMIT 15"),
         "zones": q("SELECT COALESCE(spot,'?'), COUNT(*) FROM war_event WHERE created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR) GROUP BY spot ORDER BY 2 DESC LIMIT 15"),
         "grudgeTop": q("SELECT victim_id, killer_id, spot, severity FROM bot_grudge WHERE settled=0 ORDER BY severity DESC, id DESC LIMIT 10"),
@@ -271,6 +272,25 @@ def build_payload():
             "degraded": scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND ok=0"),
         },
     }
+    kills = []
+    ev = SERVER / "dist" / "game" / "log" / "BotAi-events.jsonl"
+    if ev.exists():
+        try:
+            lines = ev.read_text(errors="ignore").strip().splitlines()[-2500:]
+            for ln in reversed(lines):
+                try:
+                    e = json.loads(ln)
+                except Exception:
+                    continue
+                if e.get("type") in ("KILL", "DEATH"):
+                    kills.append({"ts": e.get("ts"), "t": e.get("type"), "bot": e.get("botId"),
+                                  "target": e.get("targetId"), "pk": e.get("meta") == 1.0})
+                if len(kills) >= 500:
+                    break
+        except Exception:
+            pass
+    payload["kills"] = kills
+    return payload
 
 
 JSON_OUT = SERVER / "dist" / "game" / "log" / "BotAi-dashboard.json"
