@@ -1964,7 +1964,23 @@ public final class BotAiBootstrap
 		private long _lastEscAt;
 		private int _lastEscX;
 		private int _lastEscY;
-		private final java.util.Set<String> _badAnchors = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		/** D5 (Ashel ping-pong): personal anchor bans carry a 60s TTL — the old
+		 * Set was cleared by the relaxation ladder after one pass, so a bot with
+		 * two viable anchors flipped A<->B every 2s (104 fail-repicks / 3 min). */
+		private final java.util.Map<String, Long> _badAnchorsUntil = new java.util.concurrent.ConcurrentHashMap<>();
+		/** D5: fail-repick cooldown — a fresh repick gets its walk window. */
+		private long _failRepickMs;
+
+		private boolean anchorBad(String anchor, long nowMs)
+		{
+			final Long until = _badAnchorsUntil.get(anchor);
+			return (until != null) && (until > nowMs);
+		}
+
+		private void markAnchorBad(String anchor, long nowMs)
+		{
+			_badAnchorsUntil.put(anchor, nowMs + 60_000L);
+		}
 	/** Owner 2026-12-18: next allowed eviction from a globally benched anchor (cooldown). */
 	private long _evictNextMs;
 	/** Sticky farm target (owner 2026-12-18): held until dead/gone, logged only on change. */
@@ -2716,12 +2732,12 @@ public final class BotAiBootstrap
 					// bad/benched anchors and re-picked the unreachable spot
 					// on every reeval — a pathfinding loop (GeoNode churn).
 					java.util.List<com.livingworlds.botai.mind.Anchor> usable = _anchors;
-					if (!_badAnchors.isEmpty() || !ANCHOR_STRIKES.isEmpty())
+					if (!_badAnchorsUntil.isEmpty() || !ANCHOR_STRIKES.isEmpty())
 					{
 						usable = new java.util.ArrayList<>();
 						for (com.livingworlds.botai.mind.Anchor a : _anchors)
 						{
-							if (!_badAnchors.contains(a.name()) && !isBenched(a.name()))
+							if (!anchorBad(a.name(), now) && !isBenched(a.name()))
 							{
 								usable.add(a);
 							}
@@ -2995,8 +3011,15 @@ public final class BotAiBootstrap
 					{
 						if (++_stuckStrikes >= 2)
 						{
+							// D5: a fresh repick needs its walk window — without
+							// this the handler re-fired every 500ms (104/min).
+							if ((now - _failRepickMs) < 5_000L)
+							{
+								return;
+							}
+							_failRepickMs = now;
 							final String bad = _anchor.name();
-							_badAnchors.add(bad);
+							markAnchorBad(bad, now);
 							benchStrike(bad);
 							_stuckStrikes = 0;
 							_lastTravelPos = null;
@@ -3069,7 +3092,13 @@ public final class BotAiBootstrap
 						{
 							return; // within GK cooldown: wait it out, no bench strike
 						}
-						_badAnchors.add(bad);
+						// D5: a fresh repick needs its walk window.
+						if ((now - _failRepickMs) < 5_000L)
+						{
+							return;
+						}
+						_failRepickMs = now;
+						markAnchorBad(bad, now);
 						benchStrike(bad);
 						// D3: exclude the failed anchor — same ladder-same-spot trap.
 						if (repickAnchor(player, bad))
@@ -3215,7 +3244,7 @@ public final class BotAiBootstrap
 			}
 			if (_victimCamp.strike(_anchor.name(), System.currentTimeMillis()))
 			{
-				_badAnchors.add(_anchor.name());
+				markAnchorBad(_anchor.name(), System.currentTimeMillis());
 				LOGGER.info("BotAi anti-camp: bot=" + player.getName() + " migrates off " + _anchor.name() + " (" + BotAiConfig.PVP_VICTIM_MIGRATE_DEATHS + " deaths in " + BotAiConfig.PVP_VICTIM_CAMP_WINDOW_MIN + "min)");
 				// D3: migrate AWAY, not to the nearest (same) anchor.
 				repickAnchor(player, _anchor.name());
@@ -3275,35 +3304,29 @@ public final class BotAiBootstrap
 		 */
 		private boolean repickAnchor(Player player, String exclude, boolean allowBenched)
 		{
+			// D5 (Ashel ping-pong): personal bans hold their 60s TTL through
+			// every rung — the old ladder cleared them after one pass and a
+			// two-anchor bot flipped A<->B every 2s. When everything viable is
+			// personally banned, return false: the caller farms in place until
+			// the TTLs expire instead of grinding the wall forever.
+			final long nowMs = System.currentTimeMillis();
 			final java.util.List<com.livingworlds.botai.mind.Anchor> pool = new java.util.ArrayList<>();
 			final int level = player.getLevel();
 			for (com.livingworlds.botai.mind.Anchor a : _anchors)
 			{
-				if ((level < a.minLevel()) || (level > a.maxLevel()) || _badAnchors.contains(a.name()) || isBenched(a.name()) || a.name().equals(exclude))
+				if ((level < a.minLevel()) || (level > a.maxLevel()) || anchorBad(a.name(), nowMs) || isBenched(a.name()) || a.name().equals(exclude))
 				{
 					continue;
 				}
 				pool.add(a);
 			}
-			if (pool.isEmpty())
-			{
-				// Owner 2026-12-18: a standing crowd is worse than a contested anchor —
-				// relax the personal bads first (they are hints, not law).
-				_badAnchors.clear();
-				for (com.livingworlds.botai.mind.Anchor a : _anchors)
-				{
-					if ((level >= a.minLevel()) && (level <= a.maxLevel()) && !isBenched(a.name()) && !a.name().equals(exclude))
-					{
-						pool.add(a);
-					}
-				}
-			}
 			if (allowBenched && pool.isEmpty())
 			{
-				// Global bench next: contesting a busy anchor still beats farming nothing.
+				// Global bench next: contesting a busy anchor still beats farming
+				// nothing — but never one this bot personally failed on.
 				for (com.livingworlds.botai.mind.Anchor a : _anchors)
 				{
-					if ((level >= a.minLevel()) && (level <= a.maxLevel()) && !a.name().equals(exclude))
+					if ((level >= a.minLevel()) && (level <= a.maxLevel()) && !anchorBad(a.name(), nowMs) && !a.name().equals(exclude))
 					{
 						pool.add(a);
 					}
@@ -3313,7 +3336,7 @@ public final class BotAiBootstrap
 			{
 				for (com.livingworlds.botai.mind.Anchor a : _anchors)
 				{
-					if (!a.name().equals(exclude))
+					if (!anchorBad(a.name(), nowMs) && !a.name().equals(exclude))
 					{
 						pool.add(a); // any other anchor at all beats standing forever
 					}
@@ -3457,7 +3480,7 @@ public final class BotAiBootstrap
 			else
 			{
 				// §9.1: withdraw — farm a different anchor.
-				_badAnchors.add(anchorKey);
+				markAnchorBad(anchorKey, System.currentTimeMillis());
 				// Owner 2026-12-18: every weak withdrawal strikes the anchor globally —
 				// repeated ones bench it for everyone for a while, diverting the stream.
 				com.livingworlds.botai.social.ContestPunish.withdrawStrike(anchorKey, now);
