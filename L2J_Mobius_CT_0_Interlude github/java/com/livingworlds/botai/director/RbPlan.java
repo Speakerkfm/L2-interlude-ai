@@ -52,6 +52,16 @@ public final class RbPlan
 	}
 
 	/**
+	 * A-fix (Kelyr episode, 2026-12-18): the leader carries the hunt after a
+	 * party break — but a live party thinned below the raid minimum abandons
+	 * it instead of marching a suicide onto the boss (Orinlin lesson).
+	 */
+	public static boolean carryHunt(int liveMembers)
+	{
+		return liveMembers >= BotAiConfig.RB_HUNT_MIN_MEMBERS;
+	}
+
+	/**
 	 * F2: finish-pass outcome for a running hunt. A dissolved party (nobody
 	 * left in the hot roster) drops its hunt quietly — no bench, no kill
 	 * credit. A boss slain with no engagement from this party closes the hunt

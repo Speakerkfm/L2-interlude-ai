@@ -91,6 +91,14 @@ public class RbPlanTest
 		check("f2-wipe", com.livingworlds.botai.director.RbPlan.finish(true, false, true, true) == com.livingworlds.botai.director.RbPlan.HuntEnd.WIPE_BENCH, "all-dead party wipes and benches the anchor");
 		check("f2-keep", com.livingworlds.botai.director.RbPlan.finish(true, false, false, true) == com.livingworlds.botai.director.RbPlan.HuntEnd.KEEP, "live party on a live boss keeps hunting");
 
+		// A-fix (Kelyr episode): the leader carries the hunt after a party
+		// break, but a party thinned below the raid minimum abandons it —
+		// a solo march onto a raid boss is a suicide (Orinlin lesson).
+		check("carry-full", com.livingworlds.botai.director.RbPlan.carryHunt(6), "a full party carries its hunt");
+		check("carry-min", com.livingworlds.botai.director.RbPlan.carryHunt(com.livingworlds.botai.config.BotAiConfig.RB_HUNT_MIN_MEMBERS), "exactly the minimum still carries");
+		check("carry-thinned", !com.livingworlds.botai.director.RbPlan.carryHunt(com.livingworlds.botai.config.BotAiConfig.RB_HUNT_MIN_MEMBERS - 1), "below the minimum the hunt is abandoned");
+		check("carry-solo", !com.livingworlds.botai.director.RbPlan.carryHunt(1), "a solo leader does not raid");
+
 		System.out.println(_failures == 0 ? "RbPlanTest OK (0 failures)" : "RbPlanTest FAILED (" + _failures + ")");
 		if (_failures > 0)
 		{

@@ -1204,13 +1204,17 @@ public final class BotAiBootstrap
 		}
 	}
 
-	/** F2: does any hot bot still carry this party key? A dissolved party orphans its hunt. */
+	/**
+	 * F2: does any hot bot still carry this party key? A dissolved party
+	 * orphans its hunt — except the leader himself (A-fix: his objectId is
+	 * the hunt key, and he carries it after the party breaks).
+	 */
 	private static boolean partySeen(long partyKey)
 	{
 		for (Map.Entry<Long, Player> e : hotBots().entrySet())
 		{
 			final Player p = e.getValue();
-			if ((p != null) && (LivingBotAdapter.partyKeyOf(p, e.getKey()) == partyKey))
+			if ((p != null) && ((LivingBotAdapter.partyKeyOf(p, e.getKey()) == partyKey) || (p.getObjectId() == partyKey)))
 			{
 				return true;
 			}
@@ -2635,7 +2639,35 @@ public final class BotAiBootstrap
 		return !_geoHealer.anchorBenchActive(anchorName, benchedAtMs, System.currentTimeMillis());
 	}
 
-	/** Maps FSM actions onto existing engine paths; un-wired casts are Wi 1.4. */
+		/**
+		 * A-fix (Kelyr episode, 2026-12-18): the leader carries the hunt after
+		 * a party break — his solo key is his botId while the hunt key is his
+		 * objectId, so a plain lookup lost the hunt the moment the engine
+		 * dissolved the party mid-march. A live party thinned below the raid
+		 * minimum abandons the hunt instead of raiding solo.
+		 */
+		private Hunt huntFor(Player player)
+		{
+			Hunt hunt = _hunts.get(partyKeyOf(player, _id));
+			if (hunt == null)
+			{
+				hunt = _hunts.get(player.getObjectId());
+			}
+			if (hunt == null)
+			{
+				return null;
+			}
+			final int members = (player.getParty() != null) && (player.getParty().getLeader() != null) ? player.getParty().getMemberCount() : 1;
+			if (!com.livingworlds.botai.director.RbPlan.carryHunt(members))
+			{
+				_hunts.remove(player.getObjectId());
+				_rbEngaged.remove(player.getObjectId());
+				LOGGER.info("BotAi rb-hunt: leader " + player.getName() + " broke below raid minimum (" + members + " members) — hunt abandoned");
+				return null;
+			}
+			return hunt;
+		}
+
 		/** Wi 2.6 §4.4: re-evaluate the goal, travel to the farm anchor, farm monsters. */
 		private void driveGoal(Player player, L0CombatFsm.Transition t)
 		{
@@ -2701,7 +2733,7 @@ public final class BotAiBootstrap
 				}
 			}
 			// Wi 4.2/4.3 (§9.2): an assigned party hunts its boss instead of farming.
-			final Hunt hunt = _hunts.get(partyKeyOf(player, _id));
+			final Hunt hunt = huntFor(player);
 			// F1 (Coreus episode, 2026-12-18): an assigned hunt outranks war-zone
 			// noise — pursue/engage cycles in agony starved the party's hunt to
 			// death; only RETREAT/DEAD still win (survival stays with the FSM).
@@ -2769,7 +2801,11 @@ public final class BotAiBootstrap
 					}
 					_contestPartyKey = rival[0];
 					_contestUntilMs = now + 120_000L;
-					return; // the L1 hostility pipeline takes over
+					// B-fix (Kelyr episode, 2026-12-18): no return — both
+					// parties race the boss (as live L2 does); the contest
+					// window above arms L1, which fires when it is not
+					// zerg-suppressed. The old return deadlocked two
+					// suppressed parties into a silent stand-off.
 				}
 				// attack the boss (PvE path; farmNearestMonster skips isRaid)
 				if (!player.isAttackingNow() && !(player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss) && !(player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss))
