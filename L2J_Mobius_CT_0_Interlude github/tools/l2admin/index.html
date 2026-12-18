@@ -961,6 +961,11 @@ input:focus,select:focus{box-shadow:0 0 0 3px #d6b86e22}
 .bai-body td,.bai-body th{border:1px solid var(--line-solid);padding:.25rem .55rem;font-size:.88rem;text-align:left}
 .bai-body h3{color:var(--ink);font-size:1rem;margin:1rem 0 .3rem}
 .bai-dim{color:var(--stone);font-style:italic}
+/* Behavior page: bad lamp, rhythm bars */
+.bai-card.bad{border-color:var(--red,var(--ember));background:color-mix(in srgb,var(--ember) 12%,transparent)}
+.bai-bars{display:flex;align-items:flex-end;gap:3px;height:64px;padding:.4rem .2rem;border:1px solid var(--line-solid);border-radius:8px}
+.bai-bars .bai-bar{flex:1;display:flex;align-items:flex-end;height:100%}
+.bai-bars .bai-bar i{display:block;width:100%;background:var(--gold);border-radius:2px 2px 0 0;min-height:3px}
 </style>
 </head>
 <body>
@@ -7472,7 +7477,7 @@ function lpHChartHover(ev){
  * ============================================================ */
 const baiState = { timer: null, live: true, data: null, names: null, status: "", feed: null, filter: "all", q: "" };
 
-const BAI_PAGES = { __bai_ov: "Overview", __bai_wars: "Wars & spots", __bai_feed: "Chronicle", __bai_council: "Councils & grudges" };
+const BAI_PAGES = { __bai_ov: "Overview", __bai_wars: "Wars & spots", __bai_feed: "Chronicle", __bai_council: "Councils & grudges", __bai_beh: "Behavior" };
 function baiIsPage(id){ return Object.prototype.hasOwnProperty.call(BAI_PAGES, id); }
 function baiActivePage(){ return baiIsPage(state.activeTab) ? state.activeTab : null; }
 
@@ -7694,6 +7699,60 @@ function baiPaint(id){
     });
     html += "</div>";
     if (baiState.feed) html += '<p class="bai-note">' + shownN + " of " + baiState.feed.length + " journal lines, newest first. Unnamed targets are monsters.</p>";
+  }
+  else if (id === "__bai_beh"){
+    const b = (d && d.behavior) || null;
+    if (!b){
+      html = "<p>No behavior analytics in the export — run a fresh gen-dashboard.py.</p>";
+    }
+    else {
+      const seen = b.seenBots || 1;
+      const actShare = Math.round((b.activeMedian || 0) / seen * 1000) / 10;
+      const lamp = (ok, warn) => ok ? "ok" : (warn ? "warn" : "bad");
+      const chip = (name, state, val) => '<div class="bai-card ' + (state === "ok" ? "" : state === "warn" ? "warn" : "warn bad") + '"><span>' + name + "</span><strong>" + val + "</strong></div>";
+      const stRhythm = lamp(actShare >= 10, actShare >= 4);
+      const stResp = b.lat95 == null ? "warn" : lamp(b.lat95 <= 10, b.lat95 <= 30);
+      const stGroup = b.disp50 == null ? "warn" : lamp(b.disp50 <= 2500 && (b.cohShare == null || b.cohShare >= 80), b.disp50 <= 4000);
+      const stSpread = lamp((b.top1Share || 0) <= 35 && (b.zergShare || 0) <= 25, (b.top1Share || 100) <= 50);
+      const stLearn = lamp((b.geoProven || 0) > 0, (b.geoEdges || 0) > 0);
+      const stEcon = lamp((b.adenaGini || 1) <= 0.6, (b.adenaGini || 1) <= 0.75);
+      const stLlm = lamp((b.llm.degradedPct || 100) <= 10, (b.llm.degradedPct || 100) <= 30);
+      html = "<h3>Traffic lights <span class='bai-dim'>(window " + baiNum(b.windowMin) + " min)</span></h3><div class='bai-kpi'>";
+      html += chip("Population rhythm", stRhythm, actShare + "% fighting") +
+        chip("Responsiveness", stResp, b.lat95 == null ? "no data" : baiNum(b.lat95) + "s p95") +
+        chip("Group coherence", stGroup, b.cohShare == null ? "?" : b.cohShare + "% tight") +
+        chip("Spread (no zerg)", stSpread, "top " + (b.top1Share == null ? "?" : b.top1Share) + "%") +
+        chip("Geo learning", stLearn, baiNum(b.geoProven) + "/" + baiNum(b.geoEdges) + " proven") +
+        chip("Bot economy", stEcon, "gini " + (b.adenaGini == null ? "?" : b.adenaGini)) +
+        chip("LLM health", stLlm, (b.llm.degradedPct == null ? "?" : b.llm.degradedPct) + "% degraded") +
+        chip("World inflation", "warn", (b.m0InflPct == null ? "?" : b.m0InflPct) + "%");
+      html += "</div>";
+      // rhythm bars
+      const mx = Math.max(1, ...(b.rhythm || []).map(r => r.n));
+      html += "<h3>PvP rhythm — bots in combat per 5 min</h3><div class='bai-bars'>";
+      (b.rhythm || []).forEach(r => {
+        html += '<div class="bai-bar" title="' + new Date(r.t).toLocaleTimeString() + ": " + r.n + ' bots"><i style="height:' + Math.max(4, Math.round(r.n / mx * 56)) + 'px"></i></div>';
+      });
+      html += "</div>";
+      html += "<h3>Distributions</h3><table><tr><th>Metric</th><th>Value</th><th>Reading</th></tr>";
+      const row = (k, v, note) => "<tr><td>" + k + "</td><td><b>" + v + "</b></td><td class='bai-dim'>" + note + "</td></tr>";
+      html += row("Counter-attack latency p50 / p95", (b.lat50 == null ? "—" : baiNum(b.lat50) + "s") + " / " + (b.lat95 == null ? "—" : baiNum(b.lat95) + "s") + " (n=" + baiNum(b.latN) + ")", "0s = robotic, minutes = dead brain; healthy seconds");
+      html += row("Party dispersion median", b.disp50 == null ? "—" : baiNum(Math.round(b.disp50)) + " units", "how tightly groups move together");
+      html += row("Goal changes / bot (median)", baiNum(b.goalMedian) + " / 2h", "0 = stagnant, very high = thrashing");
+      html += row("Kills concentrated on top victim", (b.zergShare == null ? "—" : b.zergShare + "%"), "zerg detector");
+      html += row("LLM cache hit", (b.llm.cachePct == null ? "—" : b.llm.cachePct + "%"), "token economy");
+      html += row("Adena gini over bots", b.adenaGini == null ? "—" : b.adenaGini, "includes broke newborns; alerts > 0.75");
+      html += row("m0 drift", (b.m0InflPct == null ? "—" : b.m0InflPct + "%"), "director history may span restarts");
+      html += "</table>";
+      html += "<h3>Zone occupancy, 2h</h3><table><tr><th>Anchor</th><th>Arrivals</th></tr>";
+      (b.zones || []).forEach(z => { html += "<tr><td>" + escapeHtml(baiSpot(z[0])) + "</td><td>" + baiNum(z[1]) + "</td></tr>"; });
+      html += "</table>";
+      html += "<h3>Proven geo routes</h3><table><tr><th>Edge</th><th>Passes</th><th>Fails</th></tr>";
+      (b.topEdges || []).forEach(e => { html += "<tr><td>" + escapeHtml(String(e[0]).replace("|", " \u2192 ")) + "</td><td>" + baiNum(e[1]) + "</td><td>" + baiNum(e[2]) + "</td></tr>"; });
+      html += "</table>";
+      if (!(b.topEdges || []).length) html += "<p class='bai-note'>No proven routes yet — the learner is young this run.</p>";
+      html += "<p class='bai-note'>Circadian activity waves are off by owner decision; the metric returns with activity windows.</p>";
+    }
   }
   else if (id === "__bai_council"){
     html = "<h3>Council decisions</h3><table><tr><th>Time</th><th>Clan</th><th>Point</th><th>Action</th><th>Verdict</th><th>Reason</th><th>Rationale</th></tr>";

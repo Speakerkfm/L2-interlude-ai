@@ -949,3 +949,8 @@ input:focus,select:focus{box-shadow:0 0 0 3px #d6b86e22}
 .bai-body td,.bai-body th{border:1px solid var(--line-solid);padding:.25rem .55rem;font-size:.88rem;text-align:left}
 .bai-body h3{color:var(--ink);font-size:1rem;margin:1rem 0 .3rem}
 .bai-dim{color:var(--stone);font-style:italic}
+/* Behavior page: bad lamp, rhythm bars */
+.bai-card.bad{border-color:var(--red,var(--ember));background:color-mix(in srgb,var(--ember) 12%,transparent)}
+.bai-bars{display:flex;align-items:flex-end;gap:3px;height:64px;padding:.4rem .2rem;border:1px solid var(--line-solid);border-radius:8px}
+.bai-bars .bai-bar{flex:1;display:flex;align-items:flex-end;height:100%}
+.bai-bars .bai-bar i{display:block;width:100%;background:var(--gold);border-radius:2px 2px 0 0;min-height:3px}

@@ -292,6 +292,151 @@ def build_payload():
     except Exception:
         pass
     payload["bossNames"] = boss_names
+    # ---- Wi 5.7 behavior analytics (owner request): everything below is
+    # computed from the journals the server already writes — no new probes.
+    try:
+        import math as _math
+        now_ms = int(datetime.now().timestamp() * 1000)
+        win = 2 * 3600 * 1000
+        # combat journal: pvp skill uses carry party + attacker coords
+        combat = []
+        cj = SERVER / "dist" / "game" / "log" / "BotAi-combat.jsonl"
+        if cj.exists():
+            for ln in cj.read_text(errors="ignore").strip().splitlines()[-200000:]:
+                try:
+                    e = json.loads(ln)
+                except Exception:
+                    continue
+                if e.get("type") == "SKILL_USE" and e.get("pvp"):
+                    combat.append(e)
+        combat = [e for e in combat if now_ms - e.get("ts", 0) < win]
+        # 1) population rhythm: share of bots with pvp combat per 5-min bucket
+        buckets = {}
+        for e in combat:
+            buckets.setdefault((e["ts"] // 300000) * 300000, set()).add(e.get("bot"))
+        rhythm = [{"t": k, "n": len(v)} for k, v in sorted(buckets.items())][-24:]
+        active_med = sorted(len(v) for v in buckets.values())
+        active_med = active_med[len(active_med) // 2] if active_med else 0
+        # 2) responsiveness: counter-attack latency per ordered pair
+        lat = []
+        by_pair = {}
+        for e in sorted(combat, key=lambda x: x["ts"]):
+            fwd = (e.get("botId"), e.get("targetId"))
+            back = by_pair.get((fwd[1], fwd[0]))
+            if back is not None and e["ts"] - back <= 120000:
+                lat.append(e["ts"] - back)
+            by_pair[fwd] = e["ts"]
+        lat.sort()
+        p = lambda a: (a[len(a) // 2] / 1000.0 if a else None, a[int(len(a) * .95)] / 1000.0 if a else None)
+        lat50, lat95 = p(lat)
+        # 3) group coherence: mean pairwise distance per party per minute
+        disp = []
+        pmin = {}
+        for e in combat:
+            if e.get("party"):
+                pmin.setdefault((e["party"], e["ts"] // 60000), []).append((e.get("bx", 0), e.get("by", 0)))
+        for members in pmin.values():
+            if len(members) < 2:
+                continue
+            ds = []
+            for i in range(len(members)):
+                for j in range(i + 1, len(members)):
+                    ds.append(abs(members[i][0] - members[j][0]) + abs(members[i][1] - members[j][1]))
+            disp.append(sum(ds) / len(ds))
+        disp.sort()
+        disp50 = disp[len(disp) // 2] if disp else None
+        coh_share = (sum(1 for d in disp if d < 3000) / len(disp) * 100) if disp else None
+        # 4) spread: zone occupancy + goal churn + zerg share of pvp kills
+        zones = {}
+        goals = {}
+        seen_bots = set()
+        kills_win = {}
+        ej = SERVER / "dist" / "game" / "log" / "BotAi-events.jsonl"
+        if ej.exists():
+            for ln in ej.read_text(errors="ignore").strip().splitlines()[-60000:]:
+                try:
+                    e = json.loads(ln)
+                except Exception:
+                    continue
+                if now_ms - e.get("ts", 0) > win:
+                    continue
+                t = e.get("type")
+                if t == "ZONE_ENTER" and e.get("note"):
+                    zones[e["note"]] = zones.get(e["note"], 0) + 1
+                elif t == "GOAL_CHANGE":
+                    goals[e.get("botId")] = goals.get(e.get("botId"), 0) + 1
+                elif t == "KILL":
+                    kills_win[e.get("targetId")] = kills_win.get(e.get("targetId"), 0) + 1
+                if t in ("KILL", "DEATH", "GOAL_CHANGE", "PURSUE_START"):
+                    seen_bots.add(e.get("botId"))
+        zone_total = sum(zones.values()) or 1
+        top1 = max(zones.values()) / zone_total * 100 if zones else None
+        kill_total = sum(kills_win.values()) or 1
+        zerg = max(kills_win.values()) / kill_total * 100 if kills_win else None
+        gmed = sorted(goals.values())
+        goal_med = gmed[len(gmed) // 2] if gmed else None
+        # 5) geo learning
+        edges = provent = 0
+        top_edges = []
+        # the learned store resolves the repo root first (Wi 5.6 fix)
+        gl = ROOT / "data" / "botai" / "geo-learned.json"
+        if not gl.exists():
+            gl = SERVER / "dist" / "game" / "data" / "botai" / "geo-learned.json"
+        if gl.exists():
+            rows = []
+            for ln in gl.read_text(errors="ignore").strip().splitlines():
+                try:
+                    r = json.loads(ln)
+                except Exception:
+                    continue
+                rows.append(r)
+                edges += 1
+                provent += 1 if r.get("passes", 0) > 0 else 0
+            top_edges = sorted(rows, key=lambda r: -r.get("passes", 0))[:5]
+        # 6) economy: adena gini over bots (living snapshot)
+        egini = None
+        try:
+            lpd = json.loads((SERVER / "dist" / "game" / "log" / "LivingPopulation.json").read_text(errors="ignore"))
+            vals = sorted(int(b.get("adena") or 0) for b in lpd.get("bots", []) if isinstance(b, dict))
+            if len(vals) > 10:
+                s = sum(vals)
+                if s > 0:
+                    n = len(vals)
+                    egini = (2 * sum((i + 1) * v for i, v in enumerate(vals)) / (n * s)) - (1 + 1.0 / n)
+        except Exception:
+            pass
+        # 7) LLM quality
+        lc = int(scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR)") or 0)
+        lch = int(scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND cache_hit=1") or 0)
+        ldeg = int(scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND degraded=1") or 0)
+        # 8) emergence: m0/wars series + population trend
+        series = []
+        dj2 = SERVER / "dist" / "game" / "log" / "BotAi-director.jsonl"
+        if dj2.exists():
+            for ln in dj2.read_text(errors="ignore").strip().splitlines()[-48:]:
+                try:
+                    r = json.loads(_jfix(ln))
+                    series.append({"m0": r.get("m0"), "wars": r.get("wars"), "gini": r.get("gini")})
+                except Exception:
+                    pass
+        m0_first = next((s["m0"] for s in series if s.get("m0")), None)
+        m0_last = series[-1].get("m0") if series else None
+        infl = ((m0_last - m0_first) / m0_first * 100) if (m0_first and m0_last) else None
+        payload["behavior"] = {
+            "windowMin": win // 60000, "activeMedian": active_med, "rhythm": rhythm,
+            "lat50": lat50, "lat95": lat95, "latN": len(lat),
+            "disp50": disp50, "cohShare": round(coh_share, 1) if coh_share is not None else None,
+            "zones": sorted(zones.items(), key=lambda kv: -kv[1])[:12], "top1Share": round(top1, 1) if top1 is not None else None,
+            "goalMedian": goal_med, "zergShare": round(zerg, 1) if zerg is not None else None,
+            "seenBots": len(seen_bots),
+            "geoEdges": edges, "geoProven": provent, "topEdges": [[r.get("edge"), r.get("passes"), r.get("fails")] for r in top_edges],
+            "adenaGini": round(egini, 3) if egini is not None else None,
+            "llm": {"calls": lc, "cachePct": round(lch / lc * 100, 1) if lc else None, "degradedPct": round(ldeg / lc * 100, 1) if lc else None},
+            "m0Series": [s.get("m0") for s in series][-24:], "m0InflPct": round(infl, 1) if infl is not None else None,
+            "warsSeries": [s.get("wars") for s in series][-24:],
+        }
+    except Exception:
+        pass
     kills = []
     ev = SERVER / "dist" / "game" / "log" / "BotAi-events.jsonl"
     if ev.exists():
