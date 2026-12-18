@@ -74,6 +74,23 @@ public class RbPlanTest
 		check("bench-expires", com.livingworlds.botai.director.RbPlan.benched("rb-25001", 10_000_000L + 3_601_000L, benched), "bench must expire after an hour");
 		check("bench-other-boss", com.livingworlds.botai.director.RbPlan.benched("rb-25002", 0L, benched), "other bosses are unaffected");
 
+		// F1 (Coreus episode): an assigned hunt outranks war-zone noise — the
+		// party sat in agony ENGAGE/pursue-lost cycles and never took a step.
+		check("f1-engage-overrides", com.livingworlds.botai.director.RbPlan.huntTravels(true, com.livingworlds.botai.layers.CombatState.ENGAGE), "assigned hunt must travel out of a war zone");
+		check("f1-idle-overrides", com.livingworlds.botai.director.RbPlan.huntTravels(true, com.livingworlds.botai.layers.CombatState.IDLE), "idle party travels to the boss");
+		check("f1-retreat-blocks", !com.livingworlds.botai.director.RbPlan.huntTravels(true, com.livingworlds.botai.layers.CombatState.RETREAT), "a bot fleeing for its life does not walk to a boss");
+		check("f1-dead-blocks", !com.livingworlds.botai.director.RbPlan.huntTravels(true, com.livingworlds.botai.layers.CombatState.DEAD), "a dead bot does not travel");
+		check("f1-no-hunt", !com.livingworlds.botai.director.RbPlan.huntTravels(false, com.livingworlds.botai.layers.CombatState.IDLE), "without an assignment nothing overrides the farm gate");
+
+		// F2: finish-pass outcomes. A dissolved party drops its hunt quietly
+		// (no bench); a boss slain by others closes the hunt WITHOUT credit.
+		check("f2-orphan-drop", com.livingworlds.botai.director.RbPlan.finish(false, false, false, false) == com.livingworlds.botai.director.RbPlan.HuntEnd.DROP_ORPHAN, "dissolved party -> quiet drop");
+		check("f2-orphan-drop-boss-dead", com.livingworlds.botai.director.RbPlan.finish(false, true, false, false) == com.livingworlds.botai.director.RbPlan.HuntEnd.DROP_ORPHAN, "orphan wins over boss-dead (no false credit)");
+		check("f2-kill-credit", com.livingworlds.botai.director.RbPlan.finish(true, true, false, true) == com.livingworlds.botai.director.RbPlan.HuntEnd.CREDIT_KILL, "engaged party gets the kill credit");
+		check("f2-kill-no-credit", com.livingworlds.botai.director.RbPlan.finish(true, true, false, false) == com.livingworlds.botai.director.RbPlan.HuntEnd.CLOSE_NO_CREDIT, "boss slain by others -> no credit for the assigned party");
+		check("f2-wipe", com.livingworlds.botai.director.RbPlan.finish(true, false, true, true) == com.livingworlds.botai.director.RbPlan.HuntEnd.WIPE_BENCH, "all-dead party wipes and benches the anchor");
+		check("f2-keep", com.livingworlds.botai.director.RbPlan.finish(true, false, false, true) == com.livingworlds.botai.director.RbPlan.HuntEnd.KEEP, "live party on a live boss keeps hunting");
+
 		System.out.println(_failures == 0 ? "RbPlanTest OK (0 failures)" : "RbPlanTest FAILED (" + _failures + ")");
 		if (_failures > 0)
 		{

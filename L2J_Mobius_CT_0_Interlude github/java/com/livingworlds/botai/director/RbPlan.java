@@ -25,8 +25,53 @@ public final class RbPlan
 	{
 	}
 
+	/** Finish-pass verdicts for a running hunt (F2, Coreus episode). */
+	public enum HuntEnd
+	{
+		CREDIT_KILL,
+		CLOSE_NO_CREDIT,
+		WIPE_BENCH,
+		DROP_ORPHAN,
+		KEEP
+	}
+
 	private RbPlan()
 	{
+	}
+
+	/**
+	 * F1 (Coreus episode, 2026-12-18): an assigned hunt outranks war-zone
+	 * noise — the party sat in agony ENGAGE/pursue-lost cycles for 15 min and
+	 * never took a step to its boss. Only survival states block the march:
+	 * RETREAT (fleeing for its life) and DEAD. Everything else — including a
+	 * chase of a lost farm target — yields to the hunt.
+	 */
+	public static boolean huntTravels(boolean huntAssigned, com.livingworlds.botai.layers.CombatState state)
+	{
+		return huntAssigned && (state != com.livingworlds.botai.layers.CombatState.RETREAT) && (state != com.livingworlds.botai.layers.CombatState.DEAD);
+	}
+
+	/**
+	 * F2: finish-pass outcome for a running hunt. A dissolved party (nobody
+	 * left in the hot roster) drops its hunt quietly — no bench, no kill
+	 * credit. A boss slain with no engagement from this party closes the hunt
+	 * without credit (someone else's kill must not decorate our log).
+	 */
+	public static HuntEnd finish(boolean partySeen, boolean bossDead, boolean allDead, boolean engaged)
+	{
+		if (!partySeen)
+		{
+			return HuntEnd.DROP_ORPHAN;
+		}
+		if (bossDead)
+		{
+			return engaged ? HuntEnd.CREDIT_KILL : HuntEnd.CLOSE_NO_CREDIT;
+		}
+		if (allDead)
+		{
+			return HuntEnd.WIPE_BENCH;
+		}
+		return HuntEnd.KEEP;
 	}
 
 	/**

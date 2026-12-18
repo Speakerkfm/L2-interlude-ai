@@ -678,30 +678,47 @@ public final class BotAiBootstrap
 						}
 					}
 				}
+				// F2 (Coreus episode, 2026-12-18): a dissolved party drops its
+				// hunt quietly; a boss slain by others closes it WITHOUT credit.
 				final boolean bossDead = hunt.epic() ? !epicAliveCheck(hunt) : !rbAliveCheck(hunt);
-				if (bossDead)
+				final boolean seen = partySeen(a.getKey());
+				switch (com.livingworlds.botai.director.RbPlan.finish(seen, bossDead, seen && partyAllDead(a.getKey()), _rbEngaged.contains(a.getKey())))
 				{
-					if (_warEvents != null)
-					{
-						final String killLeader = partyLeaderOf(a.getKey());
-						_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 3, hunt.name(), (hunt.epic() ? "epic-kill" : "rb-kill") + (killLeader == null ? "" : " by " + killLeader));
-					}
-					LOGGER.info("BotAi " + (hunt.epic() ? "epic-kill" : "rb-kill") + ": party=" + a.getKey() + " slew " + hunt.name() + " (" + hunt.anchorKey() + ")");
-					_rbLastEnd.put(a.getKey(), now);
-					it.remove();
-				}
-				else if (partyAllDead(a.getKey()))
-				{
-					if (_warEvents != null)
-					{
-						final String wipeLeader = partyLeaderOf(a.getKey());
-						_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-wipe" : "rb-wipe") + (wipeLeader == null ? "" : " by " + wipeLeader));
-					}
-					_rbBenched.put(hunt.anchorKey(), now + 3_600_000L);
-					_rbLastEnd.put(a.getKey(), now);
-					it.remove();
-					_rbEngaged.remove(a.getKey());
-					LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " wiped on " + hunt.anchorKey() + ", benched 1h");
+					case DROP_ORPHAN:
+						it.remove();
+						_rbEngaged.remove(a.getKey());
+						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " dissolved, hunt dropped (" + hunt.anchorKey() + ")");
+						break;
+					case CLOSE_NO_CREDIT:
+						it.remove();
+						_rbEngaged.remove(a.getKey());
+						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " closed, boss slain elsewhere (" + hunt.anchorKey() + ")");
+						break;
+					case CREDIT_KILL:
+						if (_warEvents != null)
+						{
+							final String killLeader = partyLeaderOf(a.getKey());
+							_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 3, hunt.name(), (hunt.epic() ? "epic-kill" : "rb-kill") + (killLeader == null ? "" : " by " + killLeader));
+						}
+						LOGGER.info("BotAi " + (hunt.epic() ? "epic-kill" : "rb-kill") + ": party=" + a.getKey() + " slew " + hunt.name() + " (" + hunt.anchorKey() + ")");
+						_rbLastEnd.put(a.getKey(), now);
+						it.remove();
+						_rbEngaged.remove(a.getKey());
+						break;
+					case WIPE_BENCH:
+						if (_warEvents != null)
+						{
+							final String wipeLeader = partyLeaderOf(a.getKey());
+							_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-wipe" : "rb-wipe") + (wipeLeader == null ? "" : " by " + wipeLeader));
+						}
+						_rbBenched.put(hunt.anchorKey(), now + 3_600_000L);
+						_rbLastEnd.put(a.getKey(), now);
+						it.remove();
+						_rbEngaged.remove(a.getKey());
+						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " wiped on " + hunt.anchorKey() + ", benched 1h");
+						break;
+					default:
+						break;
 				}
 			}
 			// assignment pass: lower-band RB spawns
@@ -1185,6 +1202,20 @@ public final class BotAiBootstrap
 				return;
 			}
 		}
+	}
+
+	/** F2: does any hot bot still carry this party key? A dissolved party orphans its hunt. */
+	private static boolean partySeen(long partyKey)
+	{
+		for (Map.Entry<Long, Player> e : hotBots().entrySet())
+		{
+			final Player p = e.getValue();
+			if ((p != null) && (LivingBotAdapter.partyKeyOf(p, e.getKey()) == partyKey))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static boolean partyAllDead(long partyKey)
@@ -2669,12 +2700,15 @@ public final class BotAiBootstrap
 					_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, next.ordinal()));
 				}
 			}
-			if (!peaceful || (_goal != com.livingworlds.botai.mind.Goal.FARM_SPOT))
+			// Wi 4.2/4.3 (§9.2): an assigned party hunts its boss instead of farming.
+			final Hunt hunt = _hunts.get(partyKeyOf(player, _id));
+			// F1 (Coreus episode, 2026-12-18): an assigned hunt outranks war-zone
+			// noise — pursue/engage cycles in agony starved the party's hunt to
+			// death; only RETREAT/DEAD still win (survival stays with the FSM).
+			if (!com.livingworlds.botai.director.RbPlan.huntTravels(hunt != null, t.state()) && (!peaceful || (_goal != com.livingworlds.botai.mind.Goal.FARM_SPOT)))
 			{
 				return;
 			}
-			// Wi 4.2/4.3 (§9.2): an assigned party hunts its boss instead of farming.
-			final Hunt hunt = _hunts.get(partyKeyOf(player, _id));
 			final com.livingworlds.botai.mind.Goal huntGoal = (hunt != null) && hunt.epic() ? com.livingworlds.botai.mind.Goal.EPIC_RUSH : com.livingworlds.botai.mind.Goal.RAID_BOSS;
 			if (hunt != null)
 			{
