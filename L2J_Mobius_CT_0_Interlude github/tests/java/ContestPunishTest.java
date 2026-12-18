@@ -33,6 +33,15 @@ public class ContestPunishTest
 		check("wrong target does not", !ContestPunish.huntedBy(556L, 77L, t0 + 60_000));
 		check("hunt expires", !ContestPunish.huntedBy(555L, 77L, t0 + 10 * 60_000 + 1));
 
+		// Location purge: an open hunt makes every foreign player on the hunted
+		// anchor a target for the holder party, until the window closes.
+		ContestPunish.clearForTest();
+		ContestPunish.huntLocation(77L, "ruins-of-agony-2", t0);
+		check("holder purges the location", ContestPunish.huntedHere("ruins-of-agony-2", 77L, t0 + 60_000));
+		check("other location is not purged", !ContestPunish.huntedHere("cruma-1", 77L, t0 + 60_000));
+		check("other party does not purge", !ContestPunish.huntedHere("ruins-of-agony-2", 78L, t0 + 60_000));
+		check("purge window closes", !ContestPunish.huntedHere("ruins-of-agony-2", 77L, t0 + 10 * 60_000 + 1));
+
 		// Withdraw bench: 3 weak withdrawals inside the window bench the anchor for everyone.
 		ContestPunish.clearForTest();
 		check("clean anchor not benched", !ContestPunish.withdrawBenched("ruins-of-agony-2", t0));

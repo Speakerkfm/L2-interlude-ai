@@ -2174,6 +2174,12 @@ public final class BotAiBootstrap
 					{
 						reason = HostilityReason.PK_HUNT;
 					}
+					// The same hunt is a location purge: every foreign player on
+					// the hunted anchor is fair game while the window is open.
+					if (com.livingworlds.botai.social.ContestPunish.huntedHere(_presenceAnchor, partyKeyOf(player, _id), System.currentTimeMillis()))
+					{
+						reason = HostilityReason.PK_HUNT;
+					}
 				}
 				if (reason == HostilityReason.NONE)
 				{
@@ -3321,7 +3327,10 @@ public final class BotAiBootstrap
 				if (com.livingworlds.botai.social.ContestPunish.shouldPunish(strengthRatio, Math::random))
 				{
 					com.livingworlds.botai.social.ContestPunish.hunt(claim.partyKey(), _id, now);
-					LOGGER.info("BotAi punish: holder party=" + claim.partyKey() + " puts bot=" + player.getName() + " (id=" + _id + ") to a PK hunt after a weak demand (ratio=" + String.format("%.2f", strengthRatio) + ") on " + anchorKey);
+					// Owner 2026-12-18: the hunt is a location purge — the holder
+					// party clears the whole anchor of foreign players.
+					com.livingworlds.botai.social.ContestPunish.huntLocation(claim.partyKey(), anchorKey, now);
+					LOGGER.info("BotAi punish: holder party=" + claim.partyKey() + " opens a purge hunt on " + anchorKey + " — first target bot=" + player.getName() + " (id=" + _id + ", ratio=" + String.format("%.2f", strengthRatio) + ")");
 				}
 			}
 		}

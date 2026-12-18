@@ -22,6 +22,8 @@ public final class ContestPunish
 {
 	/** holder party key -> (target bot id -> hunt expiry ms). */
 	private static final ConcurrentHashMap<Long, ConcurrentHashMap<Long, Long>> HUNTS = new ConcurrentHashMap<>();
+	/** holder party key -> (hunted anchor -> purge expiry ms). */
+	private static final ConcurrentHashMap<Long, ConcurrentHashMap<String, Long>> LOCATION_HUNTS = new ConcurrentHashMap<>();
 
 	/** anchor -> timestamps of recent weak withdrawals. */
 	private static final ConcurrentHashMap<String, java.util.ArrayDeque<Long>> WITHDRAWALS = new ConcurrentHashMap<>();
@@ -64,6 +66,27 @@ public final class ContestPunish
 		return (until != null) && (nowMs < until);
 	}
 
+	/**
+	 * Owner 2026-12-18: a punitive hunt is a location purge — every foreign
+	 * player standing on the hunted anchor is a target for the holder party.
+	 */
+	public static void huntLocation(long holderPartyKey, String anchor, long nowMs)
+	{
+		LOCATION_HUNTS.computeIfAbsent(holderPartyKey, k -> new ConcurrentHashMap<>()).put(anchor, nowMs + BotAiConfig.CONTEST_PUNISH_HUNT_MIN * 60_000L);
+	}
+
+	/** @return the holder party is purging this location right now. */
+	public static boolean huntedHere(String anchor, long holderPartyKey, long nowMs)
+	{
+		final ConcurrentHashMap<String, Long> hunts = LOCATION_HUNTS.get(holderPartyKey);
+		if (hunts == null)
+		{
+			return false;
+		}
+		final Long until = hunts.get(anchor);
+		return (until != null) && (nowMs < until);
+	}
+
 	public static void withdrawStrike(String anchor, long nowMs)
 	{
 		final java.util.ArrayDeque<Long> ts = WITHDRAWALS.computeIfAbsent(anchor, k -> new java.util.ArrayDeque<>());
@@ -92,6 +115,7 @@ public final class ContestPunish
 	public static void clearForTest()
 	{
 		HUNTS.clear();
+		LOCATION_HUNTS.clear();
 		WITHDRAWALS.clear();
 		BENCHED_UNTIL.clear();
 	}
