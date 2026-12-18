@@ -464,7 +464,11 @@ JSON_OUT = SERVER / "dist" / "game" / "log" / "BotAi-dashboard.json"
 def _export_json():
     JSON_OUT.parent.mkdir(parents=True, exist_ok=True)
     payload = build_payload()
-    JSON_OUT.write_text(json.dumps(payload, ensure_ascii=False))
+    # atomic: write_text truncates first and Live readers caught 0-byte
+    # windows (seen in the wild) — tmp + rename never exposes a torn file
+    tmp = JSON_OUT.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False))
+    tmp.replace(JSON_OUT)
     print(f"dashboard json: {JSON_OUT} ({JSON_OUT.stat().st_size} bytes)")
 
 
