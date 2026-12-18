@@ -1927,7 +1927,6 @@ public final class BotAiBootstrap
 		 * window, so the §9.7 event used to republish on every 500 ms scoring
 		 * pass — 1.08M publications and 60% of the event journal in 5 h.
 		 * Latch per (other bot, window): publish once, stay hostile all window. */
-		private final java.util.Map<Integer, Long> _ambushLatch = new java.util.concurrent.ConcurrentHashMap<>();
 		/** Wi 2.7: the anchor the party currently occupies (null = off-grid). */
 		private String _presenceAnchor;
 		private long _lastAnchorCheckMs;
@@ -2184,17 +2183,12 @@ public final class BotAiBootstrap
 			final long window = System.currentTimeMillis() / 60_000L;
 			if (com.livingworlds.botai.mind.AmbushRoll.triggers(aggression, advantage, risk, grudge, myLevel, theirLevel, tierGap, window + (_id & 0xFFFF)))
 			{
-				final Integer otherKey = Integer.valueOf(other.getObjectId());
-				final Long seenWindow = _ambushLatch.get(otherKey);
-				if ((seenWindow == null) || (seenWindow.longValue() != window))
-				{
-					if (_ambushLatch.size() > 64)
-					{
-						_ambushLatch.clear();
-					}
-					_ambushLatch.put(otherKey, Long.valueOf(window));
-					event(com.livingworlds.botai.events.BotEventType.AMBUSH_STARTED, other.getObjectId());
-				}
+				// 48h-soak follow-up: publishing the classification itself
+				// flooded the journal at newbie-farm density (88% of lines —
+				// pair-unique-per-window still explodes when 500 bots share a
+				// few zones). The journal gets the ambush only when it converts
+				// into a pursuit (see PURSUE_START below); the classification
+				// stays what it is — a scoring input.
 				return HostilityReason.AMBUSH;
 			}
 			return HostilityReason.NONE;
@@ -2270,6 +2264,11 @@ public final class BotAiBootstrap
 					_pursuitLogged = true;
 					LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " lost, chasing last seen position");
 					event(com.livingworlds.botai.events.BotEventType.PURSUE_START, _intendedTargetId);
+					// the ambush becomes a world fact only now that it moved
+					if ((_bestTarget != null) && (_bestTarget.hostility() == HostilityReason.AMBUSH))
+					{
+						event(com.livingworlds.botai.events.BotEventType.AMBUSH_STARTED, _intendedTargetId);
+					}
 				}
 			}
 			else if (_pursuing)
