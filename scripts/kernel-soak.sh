@@ -62,9 +62,13 @@ trap restore EXIT
 # PopulationSize must cover the full seed too: the module only manages (and
 # lets living-measure hot) at most PopulationSize bots — 474 seeds under a
 # 100 cap left 372 rows inert ("cold bots" on the owner's screen).
+# Owner decision (2026-12-18): cold ceiling 1000, hot ceiling 500 — the
+# 474 mature seed stays the PvP core; the engine births ~526 organic cold
+# rows up to the cap; living-measure may hot up to 500.
 baseline_from_head
-patch_ini "$MODULE_INI" PopulationSize "${HOT_BOTS:-474}"
-patch_ini "$MODULE_INI" BirthBatch "${HOT_BOTS:-474}"
+patch_ini "$MODULE_INI" PopulationSize "${COLD_BOTS:-1000}"
+patch_ini "$MODULE_INI" BirthBatch "${COLD_BOTS:-1000}"
+patch_ini "$MODULE_INI" HandoffMaxHotBots "${HOT_BOTS:-500}"
 patch_ini "$MODULE_INI" BirthIntervalMinutes 360
 patch_ini "$MODULE_INI" PhaseFile ""
 # Wi 4.5 stand: batch 500 (my speed patch) flips the whole seeded population
@@ -135,7 +139,7 @@ patch_ini "$MEASURE_INI" Enabled True
 patch_ini "$MEASURE_INI" Mode hot
 # Owner decision (2026-12-16 "расширим охват"): the whole seeded population
 # goes hot, not just the lowest 100 ids — encounter density across ALL anchors.
-patch_ini "$MEASURE_INI" Bots "${HOT_BOTS:-474}"
+patch_ini "$MEASURE_INI" Bots "${HOT_BOTS:-500}"
 patch_ini "$MEASURE_INI" Minutes "$MINUTES"
 patch_ini "$MEASURE_INI" ShutdownWhenDone False
 echo "kernel-soak: measure ini now: $(grep -E '^(Mode|Bots|Minutes|ShutdownWhenDone)' "$MEASURE_INI" | tr '\n' ' ')"
