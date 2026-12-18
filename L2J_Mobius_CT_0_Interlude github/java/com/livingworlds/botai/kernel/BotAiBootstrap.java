@@ -2648,10 +2648,16 @@ public final class BotAiBootstrap
 		 */
 		private Hunt huntFor(Player player)
 		{
-			Hunt hunt = _hunts.get(partyKeyOf(player, _id));
+			// Remove under the key the hunt was FOUND under: a plain member
+			// resolves the hunt by the leader's key, and removing by his own
+			// objectId missed the map entry — the abandon then re-logged on
+			// every tick (Lyror: 291 lines in one hour).
+			long key = partyKeyOf(player, _id);
+			Hunt hunt = _hunts.get(key);
 			if (hunt == null)
 			{
-				hunt = _hunts.get(player.getObjectId());
+				key = player.getObjectId();
+				hunt = _hunts.get(key);
 			}
 			if (hunt == null)
 			{
@@ -2660,9 +2666,11 @@ public final class BotAiBootstrap
 			final int members = (player.getParty() != null) && (player.getParty().getLeader() != null) ? player.getParty().getMemberCount() : 1;
 			if (!com.livingworlds.botai.director.RbPlan.carryHunt(members))
 			{
-				_hunts.remove(player.getObjectId());
-				_rbEngaged.remove(player.getObjectId());
-				LOGGER.info("BotAi rb-hunt: leader " + player.getName() + " broke below raid minimum (" + members + " members) — hunt abandoned");
+				if (_hunts.remove(key) != null)
+				{
+					_rbEngaged.remove(key);
+					LOGGER.info("BotAi rb-hunt: party of " + player.getName() + " broke below raid minimum (" + members + " members) — hunt abandoned");
+				}
 				return null;
 			}
 			return hunt;
