@@ -61,6 +61,9 @@ const load = (text) => {
   return f;
 };
 const AMOUNT = "DropAmountMultiplierByItemId:57", CHANCE = "DropChanceMultiplierByItemId:57";
+// the shipped 57 amount is stand-tunable (x10 in the debug stand) — this suite
+// verifies editor parse/patch logic, not the tuning, so read it from the file
+const shippedAmount = (original.match(/^DropAmountMultiplierByItemId = 57,(\d+);/m) || [])[1] || "1";
 
 console.log(">>> Adena rows on the Drops & Spoil page");
 {
@@ -73,9 +76,9 @@ console.log(">>> Adena rows on the Drops & Spoil page");
 console.log(">>> reading the 57 entry");
 {
   load(original);
-  check(getVal("Rates.ini", AMOUNT) === "1", "adena amount reads 1 from the shipped Rates.ini");
+  check(getVal("Rates.ini", AMOUNT) === shippedAmount, "adena amount reads " + shippedAmount + " from the shipped Rates.ini");
   check(getVal("Rates.ini", CHANCE) === "1", "adena chance reads 1 from the shipped Rates.ini");
-  check(savedVal("Rates.ini", AMOUNT) === "1" && !isModified("Rates.ini", AMOUNT), "an untouched entry is not modified");
+  check(savedVal("Rates.ini", AMOUNT) === shippedAmount && !isModified("Rates.ini", AMOUNT), "an untouched entry is not modified");
 }
 
 console.log(">>> writing the 57 entry");
@@ -85,14 +88,14 @@ console.log(">>> writing the 57 entry");
   setVal("Rates.ini", AMOUNT, "100");
   const listAfter = getVal("Rates.ini", "DropAmountMultiplierByItemId");
   check(getVal("Rates.ini", AMOUNT) === "100", "adena amount now reads 100");
-  check(listAfter === listBefore.replace(/^57,1;/, "57,100;"), "only the 57 entry changed (" + listAfter + ")");
+  check(listAfter === listBefore.replace(new RegExp("^57," + shippedAmount + ";"), "57,100;"), "only the 57 entry changed (" + listAfter + ")");
   check(isModified("Rates.ini", AMOUNT) && f.dirty, "the row and the file show as changed");
   const before = original.split("\n"), after = serializeIni(f).split("\n");
   const changed = after.filter((l, i) => l !== before[i]);
   check(changed.length === 1 && /^DropAmountMultiplierByItemId = 57,100;6656,1;/.test(changed[0]), "one line of Rates.ini changed");
   check(getVal("Rates.ini", CHANCE) === "1", "adena chance is untouched");
-  setVal("Rates.ini", AMOUNT, "1");
-  check(serializeIni(f) === original, "setting it back to 1 restores the file byte for byte");
+  setVal("Rates.ini", AMOUNT, shippedAmount);
+  check(serializeIni(f) === original, "setting it back restores the file byte for byte");
 }
 
 console.log(">>> blank, malformed and missing entries");
