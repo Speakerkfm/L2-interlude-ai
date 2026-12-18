@@ -1220,6 +1220,25 @@ public final class BotAiBootstrap
 		}
 		try
 		{
+			// Composition guard: the measure tool (test module, engine side)
+			// picks solo hunting bots with no level floor — with a 1000-bot
+			// cold population its 500 hot slots filled with level-1..9
+			// organics farming Gremlins while the mature seed sat cold.
+			// Cool live newborns; the loop below refills with mature hunters.
+			int evicted = 0;
+			for (Map.Entry<Long, Player> e : hotBots().entrySet())
+			{
+				final Player p = e.getValue();
+				if ((p != null) && (p.getLevel() < BotAiConfig.KEEP_WARM_MIN_LEVEL))
+				{
+					org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().setBotHot(p.getName(), false, msg -> LOGGER.warning("BotAi keep-warm: " + msg));
+					evicted++;
+				}
+			}
+			if (evicted > 0)
+			{
+				LOGGER.info("BotAi keep-warm: cooled " + evicted + " hot newborn(s) under level " + BotAiConfig.KEEP_WARM_MIN_LEVEL);
+			}
 			final java.util.Set<Long> hot = hotBots().keySet();
 			int rehot = 0;
 			try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();

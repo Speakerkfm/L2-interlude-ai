@@ -41,6 +41,12 @@ public class BotAiConfig
 	public static boolean COMBAT_JOURNAL = false;
 	/** Wi 2.9b stand keep-warm — re-hot cooled healthy rows so the roster holds. */
 	public static boolean STAND_KEEP_WARM = false;
+
+	/** 48h-soak composition guard: hot slots are for the mature world — a hot
+	 * newborn (organic birth under this level) is a wasted slot; keep-warm
+	 * cools it and refills with mature hunters. Symmetric with the heat-side
+	 * SQL filter (level>=17). */
+	public static int KEEP_WARM_MIN_LEVEL = 17;
 	/** P1: unresolved-fight watchdog — disengage beyond this many ms. */
 	public static long FIGHT_MAX_MS = 45_000L;
 	/** P1: pair cooldown after a stalemate disengage. */
@@ -279,6 +285,7 @@ public class BotAiConfig
 		EVENT_LOG_ENABLED = r.getBoolean("eventLogEnabled", EVENT_LOG_ENABLED);
 		COMBAT_JOURNAL = r.getBoolean("combatJournal", COMBAT_JOURNAL);
 		STAND_KEEP_WARM = r.getBoolean("standKeepWarm", STAND_KEEP_WARM);
+		KEEP_WARM_MIN_LEVEL = r.getInt("standKeepWarmMinLevel", KEEP_WARM_MIN_LEVEL);
 		FIGHT_MAX_MS = (long) (r.getDouble("fightMaxSec", FIGHT_MAX_MS / 1000.0) * 1000.0);
 		PAIR_COOLDOWN_MS = (long) (r.getDouble("pairCooldownMin", PAIR_COOLDOWN_MS / 60000.0) * 60000.0);
 		STAND_CLANS = r.getBoolean("standClans", STAND_CLANS);
