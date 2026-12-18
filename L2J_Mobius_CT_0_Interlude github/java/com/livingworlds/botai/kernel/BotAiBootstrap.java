@@ -3142,7 +3142,17 @@ public final class BotAiBootstrap
 					};
 					if ((_lastTravelPos != null) && (Math.abs(at[0] - _lastTravelPos[0]) + Math.abs(at[1] - _lastTravelPos[1]) < 150))
 					{
-						if (++_stuckStrikes >= 2)
+						// M12 (Orinnor carousel): a bot already AT its anchor is
+						// farming or waiting out a pull pause by choice — only a
+						// mid-journey standstill is a wedge. Without this the
+						// detector read every farm idle as "stuck" and the bot
+						// repicked across the map (46 fails / 10 min).
+						if (anchorDistance(player) <= 1000)
+						{
+							_stuckStrikes = 0;
+							_lastTravelPos = null;
+						}
+						else if (++_stuckStrikes >= 2)
 						{
 							// D5: a fresh repick needs its walk window — without
 							// this the handler re-fired every 500ms (104/min).
