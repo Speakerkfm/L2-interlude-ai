@@ -188,6 +188,7 @@ public class BotAiConfig
 	public static int CONTEST_PUNISH_HUNT_MIN = 10;
 	public static int CONTEST_WITHDRAW_BENCH_MIN = 10;
 	public static int CONTEST_WITHDRAW_BENCH_STRIKES = 3;
+	public static int CONTEST_WITHDRAW_MIGRATE = 3;
 	public static boolean RB_HUNT_ENABLED = true;
 	public static int RB_ANCHOR_RADIUS = 2000;
 	public static int RB_HUNT_MIN_MEMBERS = 3;
@@ -427,6 +428,7 @@ public class BotAiConfig
 		CONTEST_PUNISH_HUNT_MIN = r.getInt("contestPunishHuntMin", CONTEST_PUNISH_HUNT_MIN);
 		CONTEST_WITHDRAW_BENCH_MIN = r.getInt("contestWithdrawBenchMin", CONTEST_WITHDRAW_BENCH_MIN);
 		CONTEST_WITHDRAW_BENCH_STRIKES = r.getInt("contestWithdrawBenchStrikes", CONTEST_WITHDRAW_BENCH_STRIKES);
+		CONTEST_WITHDRAW_MIGRATE = r.getInt("contestWithdrawMigrate", CONTEST_WITHDRAW_MIGRATE);
 		RB_HUNT_ENABLED = r.getBoolean("rbHuntEnabled", RB_HUNT_ENABLED);
 		RB_ANCHOR_RADIUS = r.getInt("rbAnchorRadius", RB_ANCHOR_RADIUS);
 		RB_HUNT_MIN_MEMBERS = r.getInt("rbHuntMinMembers", RB_HUNT_MIN_MEMBERS);

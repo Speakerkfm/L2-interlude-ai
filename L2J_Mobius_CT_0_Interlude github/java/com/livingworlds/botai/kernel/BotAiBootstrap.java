@@ -1930,6 +1930,14 @@ public final class BotAiBootstrap
 		private final java.util.Set<String> _badAnchors = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	/** Owner 2026-12-18: next allowed eviction from a globally benched anchor (cooldown). */
 	private long _evictNextMs;
+	/** Sticky farm target (owner 2026-12-18): held until dead/gone, logged only on change. */
+	private volatile int _farmTargetId;
+	private volatile java.lang.ref.WeakReference<org.l2jmobius.gameserver.model.actor.instance.Monster> _farmTarget;
+	private volatile int _lastFarmLogId;
+	/** Chronic withdrawer (owner 2026-12-18): demands every ~10 min dodge the
+	 * 10-min global strike window forever; N personal withdrawals migrate the bot. */
+	private String _withdrawAnchor;
+	private int _withdrawCount;
 
 		/** 48h-soak fix: the ambush roll is deterministic inside its minute
 		 * window, so the §9.7 event used to republish on every 500 ms scoring
@@ -3346,6 +3354,23 @@ public final class BotAiBootstrap
 				// Owner 2026-12-18: every weak withdrawal strikes the anchor globally —
 				// repeated ones bench it for everyone for a while, diverting the stream.
 				com.livingworlds.botai.social.ContestPunish.withdrawStrike(anchorKey, now);
+				// Chronic withdrawer: personal counter survives the global strike
+				// window (Moris demanded every ~10 min forever, ratio 0.61 — never
+				// punished, never benched). N strikes -> migrate away for good.
+				if (anchorKey.equals(_withdrawAnchor))
+				{
+					_withdrawCount++;
+				}
+				else
+				{
+					_withdrawAnchor = anchorKey;
+					_withdrawCount = 1;
+				}
+				if (_withdrawCount >= BotAiConfig.CONTEST_WITHDRAW_MIGRATE)
+				{
+					_withdrawCount = 0;
+					LOGGER.info("BotAi travel: bot=" + player.getName() + " is a chronic withdrawer of " + anchorKey + " — migrating");
+				}
 				repickAnchor(player);
 				// Owner 2026-12-18: the holder may answer a weak demand with a punitive PK hunt.
 				if (com.livingworlds.botai.social.ContestPunish.shouldPunish(strengthRatio, Math::random))
@@ -3376,6 +3401,20 @@ public final class BotAiBootstrap
 			{
 				return;
 			}
+			// Owner 2026-12-18: sticky farm target — "first visible" rescanned
+			// every reeval flipped targets several times a second (goal thrash).
+			if ((_farmTargetId != 0) && (_farmTarget != null))
+			{
+				final var m = _farmTarget.get();
+				if ((m != null) && !m.isDead() && (player.calculateDistance2D(m) < 3000))
+				{
+					player.setTarget(m);
+					player.getAI().setIntention(Intention.ATTACK, m);
+					return;
+				}
+				_farmTargetId = 0;
+				_farmTarget = null;
+			}
 			final var found = new org.l2jmobius.gameserver.model.actor.instance.Monster[1];
 			World.getInstance().forEachVisibleObjectInRange(player, org.l2jmobius.gameserver.model.actor.instance.Monster.class, 2500, m -> {
 				if (!m.isDead() && !m.isRaid() && (found[0] == null))
@@ -3385,7 +3424,13 @@ public final class BotAiBootstrap
 			});
 			if (found[0] != null)
 			{
-				LOGGER.info("BotAi goal: bot=" + player.getName() + " farms " + found[0].getName());
+				_farmTargetId = found[0].getObjectId();
+				_farmTarget = new java.lang.ref.WeakReference<>(found[0]);
+				if (found[0].getObjectId() != _lastFarmLogId)
+				{
+					_lastFarmLogId = found[0].getObjectId();
+					LOGGER.info("BotAi goal: bot=" + player.getName() + " farms " + found[0].getName());
+				}
 				player.setTarget(found[0]);
 				player.getAI().setIntention(Intention.ATTACK, found[0]);
 			}
