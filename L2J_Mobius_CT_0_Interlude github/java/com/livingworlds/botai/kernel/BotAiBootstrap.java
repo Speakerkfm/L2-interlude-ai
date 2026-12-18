@@ -1251,7 +1251,7 @@ public final class BotAiBootstrap
 			_botDemoteAt.values().removeIf(at -> at < benchFloor);
 			try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
 				java.sql.Statement st = c.createStatement();
-				java.sql.ResultSet rs = st.executeQuery("SELECT id, name FROM living_population_bots WHERE activity='hunting' AND zone IS NOT NULL AND level>=17 ORDER BY id"))
+				java.sql.ResultSet rs = st.executeQuery("SELECT id, name FROM living_population_bots WHERE zone IS NOT NULL AND level>=17 AND (name LIKE 'Seed%' OR activity='hunting') ORDER BY CASE WHEN name LIKE 'Seed%' THEN 0 ELSE 1 END, id"))
 			{
 				while ((rehot < 25) && rs.next())
 				{
@@ -2695,10 +2695,15 @@ public final class BotAiBootstrap
 				else if ((now - _travelCheckMs) >= 3000L)
 				{
 					_travelCheckMs = now;
-					if ((_geoHealer != null) && !player.isInCombat())
-					{
-						_geoHealer.observe((int) _id, player.getX(), player.getY(), player.getZ(), true, now);
-					}
+				if ((_geoHealer != null) && !player.isInCombat())
+				{
+					// Wi 5.7 fix: the flag must be the engine's own move
+					// intention. Hardcoded true made every stationary
+					// non-combat bot (farm wait, REGROUP, GK cooldown) look
+					// stuck: 8 strikes -> teleport/demote churn. A bot the
+					// engine is NOT moving is idle by choice, not stuck.
+					_geoHealer.observe((int) _id, player.getX(), player.getY(), player.getZ(), player.isMoving(), now);
+				}
 					final int[] at =
 					{
 						player.getX(), player.getY(), player.getZ()

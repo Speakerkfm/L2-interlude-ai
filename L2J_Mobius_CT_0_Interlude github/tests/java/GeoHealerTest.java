@@ -25,7 +25,7 @@ public class GeoHealerTest
 		final int MIN_DELTA = 150;
 		final int SPOT_TTL = 30; // мин
 		final int BENCH_RETRY = 30; // мин
-		final var h = new GeoHealer(WINDOW, MIN_DELTA, SPOT_TTL, BENCH_RETRY);
+		final var h = new GeoHealer(WINDOW, MIN_DELTA, SPOT_TTL, BENCH_RETRY, 8);
 		final long t0 = 1_700_000_000_000L;
 
 		// 1) стояние в travel -> страйк -> NUDGE
@@ -50,10 +50,10 @@ public class GeoHealerTest
 		}
 		check("moving-noop", h.pollAction(3, t0 + (WINDOW * 2 + 1) * 1000L) == GeoAction.NOOP, "moving bot is not stuck");
 
-		// 4) эскалация: 3+ страйка -> TELEPORT_SAFE, 5+ -> DEMOTE
+		// 4) эскалация: 3+ страйка -> TELEPORT_SAFE, 8+ -> DEMOTE
 		GeoAction a3 = GeoAction.NOOP;
-		GeoAction a5 = GeoAction.NOOP;
-		for (int round = 2; round <= 6; round++)
+		GeoAction a8 = GeoAction.NOOP;
+		for (int round = 2; round <= 9; round++)
 		{
 			final long rt = t0 + round * 60_000L;
 			for (int i = 0; i <= WINDOW; i++)
@@ -65,13 +65,13 @@ public class GeoHealerTest
 			{
 				a3 = a;
 			}
-			if (round == 5)
+			if (round == 8)
 			{
-				a5 = a;
+				a8 = a;
 			}
 		}
 		check("escalate-teleport", a3 == GeoAction.TELEPORT_SAFE, "strike 3 must TELEPORT_SAFE, got " + a3);
-		check("escalate-demote", a5 == GeoAction.DEMOTE, "strike 5 must DEMOTE, got " + a5);
+		check("escalate-demote", a8 == GeoAction.DEMOTE, "strike 8 must DEMOTE, got " + a8);
 
 		// 5) чёрный список клеток: 3 разных бота в одной клетке
 		final long bt = t0 + 10 * 60_000L;
