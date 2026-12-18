@@ -53,6 +53,29 @@ public class GeoLearnedTest
 		g2.expireBlocked(0); // everything older than now=0 -> expired
 		check("blocked expires by TTL", !g2.edgeBlocked("b", "c", 3));
 
+		// stuck cells (stage 1): strikes -> blocked, TTL decay, persistence
+		long now = System.currentTimeMillis();
+		g.stuckStrike(1073, 890, now);
+		g.stuckStrike(1073, 890, now);
+		check("stuck cell needs 3 strikes", !g.stuckBlocked(1073, 890, now, 60_000L));
+		g.stuckStrike(1073, 890, now);
+		check("stuck cell blocked at 3", g.stuckBlocked(1073, 890, now, 60_000L));
+		check("stuck cell blocked is ttl-bounded", !g.stuckBlocked(1073, 890, now + 120_000L, 60_000L));
+
+		// learned escapes (stage 2): best vector wins, survives roundtrip
+		check("no escape for unknown cell", g.bestEscape(1073, 890) == null);
+		g.escapeFreed(1073, 890, 256, -128);
+		g.escapeFreed(1073, 890, 256, -128);
+		g.escapeFreed(1073, 890, -300, 20);
+		int[] esc = g.bestEscape(1073, 890);
+		check("best escape vector wins", esc != null && esc[0] == 256 && esc[1] == -128);
+
+		g.save(tmp);
+		GeoLearned g3 = new GeoLearned();
+		g3.load(tmp);
+		check("json roundtrip keeps stuck cells", g3.stuckBlocked(1073, 890, now, 60_000L));
+		check("json roundtrip keeps escapes", g3.bestEscape(1073, 890) != null && g3.bestEscape(1073, 890)[0] == 256);
+
 		System.out.println(failures == 0 ? "ALL OK" : "FAILED: " + failures);
 		System.exit(failures == 0 ? 0 : 1);
 	}

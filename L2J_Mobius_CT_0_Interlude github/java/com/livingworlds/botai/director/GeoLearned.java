@@ -45,9 +45,24 @@ public final class GeoLearned
 		}
 	}
 
+	private static final class Stuck
+	{
+		int strikes = 0;
+		long lastMs = 0;
+	}
+
+	private static final class Escape
+	{
+		int frees = 0;
+	}
+
 	private final Map<String, Edge> _edges = new HashMap<>();
 	/** anchor -> arrival cells (x,y kept as longs) for EMA drift. */
 	private final Map<String, List<long[]>> _arrivals = new HashMap<>();
+	/** "cx|cy" -> strikes (512-cell identity, objects = trees/fences pockets). */
+	private final Map<String, Stuck> _stuck = new HashMap<>();
+	/** "cx|cy>dx,dy" -> times this displacement freed a wedged bot. */
+	private final Map<String, Escape> _escapes = new HashMap<>();
 
 	public void load(Path file)
 	{
@@ -83,6 +98,19 @@ public final class GeoLearned
 					_arrivals.computeIfAbsent(anchor, k -> new ArrayList<>()).add(new long[]
 					{ x, y });
 				}
+				else if (line.contains("\"stuck\":\""))
+				{
+					final Stuck s = new Stuck();
+					s.strikes = Integer.parseInt(extract(line, "\"strikes\":", ","));
+					s.lastMs = Long.parseLong(extract(line, "\"last\":", "}"));
+					_stuck.put(extract(line, "\"stuck\":\"", "\""), s);
+				}
+				else if (line.contains("\"esc\":\""))
+				{
+					final Escape e = new Escape();
+					e.frees = Integer.parseInt(extract(line, "\"frees\":", "}"));
+					_escapes.put(extract(line, "\"esc\":\"", "\""), e);
+				}
 			}
 		}
 		catch (IOException ignored)
@@ -112,6 +140,16 @@ public final class GeoLearned
 			{
 				sb.append("{\"arrival\":\"").append(a.getKey()).append("\",\"x\":").append(cell[0]).append(",\"y\":").append(cell[1]).append("}\n");
 			}
+		}
+		final TreeMap<String, Stuck> sortedS = new TreeMap<>(_stuck);
+		for (Map.Entry<String, Stuck> s : sortedS.entrySet())
+		{
+			sb.append("{\"stuck\":\"").append(s.getKey()).append("\",\"strikes\":").append(s.getValue().strikes).append(",\"last\":").append(s.getValue().lastMs).append("}\n");
+		}
+		final TreeMap<String, Escape> sortedE = new TreeMap<>(_escapes);
+		for (Map.Entry<String, Escape> e : sortedE.entrySet())
+		{
+			sb.append("{\"esc\":\"").append(e.getKey()).append("\",\"frees\":").append(e.getValue().frees).append("}\n");
 		}
 		try
 		{
@@ -176,6 +214,50 @@ public final class GeoLearned
 	{
 		_arrivals.computeIfAbsent(anchor, k -> new ArrayList<>()).add(new long[]
 		{ x, y });
+	}
+
+	/** Stage 1: a bot wedged in this 512-cell — strikes persist across runs. */
+	public void stuckStrike(int cx, int cy, long nowMs)
+	{
+		final Stuck s = _stuck.computeIfAbsent(cx + "|" + cy, k -> new Stuck());
+		s.strikes++;
+		s.lastMs = nowMs;
+	}
+
+	/** True when 3+ strikes landed recently — reject nudge targets here.
+	 * nowMs is explicit (the healer convention) so tests can use synthetic time. */
+	public boolean stuckBlocked(int cx, int cy, long nowMs, long ttlMs)
+	{
+		final Stuck s = _stuck.get(cx + "|" + cy);
+		return (s != null) && (s.strikes >= 3) && ((nowMs - s.lastMs) < ttlMs);
+	}
+
+	/** Stage 2: displacement (dx,dy) freed a wedged bot at this cell. */
+	public void escapeFreed(int cx, int cy, int dx, int dy)
+	{
+		_escapes.computeIfAbsent(cx + "|" + cy + ">" + dx + "," + dy, k -> new Escape()).frees++;
+	}
+
+	/** The displacement that freed the most bots at this cell, or null. */
+	public int[] bestEscape(int cx, int cy)
+	{
+		final String prefix = cx + "|" + cy + ">";
+		int[] best = null;
+		int bestFrees = 0;
+		for (Map.Entry<String, Escape> e : _escapes.entrySet())
+		{
+			if (e.getKey().startsWith(prefix) && (e.getValue().frees > bestFrees))
+			{
+				final String vec = e.getKey().substring(prefix.length());
+				final int comma = vec.indexOf(',');
+				best = new int[]
+				{
+					Integer.parseInt(vec.substring(0, comma)), Integer.parseInt(vec.substring(comma + 1))
+				};
+				bestFrees = e.getValue().frees;
+			}
+		}
+		return best;
 	}
 
 	/** EMA drift of the anchor target toward the median arrival cell. */

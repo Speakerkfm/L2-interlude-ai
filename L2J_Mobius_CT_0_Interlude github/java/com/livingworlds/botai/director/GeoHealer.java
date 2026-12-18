@@ -24,6 +24,7 @@ public class GeoHealer
 	private final long _spotTtlMs;
 	private final long _benchRetryMs;
 	private final int _demoteStrikes;
+	private final GeoLearned _learned;
 
 	private static final class Obs
 	{
@@ -46,11 +47,18 @@ public class GeoHealer
 
 	public GeoHealer(int stuckWindowSec, int minDelta, int spotBlacklistMin, int anchorBenchRetryMin, int demoteStrikes)
 	{
+		this(stuckWindowSec, minDelta, spotBlacklistMin, anchorBenchRetryMin, demoteStrikes, null);
+	}
+
+	/** learned != null -> stuck strikes also persist into the learned-geo store. */
+	public GeoHealer(int stuckWindowSec, int minDelta, int spotBlacklistMin, int anchorBenchRetryMin, int demoteStrikes, GeoLearned learned)
+	{
 		_windowMs = stuckWindowSec * 1000L;
 		_minDelta = minDelta;
 		_spotTtlMs = spotBlacklistMin * 60_000L;
 		_benchRetryMs = anchorBenchRetryMin * 60_000L;
 		_demoteStrikes = Math.max(3, demoteStrikes);
+		_learned = learned;
 	}
 
 	/** Фидер позиций из тика ядра. */
@@ -115,6 +123,11 @@ public class GeoHealer
 		if (c.strikes >= 3)
 		{
 			c.untilMs = nowMs + _spotTtlMs;
+		}
+		if (_learned != null)
+		{
+			// stage 1: the cell identity is shared with GeoLearned (512 units)
+			_learned.stuckStrike(x / CELL, y / CELL, nowMs);
 		}
 	}
 

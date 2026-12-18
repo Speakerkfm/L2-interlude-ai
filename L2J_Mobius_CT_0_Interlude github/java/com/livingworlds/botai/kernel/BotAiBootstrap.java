@@ -363,7 +363,7 @@ public final class BotAiBootstrap
 		}, 60, 60, TimeUnit.SECONDS);
 		if (BotAiConfig.GEO_HEALER_ENABLED)
 		{
-			_geoHealer = new com.livingworlds.botai.director.GeoHealer(BotAiConfig.GEO_STUCK_WINDOW_SEC, BotAiConfig.GEO_STUCK_MIN_DELTA, BotAiConfig.GEO_SPOT_BLACKLIST_MIN, BotAiConfig.ANCHOR_BENCH_RETRY_MIN, BotAiConfig.GEO_DEMOTE_STRIKES);
+			_geoHealer = new com.livingworlds.botai.director.GeoHealer(BotAiConfig.GEO_STUCK_WINDOW_SEC, BotAiConfig.GEO_STUCK_MIN_DELTA, BotAiConfig.GEO_SPOT_BLACKLIST_MIN, BotAiConfig.ANCHOR_BENCH_RETRY_MIN, BotAiConfig.GEO_DEMOTE_STRIKES, _geoLearned);
 			_exporter.scheduleWithFixedDelay(GeoHealerPass.INSTANCE, BotAiConfig.GEO_HEALER_PERIOD_SEC, BotAiConfig.GEO_HEALER_PERIOD_SEC, TimeUnit.SECONDS);
 			LOGGER.info("BotAi geo: healer on (period " + BotAiConfig.GEO_HEALER_PERIOD_SEC + "s, window " + BotAiConfig.GEO_STUCK_WINDOW_SEC + "s)");
 		}
@@ -1912,6 +1912,15 @@ public final class BotAiBootstrap
 		private long _lastMoveToMs;
 		/** Wi 4.10: last GK-jump (anti-cycle cooldown). */
 		private long _lastGkMs;
+		/** Wi 5.6: travel leg origin — proves the edge on arrival (real ms). */
+		private String _travelLegFrom;
+		private long _travelLegStartMs;
+		private boolean _travelLegGk;
+		/** Wi 5.6 s2: pending micro-escape awaiting its freed-confirmation. */
+		private int[] _lastEscVec;
+		private long _lastEscAt;
+		private int _lastEscX;
+		private int _lastEscY;
 		private final java.util.Set<String> _badAnchors = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
 		/** 48h-soak fix: the ambush roll is deterministic inside its minute
@@ -2747,9 +2756,28 @@ public final class BotAiBootstrap
 				_pkPatrolAnchor = null;
 				LOGGER.info("BotAi pk-patrol: bot=" + player.getName() + " returns to farming");
 			}
+			// Wi 5.6 fix: the success side of geo-learning — a finished leg
+			// proves its edge with the REAL travel time and the arrival cell
+			// feeds the anchor EMA drift. GK/teleport legs prove nothing about
+			// walkability, so they record the arrival only.
+			if ((anchorDistance(player) <= 1500) && (_travelLegFrom != null) && (_anchor != null) && (_geoLearned != null))
+			{
+				if (!_travelLegGk && !_travelLegFrom.equals(_anchor.name()) && ((now - _travelLegStartMs) < 30 * 60_000L))
+				{
+					_geoLearned.edgeSucceeded(_travelLegFrom, _anchor.name(), now - _travelLegStartMs);
+				}
+				_geoLearned.arrival(_anchor.name(), player.getX(), player.getY());
+				_travelLegFrom = null;
+			}
 			// travel when far from the anchor; farm the nearest monster when on it
 			if (anchorDistance(player) > 1500)
 			{
+				if (_travelLegFrom == null)
+				{
+					_travelLegFrom = nearestAnchorName(player.getX(), player.getY());
+					_travelLegStartMs = now;
+					_travelLegGk = false;
+				}
 				if ((now - _travelLoggedMs) > 60_000L)
 				{
 					_travelLoggedMs = now;
@@ -2759,6 +2787,21 @@ public final class BotAiBootstrap
 				// bench the anchor for this bot and trigger a re-pick.
 				// A fighting bot stands still by design: never accrue stuck
 				// strikes in combat (the 4h run benched all 79 anchors this way).
+				// Wi 5.6 s2: credit the escape vector once the bot actually
+				// moves away from the wedge point (90s confirmation window).
+				if (_lastEscVec != null)
+				{
+					if ((now - _lastEscAt) > 90_000L)
+					{
+						_lastEscVec = null; // window closed, no credit
+					}
+					else if ((Math.abs(player.getX() - _lastEscX) + Math.abs(player.getY() - _lastEscY)) > 200)
+					{
+						_geoLearned.escapeFreed(_lastEscVec[0], _lastEscVec[1], _lastEscVec[2], _lastEscVec[3]);
+						LOGGER.info("BotAi geo: escape freed bot=" + player.getName() + " (vec " + _lastEscVec[2] + "," + _lastEscVec[3] + ")");
+						_lastEscVec = null;
+					}
+				}
 				if (player.isInCombat())
 				{
 					_stuckStrikes = 0;
@@ -2826,7 +2869,9 @@ public final class BotAiBootstrap
 									if (hop != null)
 									{
 										LOGGER.info("BotAi travel: bot=" + player.getName() + " route " + String.join("->", route));
-										_geoLearned.edgeSucceeded(route.get(0), route.get(1), 60_000L);
+										// teleport hops prove nothing about walkability —
+										// the edge only earns its pass on a walked arrival
+										_travelLegGk = true;
 										player.teleToLocation(new Location(hop.x(), hop.y(), hop.z()), false);
 										return;
 									}
@@ -2843,6 +2888,7 @@ public final class BotAiBootstrap
 							// loops (6918 jumps/10min in the first smoke). The
 							// 60s cooldown breaks any residual cycle.
 							_lastGkMs = now;
+							_travelLegGk = true;
 							final int j = ((int) (_id % 5) - 2) * 120;
 							player.teleToLocation(new Location(_anchor.x() + j, _anchor.y() - j, _anchor.z()), false);
 							LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps to " + bad + " (" + (long) dist + " units, no foot path)");
@@ -2876,9 +2922,8 @@ public final class BotAiBootstrap
 			farmNearestMonster(player);
 		}
 
-		/** Wi 2.9: pick a fresh anchor, excluding the ones this bot (or the run) gave up on.
-		 * @return false when no alternative exists for this level — farm in place. */
-		/** Wi 4.10 GeoHealer NUDGE: fresh anchor + fresh path attempt. */
+		/** Wi 4.10 GeoHealer NUDGE; Wi 5.6 s2: a real micro-displacement first —
+		 * repicking the goal leaves a physically wedged bot in its pocket. */
 		private void geoNudge()
 		{
 			final Player player = hotBots().get(_id);
@@ -2888,11 +2933,104 @@ public final class BotAiBootstrap
 			}
 			_stuckStrikes = 0;
 			_lastTravelPos = null;
+			if (geoMicroEscape(player))
+			{
+				return; // freed by displacement; the MOVE_TO loop retries the same anchor
+			}
 			if (!repickAnchor(player))
 			{
 				farmNearestMonster(player);
 			}
 			LOGGER.info("BotAi geo: nudge bot=" + player.getName());
+		}
+
+		/** Wi 5.6 s2: learned escape vector first, then 8 compass candidates in
+		 * non-blacklisted cells; getValidLocation validates Z. The >100-unit
+		 * guard rejects the "cell beside the player" degenerate result (the
+		 * 6918-jump lesson). */
+		private boolean geoMicroEscape(Player player)
+		{
+			if (_geoLearned == null)
+			{
+				return false;
+			}
+			final int cx = player.getX() / 512;
+			final int cy = player.getY() / 512;
+			final int[][] cands = new int[17][];
+			int n = 0;
+			final int[] learned = _geoLearned.bestEscape(cx, cy);
+			if (learned != null)
+			{
+				cands[n++] = learned;
+			}
+			final int[][] dirs =
+			{
+				{
+					1, 0
+				},
+				{
+					-1, 0
+				},
+				{
+					0, 1
+				},
+				{
+					0, -1
+				},
+				{
+					1, 1
+				},
+				{
+					1, -1
+				},
+				{
+					-1, 1
+				},
+				{
+					-1, -1
+				}
+			};
+			for (int k = 0; (k < 2) && (n < cands.length); k++)
+			{
+				final int len = (k == 0) ? 256 : 512;
+				for (int[] d : dirs)
+				{
+					if (n >= cands.length)
+					{
+						break;
+					}
+					cands[n++] = new int[]
+					{
+						d[0] * len, d[1] * len
+					};
+				}
+			}
+			for (int i = 0; i < n; i++)
+			{
+				final int dx = cands[i][0];
+				final int dy = cands[i][1];
+				final int tx = player.getX() + dx;
+				final int ty = player.getY() + dy;
+				if (_geoLearned.stuckBlocked(tx / 512, ty / 512, System.currentTimeMillis(), BotAiConfig.GEO_STUCK_TTL_MIN * 60_000L))
+				{
+					continue; // known wedge — do not jump out of one tree into the next
+				}
+				final Location valid = GeoEngine.getInstance().getValidLocation(player, new Location(tx, ty, player.getZ()));
+				if ((valid != null) && (Math.abs(valid.getX() - player.getX()) + Math.abs(valid.getY() - player.getY()) > 100))
+				{
+					_lastEscX = player.getX();
+					_lastEscY = player.getY();
+					player.teleToLocation(valid, false);
+					_lastEscVec = new int[]
+					{
+						cx, cy, dx, dy
+					};
+					_lastEscAt = System.currentTimeMillis();
+					LOGGER.info("BotAi geo: escape bot=" + player.getName() + " cell=" + cx + "|" + cy + " vec=" + dx + "," + dy + ((i == 0) && (learned != null) ? " (learned)" : ""));
+					return true;
+				}
+			}
+			return false;
 		}
 
 		/** Wi 4.10 GeoHealer TELEPORT_SAFE: jump to a valid cell near the anchor. */
@@ -2904,7 +3042,11 @@ public final class BotAiBootstrap
 				return;
 			}
 			final Location dest = _anchor == null ? new Location(player.getX(), player.getY(), player.getZ()) : new Location(_anchor.x(), _anchor.y(), _anchor.z());
-			final Location valid = GeoEngine.getInstance().getValidLocation(player, dest);
+			Location valid = GeoEngine.getInstance().getValidLocation(player, dest);
+			if ((valid != null) && (_geoLearned != null) && _geoLearned.stuckBlocked(valid.getX() / 512, valid.getY() / 512, System.currentTimeMillis(), BotAiConfig.GEO_STUCK_TTL_MIN * 60_000L))
+			{
+				valid = dest; // resolved into a known wedge — the anchor's own cell beats it
+			}
 			player.teleToLocation(valid, false);
 			_stuckStrikes = 0;
 			_lastTravelPos = null;

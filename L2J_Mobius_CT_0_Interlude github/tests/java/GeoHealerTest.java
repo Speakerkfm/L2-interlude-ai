@@ -93,6 +93,22 @@ public class GeoHealerTest
 		check("anchor-bench-active", h.anchorBenchActive("tower-of-insolence-8", benchedAt, benchedAt + 60_000L), "bench active right after benching");
 		check("anchor-bench-retry", !h.anchorBenchActive("tower-of-insolence-8", benchedAt, benchedAt + (BENCH_RETRY + 1) * 60_000L), "bench must lift after retry TTL");
 
+		// 7) Wi 5.6 s1: страйки клетки персистятся в learned-стор (512-identity);
+		// клетка набирает страйки только с NUDGE-эскалаций (1-2 на бота) —
+		// два бота в одной клетке дают 4 страйка.
+		final com.livingworlds.botai.director.GeoLearned learned = new com.livingworlds.botai.director.GeoLearned();
+		final GeoHealer h2 = new GeoHealer(WINDOW, MIN_DELTA, SPOT_TTL, BENCH_RETRY, 8, learned);
+		for (int bot = 0; bot < 2; bot++)
+		{
+			for (int i = 0; i < 2; i++)
+			{
+				h2.observe(77 + bot, 200_000, 200_000, 0, true, t0 + (bot * 4 + i) * (WINDOW + 1) * 1000L);
+				h2.pollAction(77 + bot, t0 + (bot * 4 + i) * (WINDOW + 1) * 1000L + WINDOW * 1000L + 1);
+			}
+		}
+		check("strikes-persist-to-learned", learned.stuckBlocked(200_000 / 512, 200_000 / 512, t0 + 6 * (WINDOW + 1) * 1000L, 60_000L), "healer NUDGE strikes must mark the 512-cell blocked in the learned store");
+		check("neighbor-cell-clean", !learned.stuckBlocked(200_000 / 512 + 1, 200_000 / 512, t0 + 6 * (WINDOW + 1) * 1000L, 60_000L), "adjacent cell must stay clean");
+
 		System.out.println(_fails == 0 ? "GeoHealerTest OK" : "GeoHealerTest FAILED (" + _fails + ")");
 		System.exit(_fails == 0 ? 0 : 1);
 	}

@@ -220,6 +220,8 @@ public class BotAiConfig
 	 * ~800 phantom Players in engine memory) and bench a demoted bot from
 	 * keep-warm so the pair cannot loop. */
 	public static int GEO_DEMOTE_STRIKES = 8;
+	/** Wi 5.6 s1: stuck-cell verdicts older than this stop blocking nudge targets. */
+	public static int GEO_STUCK_TTL_MIN = 1440;
 	public static int GEO_DEMOTE_BENCH_MIN = 30;
 	public static int ANCHOR_BENCH_RETRY_MIN = 30;
 	public static boolean GEO_HEALER_TELEPORT = false;
@@ -438,6 +440,7 @@ public class BotAiConfig
 		GEO_STUCK_MIN_DELTA = r.getInt("geoStuckMinDelta", GEO_STUCK_MIN_DELTA);
 		GEO_SPOT_BLACKLIST_MIN = r.getInt("geoSpotBlacklistMin", GEO_SPOT_BLACKLIST_MIN);
 		GEO_DEMOTE_STRIKES = r.getInt("geoDemoteStrikes", GEO_DEMOTE_STRIKES);
+		GEO_STUCK_TTL_MIN = r.getInt("geoStuckTtlMin", GEO_STUCK_TTL_MIN);
 		GEO_DEMOTE_BENCH_MIN = r.getInt("geoDemoteBenchMin", GEO_DEMOTE_BENCH_MIN);
 		ANCHOR_BENCH_RETRY_MIN = r.getInt("anchorBenchRetryMin", ANCHOR_BENCH_RETRY_MIN);
 		GEO_HEALER_TELEPORT = r.getBoolean("geoHealerTeleport", GEO_HEALER_TELEPORT);
