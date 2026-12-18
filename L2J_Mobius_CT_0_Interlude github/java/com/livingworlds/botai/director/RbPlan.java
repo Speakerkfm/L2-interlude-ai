@@ -96,18 +96,6 @@ public final class RbPlan
 	}
 
 	/**
-	 * M6 (movement stability, 2026-12-18): a hunt march is not a patrol —
-	 * opportunistic aggression stays off while the party travels to its
-	 * boss (Fenwen: 4 minutes of SPOT_CONTEST wars at a frozen coordinate
-	 * instead of marching; Iththa: repeated AMBUSH froze the march at 32k).
-	 * Self-defense (a target already on us) and war reality (clan war,
-	 * flagged PK, purge) are NOT suppressed.
-	 */
-	public static boolean huntGateSuppresses(com.livingworlds.botai.layers.HostilityReason reason)
-	{
-		return (reason == com.livingworlds.botai.layers.HostilityReason.AMBUSH) || (reason == com.livingworlds.botai.layers.HostilityReason.SPOT_CONTEST);
-	}
-	/**
 	 * D4 (2026-12-18, 0-rb-kill root): the engine phantom AI never casts on
 	 * raid bosses (0 skill uses journal-wide), and physical swings alone do
 	 * not out-damage boss regen. The hunt branch casts on its own cadence;

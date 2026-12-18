@@ -2237,14 +2237,14 @@ public final class BotAiBootstrap
 				partiesNear.add(Long.valueOf(partyKeyOf(p, botIdOf(p))));
 				final boolean contested = (_contestPartyKey != 0) && (System.currentTimeMillis() < _contestUntilMs) && (partyKeyOf(p, botIdOf(p)) == _contestPartyKey);
 				HostilityReason reason = hostilityOf(player, p, contested);
-				// M6: hunt march = opportunistic aggression off; someone already
-				// aiming at us stays a target (self-defense).
+				// M7 (tightens M6): on a hunt march ONLY self-defense engages.
+				// Suppressing just AMBUSH/SPOT_CONTEST left grudge/war chains
+				// re-freezing the march at crowd density — Orindil acquired a
+				// fresh pursuit target every ~30s and crawled 4 u/s at 15k
+				// from the boss. Anyone already aiming at us stays a target.
 				if ((reason != HostilityReason.NONE) && (p.getTarget() != player) && huntMarchActive(player))
 				{
-					if (com.livingworlds.botai.director.RbPlan.huntGateSuppresses(reason))
-					{
-						reason = HostilityReason.NONE;
-					}
+					reason = HostilityReason.NONE;
 				}
 				if (reason == HostilityReason.NONE)
 				{
