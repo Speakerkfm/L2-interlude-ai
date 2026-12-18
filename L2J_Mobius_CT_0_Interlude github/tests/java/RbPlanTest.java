@@ -99,6 +99,14 @@ public class RbPlanTest
 		check("carry-thinned", !com.livingworlds.botai.director.RbPlan.carryHunt(com.livingworlds.botai.config.BotAiConfig.RB_HUNT_MIN_MEMBERS - 1), "below the minimum the hunt is abandoned");
 		check("carry-solo", !com.livingworlds.botai.director.RbPlan.carryHunt(1), "a solo leader does not raid");
 
+		// D4 (0 rb-kill root): the engine phantom AI never casts on raid
+		// bosses — 0 skill uses journal-wide while physical swings cannot
+		// out-damage boss regen. The hunt branch casts on a cadence itself.
+		check("cast-due", com.livingworlds.botai.director.RbPlan.bossCastDue(false, 10_000L, 4_000L, 3_000L), "cooldown elapsed -> cast");
+		check("cast-not-due", !com.livingworlds.botai.director.RbPlan.bossCastDue(false, 5_000L, 4_000L, 3_000L), "cooldown still running -> wait");
+		check("cast-busy", !com.livingworlds.botai.director.RbPlan.bossCastDue(true, 10_000L, 0L, 3_000L), "mid-cast -> never interrupt");
+		check("cast-first", com.livingworlds.botai.director.RbPlan.bossCastDue(false, 10_000L, 0L, 3_000L), "first cast is always due");
+
 		System.out.println(_failures == 0 ? "RbPlanTest OK (0 failures)" : "RbPlanTest FAILED (" + _failures + ")");
 		if (_failures > 0)
 		{

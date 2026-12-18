@@ -1947,6 +1947,8 @@ public final class BotAiBootstrap
 		private long _lastMoveToMs;
 		/** Wi 4.10: last GK-jump (anti-cycle cooldown). */
 		private long _lastGkMs;
+		/** D4: last hunt-branch skill cast on the raid boss. */
+		private long _lastBossCastMs;
 		/** Wi 5.6: travel leg origin — proves the edge on arrival (real ms). */
 		private String _travelLegFrom;
 		private long _travelLegStartMs;
@@ -2826,6 +2828,28 @@ public final class BotAiBootstrap
 							player.getAI().setIntention(Intention.ATTACK, mb);
 						}
 					});
+				}
+				// D4 (0-rb-kill root, 2026-12-18): the engine phantom AI casts
+				// no skills on raid bosses — physical swings alone never break
+				// boss regen (3 engages, 0 kills journal-wide). Cast an
+				// offensive skill on our own cadence; never interrupt mid-cast.
+				final org.l2jmobius.gameserver.model.actor.instance.Monster boss = (player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.Monster) ? (org.l2jmobius.gameserver.model.actor.instance.Monster) player.getTarget() : null;
+				if ((boss != null) && (boss.getId() == hunt.bossId()) && !boss.isDead() && com.livingworlds.botai.director.RbPlan.bossCastDue(player.isCastingNow(), now, _lastBossCastMs, 3_000L))
+				{
+					for (org.l2jmobius.gameserver.model.skill.Skill sk : player.getSkills().values())
+					{
+						if ((sk == null) || sk.isPassive() || sk.isToggle() || !sk.isActive() || (sk.getTargetType() != org.l2jmobius.gameserver.model.skill.targets.TargetType.ONE))
+						{
+							continue;
+						}
+						if (player.getCurrentMp() < (sk.getMpConsume() * 2))
+						{
+							continue;
+						}
+						player.doCast(sk, boss, null);
+						_lastBossCastMs = now;
+						break;
+					}
 				}
 				return;
 			}

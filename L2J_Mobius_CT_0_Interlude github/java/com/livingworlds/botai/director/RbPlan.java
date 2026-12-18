@@ -62,6 +62,17 @@ public final class RbPlan
 	}
 
 	/**
+	 * D4 (2026-12-18, 0-rb-kill root): the engine phantom AI never casts on
+	 * raid bosses (0 skill uses journal-wide), and physical swings alone do
+	 * not out-damage boss regen. The hunt branch casts on its own cadence;
+	 * a mid-cast bot is never interrupted.
+	 */
+	public static boolean bossCastDue(boolean castingNow, long nowMs, long lastCastMs, long cdMs)
+	{
+		return !castingNow && ((nowMs - lastCastMs) >= cdMs);
+	}
+
+	/**
 	 * F2: finish-pass outcome for a running hunt. A dissolved party (nobody
 	 * left in the hot roster) drops its hunt quietly — no bench, no kill
 	 * credit. A boss slain with no engagement from this party closes the hunt
