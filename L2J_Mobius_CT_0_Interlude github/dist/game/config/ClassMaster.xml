@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../data/xsd/classMaster.xsd">
-	<classMaster classChangeEnabled="false" spawnClassMasters="false" showPopupWindow="false">
+	<!-- Owner decision 2026-12-16: class change enabled on the dev stand so
+	     living bots skip the profession quests. -->
+	<classMaster classChangeEnabled="true" spawnClassMasters="true" showPopupWindow="false">
 		<classChangeOption name="Free">
 			<appliesTo>
 				<category>FIRST_CLASS_GROUP</category>
 			</appliesTo>
 		</classChangeOption>
-		<classChangeOption name="1,000,000 Adena">
+		<classChangeOption name="Free">
 			<appliesTo>
 				<category>SECOND_CLASS_GROUP</category>
 			</appliesTo>

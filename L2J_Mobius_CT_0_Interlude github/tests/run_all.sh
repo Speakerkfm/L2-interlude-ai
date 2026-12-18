@@ -31,7 +31,11 @@ fi
 # harness later: drop its production class in PROD_SOURCES, its test in tests/java/, and the test's
 # main class name in JAVA_MAIN_CLASSES.
 PROD_SOURCES=(
-	"java/com/livingworlds/botai/config/BotAiConfig.java"
+)
+# botai game-free sources are glob-expanded (the hand list drifted across Wi)
+mapfile -t BOTAI_GAMEFREE < <(find java/com/livingworlds/botai -name "*.java" ! -name "BotAiBootstrap.java" ! -name "LivingBotAdapter*.java" ! -name "MercCommand.java" | sort)
+PROD_SOURCES+=("${BOTAI_GAMEFREE[@]}")
+PROD_SOURCES+=(
 	"java/org/l2jmobius/commons/util/ConfigUpdates.java"
 	"java/org/l2jmobius/commons/util/Rnd.java"
 	"java/org/l2jmobius/commons/time/TimeUtil.java"
@@ -240,7 +244,46 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/LivingChat.java"
 )
 JAVA_MAIN_CLASSES=(
+	"SpotContestTest"
+	"FactionTest"
+	"RbPlanTest"
+	"MassBattleTest"
+	"PkHuntTest"
+	"MercServiceTest"
+	"ActivityWindowsTest"
+	"GeoHealerTest"
 	"BotAiConfigTest"
+	"BehaviorKernelTest"
+	"TickMonitorTest"
+	"CombatFsmTest"
+	"PotionThresholdsTest"
+	"L1ScoringTest"
+	"FocusBusTest"
+	"DisciplineTest"
+	"RetreatSignalTest"
+	"OverkillTest"
+	"SafePointTest"
+	"PursuitTest"
+	"EventBusTest"
+	"PersistenceDaoTest"
+	"TraitTuningTest"
+	"HostilityClassifierTest"
+	"GrudgeFlowTest"
+	"LlmGatewayTest"
+	"CouncilTest"
+	"CouncilFlowTest"
+	"KarmaPolicyTest"
+	"GrudgePkWeightTest"
+	"AmbushRollTest"
+	"GoapLiteTest"
+	"SpotPickerTest"
+	"PresenceRegistryTest"
+	"WorldMetricsTest"
+	"WorldDirectorTest"
+	"EconomyFlowTest"
+	"GeoLearnedTest"
+	"GeoRouterTest"
+	"HotTriggersTest"
 	"ConfigUpdatesTest"
 	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"
@@ -364,7 +407,7 @@ else
 		for main in "${JAVA_MAIN_CLASSES[@]}"; do
 			echo
 			echo ">>> Java: ${main}"
-			if java -cp build/test-classes "${main}"; then
+			if java -cp "build/test-classes:dist/libs/mysql-connector-j-9.5.0.jar" "${main}"; then
 				record "java ${main}" 0
 			else
 				record "java ${main}" 1

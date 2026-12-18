@@ -283,6 +283,14 @@ def main():
     for tier in sorted(by_tier):
         print(f"  tier {tier}: {len(by_tier[tier])} anchors")
 
+    # Derived compact companion for the server (Wi 2.6): the game build has
+    # no JSON parser on its classpath, the anchors travel as CSV.
+    with open(OUT_DIR / "zone-anchors.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["id", "minLevel", "maxLevel", "weight", "x", "y", "z"])
+        for a in anchors:
+            w.writerow([a["id"], a["levels"][0], a["levels"][1], a.get("weight", 0.5), a.get("x", 0), a.get("y", 0), a.get("z", 0)])
+
 
 if __name__ == "__main__":
     main()

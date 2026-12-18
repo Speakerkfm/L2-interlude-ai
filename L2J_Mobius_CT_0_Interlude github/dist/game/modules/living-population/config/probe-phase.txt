@@ -1,0 +1,10 @@
+# Geo-probe population (Wi 0.5, Прил. F.2): ~3 bots per §9.1 anchor source,
+# spread over the four conflict tiers. Copied into the living-population
+# config folder by scripts/geo-probe.sh and referenced via module.ini PhaseFile.
+20% level 20-39 grade D
+30% level 40-55 grade C
+25% level 60-70 grade B
+25% level 71-75 grade A
+
+# What each bot gets for every level it starts at.
+adena per level 2000

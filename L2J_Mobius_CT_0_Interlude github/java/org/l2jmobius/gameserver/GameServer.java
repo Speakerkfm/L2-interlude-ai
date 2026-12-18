@@ -316,6 +316,7 @@ public class GameServer
 		RouteData.getInstance();
 		FakePlayerBehaviorManager.getInstance();
 		PhantomManager.getInstance();
+		com.livingworlds.botai.kernel.BotAiBootstrap.init(); // BotAi overlay (Phase 1+); no-op unless botAiEnabled=True
 		PhantomPlaystyleData.getInstance();
 		PhantomBuddyManager.getInstance();
 		DiscordPresenceManager.getInstance(); // Living Worlds: character info for the launcher's Discord presence.

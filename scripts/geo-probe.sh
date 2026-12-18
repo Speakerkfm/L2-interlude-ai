@@ -18,6 +18,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SERVER="$ROOT/L2J_Mobius_CT_0_Interlude github"
 MODULE_INI="$SERVER/dist/game/modules/living-population/config/module.ini"
 MODULE_CFG="$SERVER/dist/game/modules/living-population/config"
+MEASURE_INI="$SERVER/dist/game/modules/living-measure/config/module.ini"
+BOTAI_INI="$SERVER/dist/game/config/Custom/BotAi.ini"
 GAME_LOG_DIR="$SERVER/dist/game/log"
 PROBE_MINUTES="${1:-45}"
 OUT="$ROOT/logs/geo-probe"
@@ -48,16 +50,32 @@ EOF
 restore()
 {
 	cp "$BACKUP" "$MODULE_INI"
-	rm -f "$MODULE_CFG/probe-phase.txt"
+	# probe-phase.txt is a tracked file in the working tree — restore its
+	# CONTENT, don't delete it (incident: rm left the tree dirty).
+	cp "$ROOT/data/botai/probe-phase.txt" "$MODULE_CFG/probe-phase.txt"
 }
 trap restore EXIT
 
 patch_ini PopulationSize 66
-patch_ini HandoffAllHot True
 patch_ini BirthBatch 66
 patch_ini BirthIntervalMinutes 360
 patch_ini PhaseFile probe-phase.txt
 cp "$ROOT/data/botai/probe-phase.txt" "$MODULE_CFG/probe-phase.txt"
+# Phase-0 correction (Wi 1.1): HandoffAllHot needs a live player online — the
+# headless stand materializes bots through the build's own living-measure
+# module instead, so the probe finally sees REAL hot movement.
+MEASURE_BAK="$OUT/measure.ini.backup"
+cp "$MEASURE_INI" "$MEASURE_BAK"
+BOTAI_BAK="$OUT/BotAi.ini.backup"
+cp "$BOTAI_INI" "$BOTAI_BAK"
+restore_measure() { cp "$MEASURE_BAK" "$MEASURE_INI"; cp "$BOTAI_BAK" "$BOTAI_INI"; }
+trap 'restore_measure; restore' EXIT
+mpatch() { sed -i '' -E "s/^$1[[:space:]]*=.*/$1 = $2/" "$MEASURE_INI"; }
+mpatch Enabled True
+mpatch Mode hot
+mpatch Bots 66
+mpatch Minutes "$PROBE_MINUTES"
+mpatch ShutdownWhenDone False
 cp "$MODULE_INI" "$OUT/module.ini.used"
 
 # --- 2. fresh population in the dev schema ----------------------------------

@@ -1,0 +1,3534 @@
+package com.livingworlds.botai.kernel;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Logger;
+
+import org.l2jmobius.gameserver.ai.Intention;
+import org.l2jmobius.gameserver.geoengine.GeoEngine;
+import org.l2jmobius.gameserver.handler.ItemHandler;
+import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.model.Location;
+import org.l2jmobius.gameserver.model.groups.Party;
+import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.item.instance.Item;
+
+import com.livingworlds.botai.config.BotAiConfig;
+import com.livingworlds.botai.layers.CombatAction;
+import com.livingworlds.botai.layers.CombatState;
+import com.livingworlds.botai.layers.CombatStimulus;
+import com.livingworlds.botai.events.BotEventType;
+import com.livingworlds.botai.layers.Discipline;
+import com.livingworlds.botai.layers.FocusBus;
+import com.livingworlds.botai.layers.HostilityReason;
+import com.livingworlds.botai.layers.L0CombatFsm;
+import com.livingworlds.botai.layers.L1TargetScoring;
+import com.livingworlds.botai.layers.EngageJitter;
+import com.livingworlds.botai.layers.Pursuit;
+import com.livingworlds.botai.layers.RetreatSignal;
+import com.livingworlds.botai.layers.SafePoint;
+import com.livingworlds.botai.layers.TargetFacts;
+import com.livingworlds.botai.layers.SelfTestScripts;
+import com.livingworlds.botai.observe.TickMonitor;
+import com.livingworlds.botai.persistence.BotProfile;
+import com.livingworlds.botai.persistence.BotProfileDao;
+import com.livingworlds.botai.persistence.ProfileService;
+
+/**
+ * Stand wiring of the BehaviorKernel (Wi 1.1): hot living-population bots are
+ * ticked when botAiEnabled=True; nothing at all is created when it is False
+ * (stock behavior, map §0 Phase 0 decision). One call from GameServer next to
+ * PhantomManager.getInstance() (the map's manager bootstrap pattern).
+ *
+ * The tick body of Wi 1.1 is intentionally empty of game behavior: the L0 FSM
+ * arrives in Wi 1.2 as the real BotTick implementation. What this Wi proves is
+ * scheduling, isolation and monitoring on real bots.
+ */
+public final class BotAiBootstrap
+{
+	private static final Logger LOGGER = Logger.getLogger(BotAiBootstrap.class.getName());
+
+	private static BehaviorKernel _kernel;
+	private static TickRoster _roster;
+	private static TickMonitor _monitor;
+	/** Wi 2.1: profiles on the server DB pool; null until init() (game-free tests never touch it). */
+	private static ProfileService _profiles;
+	/** Wi 2.3: grudge bookkeeping; null without DB. */
+	private static com.livingworlds.botai.mind.GrudgeService _grudges;
+	/** Wi 2.7: anchor presence; in-memory, event-fed, never read by targeting. */
+	private static com.livingworlds.botai.director.PresenceRegistry _presence;
+	private static com.livingworlds.botai.social.SpotClaims _claims;
+	private static com.livingworlds.botai.persistence.WarEventDao _warEvents;
+	/** Wi 4.2/4.3 (§9.2): unified hunts (raid bosses + epics). */
+	private record Hunt(int bossId, String anchorKey, String name, int level, int x, int y, int z, boolean epic)
+	{
+	}
+	private static final java.util.Map<Long, Hunt> _hunts = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final java.util.Map<Long, Long> _rbLastEnd = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final java.util.Map<String, Long> _rbBenched = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final java.util.Set<Long> _rbEngaged = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+	private static final java.util.Set<Integer> _epicIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private static final java.util.Map<Long, Long> _pkPatrols = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final java.util.Map<Long, Long> _pkPatrolEnd = new java.util.concurrent.ConcurrentHashMap<>();
+	/** Wi 4.5 (§12.5): the single live mass battle (officer rally). */
+	private static final class MassState
+	{
+		final long pairKey;
+		final int clanA;
+		final int clanB;
+		final String rally;
+		final int rx;
+		final int ry;
+		final int rz;
+		final long callMs;
+		boolean active;
+		long startMs;
+		int deathsA;
+		int deathsB;
+		final java.util.Set<Long> assembledA = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		final java.util.Set<Long> assembledB = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		MassState(long pairKey, int clanA, int clanB, String rally, int rx, int ry, int rz, long callMs)
+		{
+			this.pairKey = pairKey;
+			this.clanA = clanA;
+			this.clanB = clanB;
+			this.rally = rally;
+			this.rx = rx;
+			this.ry = ry;
+			this.rz = rz;
+			this.callMs = callMs;
+		}
+	}
+	private static com.livingworlds.botai.social.MercService _mercs;
+	private static com.livingworlds.botai.director.ActivityWindows _windows;
+	private static volatile MassState _mass;
+	private static final java.util.Map<Long, Long> _massLastEnd = new java.util.concurrent.ConcurrentHashMap<>();
+	private static java.util.List<Integer> _standClanIds = java.util.List.of();
+	/** Wi 2.6: zone anchors from data/botai/zone-anchors.json (empty without the file). */
+	private static final java.util.List<com.livingworlds.botai.mind.Anchor> _anchors = new java.util.ArrayList<>();
+ 
+	private static com.livingworlds.botai.director.GeoLearned _geoLearned;
+	private static com.livingworlds.botai.director.GeoRouter _geoRouter;
+	private static java.nio.file.Path _geoLearnedFile;
+	private static com.livingworlds.botai.director.HotTriggers _hotTriggers;
+	private static volatile int _lastIncidentsPerHour;
+	static
+	{
+		// CSV companion of zone-anchors.json (generated by scripts/extract-anchors.py):
+		// the game build ships no JSON parser, and this loader must stay dependency-free.
+		for (java.nio.file.Path c : new java.nio.file.Path[]
+		{
+			java.nio.file.Path.of("data", "botai", "zone-anchors.csv"), // repo-root cwd (tests)
+			java.nio.file.Path.of("..", "..", "..", "data", "botai", "zone-anchors.csv"), // dist/game cwd -> repo root
+			java.nio.file.Path.of("..", "..", "data", "botai", "zone-anchors.csv") // server-dir root
+		})
+		{
+			if (!java.nio.file.Files.exists(c))
+			{
+				continue;
+			}
+			try (java.io.BufferedReader r = java.nio.file.Files.newBufferedReader(c))
+			{
+				String line = r.readLine(); // header
+				while ((line = r.readLine()) != null)
+				{
+					final String[] f = line.split(",", -1);
+					if (f.length < 7)
+					{
+						continue;
+					}
+					_anchors.add(new com.livingworlds.botai.mind.Anchor(f[0], Integer.parseInt(f[1]), Integer.parseInt(f[2]), Double.parseDouble(f[3]), Integer.parseInt(f[4]), Integer.parseInt(f[5]), Integer.parseInt(f[6])));
+				}
+			}
+			catch (Throwable t)
+			{
+				LOGGER.warning("BotAi anchors: failed to read " + c + ": " + t);
+			}
+			if (!_anchors.isEmpty())
+			{
+				LOGGER.info("BotAi anchors: " + _anchors.size() + " loaded from " + c);
+				// Wi 5.6: learned-geo store + router over the same anchors;
+				// resolve the repo-root data dir the same way the CSV does
+				_geoLearned = new com.livingworlds.botai.director.GeoLearned();
+				// preferred default is the repo-root candidate; an existing file
+				// anywhere wins only when the preferred one is absent
+				final java.nio.file.Path[] cands =
+				{
+					java.nio.file.Path.of("..", "..", "..", "data", "botai", "geo-learned.json"), // dist/game cwd -> repo root (preferred)
+					java.nio.file.Path.of("..", "..", "data", "botai", "geo-learned.json"), // server-dir root
+					java.nio.file.Path.of("data", "botai", "geo-learned.json") // repo-root cwd (tests)
+				};
+				java.nio.file.Path learnedFile = cands[0];
+				for (java.nio.file.Path cand : cands)
+				{
+					if (java.nio.file.Files.exists(cand))
+					{
+						learnedFile = cand;
+						break;
+					}
+				}
+				_geoLearnedFile = learnedFile;
+				_geoLearned.load(learnedFile);
+				final java.util.List<com.livingworlds.botai.director.GeoLearned.Anchor> routing = new java.util.ArrayList<>();
+				for (com.livingworlds.botai.mind.Anchor a : _anchors)
+				{
+					routing.add(new com.livingworlds.botai.director.GeoLearned.Anchor(a.name(), a.x(), a.y(), 0));
+				}
+				_geoRouter = new com.livingworlds.botai.director.GeoRouter(routing, _geoLearned, 8000, 15000);
+				LOGGER.info("BotAi geo: learned store on (" + learnedFile + ")");
+				break;
+			}
+		}
+	}
+	private static ScheduledThreadPoolExecutor _exporter;
+	private static L0CombatFsm _l0;
+	private static FocusBus _focusBus;
+	private static com.livingworlds.botai.events.BotEventBus _events;
+	private static java.io.BufferedWriter _eventJournal;
+	private static java.io.File _eventJournalFile;
+	/** Wi 2.9b: per-cast combat journal (owner request — bot-vs-bot skill use). */
+	private static com.livingworlds.botai.persistence.WarChestDao _chests;
+	private static volatile long _econM0;
+	private static java.io.BufferedWriter _combatJournal;
+	private static java.io.File _combatJournalFile;
+	private static final Object COMBAT_JR_LOCK = new Object();
+	private static java.io.BufferedWriter _directorJournal;
+	private static final Object DIRECTOR_JR_LOCK = new Object();
+	private static final Object EVENT_JR_LOCK = new Object();
+	/** Wi 3.4: the council stack and its cadence counter. */
+	private static com.livingworlds.botai.social.ClanCouncil _council;
+	private static int _clanTick;
+	private static int _directorTick;
+	private static com.livingworlds.botai.director.WorldDirector _director;
+	private static final java.util.Set<Integer> _threatClans = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+	private static ScheduledThreadPoolExecutor _selfTest;
+	private static final java.util.concurrent.atomic.AtomicLong ASSIST_TOTAL = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong ASSIST_FOCUS = new java.util.concurrent.atomic.AtomicLong();
+
+	private BotAiBootstrap()
+	{
+	}
+
+	public static synchronized void init()
+	{
+		if (!BotAiConfig.BOT_AI_ENABLED)
+		{
+			LOGGER.info("BotAi: disabled (botAiEnabled=False in Custom/BotAi.ini)");
+			return;
+		}
+		_monitor = new TickMonitor();
+		_l0 = new L0CombatFsm();
+		_focusBus = new FocusBus();
+		_events = new com.livingworlds.botai.events.BotEventBus();
+		startEventJournal();
+		_kernel = new BehaviorKernel(_monitor);
+		// Wi 2.1: profiles ride the server DB pool; a DB outage must not take
+		// the kernel down — bots run with seeded in-memory defaults instead.
+		try
+		{
+			_profiles = new ProfileService(new BotProfileDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection()));
+			_grudges = new com.livingworlds.botai.mind.GrudgeService(new com.livingworlds.botai.persistence.GrudgeDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection()));
+			_events.subscribe(BotEventType.DEATH, _grudges::onEvent);
+			// Wi 3.4: the council — LLM when enabled and keyed, deterministic
+			// fallback otherwise. Key comes from env (never the ini).
+			_council = new com.livingworlds.botai.social.ClanCouncil(
+				com.livingworlds.botai.llm.LlmGateway.fromConfig(new com.livingworlds.botai.persistence.LlmCallDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection())),
+				new com.livingworlds.botai.persistence.CouncilDecisionDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection()),
+				new com.livingworlds.botai.social.CouncilLedger(System::currentTimeMillis),
+				200);
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi profiles unavailable, running without persistence: " + t);
+		}
+		_presence = new com.livingworlds.botai.director.PresenceRegistry();
+		_claims = new com.livingworlds.botai.social.SpotClaims();
+		_windows = new com.livingworlds.botai.director.ActivityWindows(BotAiConfig.PRIME_TIME_START, BotAiConfig.PRIME_TIME_END, BotAiConfig.NIGHT_SLEEP_SHARE);
+		_warEvents = new com.livingworlds.botai.persistence.WarEventDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection());
+		spawnStandEpics();
+		standWarPrimer();
+		_mercs = new com.livingworlds.botai.social.MercService(new com.livingworlds.botai.persistence.WarChestDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection()));
+		// Wi 5.3: the same chest dao feeds the war-economy flows.
+		_chests = new com.livingworlds.botai.persistence.WarChestDao(() -> org.l2jmobius.commons.database.DatabaseFactory.getConnection());
+		org.l2jmobius.gameserver.handler.VoicedCommandHandler.getInstance().registerHandler(new com.livingworlds.botai.social.MercCommand(_mercs));
+		if (BotAiConfig.MERC_STAND_PRIME && (_standClanIds.size() >= 1))
+		{
+			_mercs.primeChest(_standClanIds.get(0), 5_000_000);
+			LOGGER.info("BotAi stand: primed war chest of clan " + _standClanIds.get(0) + " with 5M adena");
+		}
+		_roster = new TickRoster(BotAiBootstrap::hotBots, LivingBotAdapter::new, _kernel, 5000L);
+		final java.nio.file.Path export = java.nio.file.Path.of("log", "BotAi-ticks.txt");
+		_exporter = new ScheduledThreadPoolExecutor(1, r ->
+		{
+			final Thread t = new Thread(r, "BotAi-Export");
+			t.setDaemon(true);
+			return t;
+		});
+		_exporter.setRemoveOnCancelPolicy(true);
+		_exporter.scheduleWithFixedDelay(() ->
+		{
+			try
+			{
+				_monitor.writeExport(export);
+			}
+			catch (Exception e)
+			{
+				LOGGER.warning("BotAi: tick export failed: " + e.getMessage());
+			}
+			// 48h-soak lesson: one OOME anywhere below suppressed this task
+			// forever (scheduleWithFixedDelay semantics — Error escapes) and
+			// the whole periodic layer (events line, director, wars, healer
+			// stats) died at hour 3.7 while shards kept running. Skip the
+			// cycle, log, survive.
+			try
+			{
+			if (_presence != null)
+			{
+				final var snap = _presence.snapshot(System.currentTimeMillis());
+				int busy = 0;
+				for (int n : snap.occupancy().values())
+				{
+					if (n >= 2)
+					{
+						busy++;
+					}
+				}
+				LOGGER.info("BotAi presence: anchors=" + snap.occupancy().size() + " busy2+=" + busy);
+			}
+			final long total = ASSIST_TOTAL.get();
+			if (total > 0)
+			{
+				LOGGER.info("BotAi assist: share=" + (ASSIST_FOCUS.get() / (double) total) + "/" + total);
+			}
+			final StringBuilder metrics = new StringBuilder("BotAi events:");
+			for (Map.Entry<com.livingworlds.botai.events.BotEventType, Long> e : _events.snapshot().entrySet())
+			{
+				if (e.getValue() > 0)
+				{
+					metrics.append(' ').append(e.getKey()).append('=').append(e.getValue());
+				}
+			}
+			LOGGER.info(metrics.toString());
+			flushEventJournal();
+			flushCombatJournal();
+			keepWarmTick();
+			rbHuntTick();
+			healDrain();
+			if (BotAiConfig.ACTIVITY_WINDOWS_ENABLED && (_windows != null))
+			{
+				final int h = java.time.LocalTime.now().getHour();
+				final int cls = _windows.classify(h);
+				LOGGER.info("BotAi windows: hour=" + h + " cls=" + (cls == com.livingworlds.botai.director.ActivityWindows.PRIME ? "PRIME" : cls == com.livingworlds.botai.director.ActivityWindows.NIGHT ? "NIGHT" : "DAY") + " sleep=" + _windows.sleepShare(h) + " lower=" + _windows.lowerBandDensity(h));
+			}
+			massBattleTick();
+			if (BotAiConfig.GEO_HEALER_ENABLED)
+			{
+				LOGGER.info("BotAi geo: seen=" + _geoSeen + " fixed=" + _geoFixed + " queued=" + _geoFixQueue.size());
+			}
+			// Wi 4.4: expire patrol windows so the cap frees up
+			final long sweepNow = System.currentTimeMillis();
+			_pkPatrols.values().removeIf(until -> until < sweepNow);
+			if ((++_clanTick % 5) == 0)
+			{
+				clanSenseTick();
+			}
+			if ((++_directorTick % Math.max(1, BotAiConfig.DIRECTOR_CYCLE_MINUTES)) == 0)
+			{
+				directorTick();
+			}
+			// Wi 5.8: cold->hot triggers (owner decision, 7 of 17)
+			if (BotAiConfig.HOT_TRIGGERS_ENABLED)
+			{
+				hotTriggersTick();
+			}
+			// Wi 5.6: flush the learned store every 5th minute
+			if ((++_directorTick % 5) == 0)
+			{
+				if (_geoLearned != null)
+				{
+					_geoLearned.expireBlocked(30 * 60_000L);
+					_geoLearned.save(_geoLearnedFile);
+				}
+			}
+			}
+			catch (Throwable th)
+			{
+				LOGGER.warning("BotAi periodic: cycle skipped: " + th);
+			}
+		}, 60, 60, TimeUnit.SECONDS);
+		if (BotAiConfig.GEO_HEALER_ENABLED)
+		{
+			_geoHealer = new com.livingworlds.botai.director.GeoHealer(BotAiConfig.GEO_STUCK_WINDOW_SEC, BotAiConfig.GEO_STUCK_MIN_DELTA, BotAiConfig.GEO_SPOT_BLACKLIST_MIN, BotAiConfig.ANCHOR_BENCH_RETRY_MIN, BotAiConfig.GEO_DEMOTE_STRIKES, _geoLearned);
+			_exporter.scheduleWithFixedDelay(GeoHealerPass.INSTANCE, BotAiConfig.GEO_HEALER_PERIOD_SEC, BotAiConfig.GEO_HEALER_PERIOD_SEC, TimeUnit.SECONDS);
+			LOGGER.info("BotAi geo: healer on (period " + BotAiConfig.GEO_HEALER_PERIOD_SEC + "s, window " + BotAiConfig.GEO_STUCK_WINDOW_SEC + "s)");
+		}
+		LOGGER.info("BotAi: enabled (" + BotAiConfig.SHARD_COUNT + " shards, L0 " + BotAiConfig.L0_PERIOD_MS + "/" + BotAiConfig.L0_IDLE_PERIOD_MS + " ms)");
+		LOGGER.info("BotAi: director cycle=" + BotAiConfig.DIRECTOR_CYCLE_MINUTES + " giniAlert=" + BotAiConfig.GINI_ALERT + " eventsMax=" + BotAiConfig.EVENTS_MAX_CONCURRENT);
+		if (BotAiConfig.SELF_TEST)
+		{
+			startSelfTest();
+		}
+	}
+
+	/**
+	 * Dev-stand only (Wi 1.2 AC4): walks scripted stimuli through a private FSM
+	 * for the first SELF_TEST_BOTS materialized bots and logs every transition.
+	 * With selftest on, the adapter tick stays dormant so one driver owns the
+	 * evidence. A throwing task would be cancelled silently by the executor —
+	 * same lesson as the roster: never die.
+	 */
+	private static void startSelfTest()
+	{
+		final L0CombatFsm fsm = new L0CombatFsm();
+		final AtomicLong tick = new AtomicLong();
+		_selfTest = new ScheduledThreadPoolExecutor(1, r ->
+		{
+			final Thread t = new Thread(r, "BotAi-SelfTest");
+			t.setDaemon(true);
+			return t;
+		});
+		_selfTest.setRemoveOnCancelPolicy(true);
+		_selfTest.scheduleWithFixedDelay(() ->
+		{
+			try
+			{
+				final long n = tick.getAndIncrement();
+				int driven = 0;
+				for (Map.Entry<Long, Player> e : hotBots().entrySet())
+				{
+					if (driven++ >= BotAiConfig.SELF_TEST_BOTS)
+					{
+						break;
+					}
+					final Player bot = e.getValue();
+					final List<CombatStimulus> script = SelfTestScripts.SCRIPTS.get(SelfTestScripts.scriptFor(e.getKey()));
+					final CombatStimulus stimulus = script.get((int) (n % script.size()));
+					final CombatState before = fsm.stateOf(e.getKey());
+					final L0CombatFsm.Transition t = fsm.step(e.getKey(), stimulus);
+					LOGGER.info("BotAi FSM selftest bot=" + bot.getName() + " " + before + " -> " + t.state() + " actions=" + t.actions());
+				}
+			}
+			catch (Throwable th)
+			{
+				LOGGER.warning("BotAi selftest tick failed: " + th);
+			}
+		}, 15, 5, TimeUnit.SECONDS);
+		LOGGER.info("BotAi: FSM selftest on (" + BotAiConfig.SELF_TEST_BOTS + " bots, " + SelfTestScripts.SCRIPTS.size() + " scripts)");
+	}
+
+	/** Wi 1.7: jsonl journal with one-generation rotation, flushed by the export timer. */
+	private static void startEventJournal()
+	{
+		if (BotAiConfig.COMBAT_JOURNAL)
+		{
+			try
+			{
+				_combatJournalFile = java.nio.file.Path.of("log", "BotAi-combat.jsonl").toFile();
+				_combatJournalFile.getParentFile().mkdirs();
+				_combatJournal = new java.io.BufferedWriter(new java.io.FileWriter(_combatJournalFile, true));
+				LOGGER.info("BotAi: combat journal on (log/BotAi-combat.jsonl)");
+			}
+			catch (Exception e)
+			{
+				LOGGER.warning("BotAi: combat journal disabled (" + e.getMessage() + ")");
+				_combatJournal = null;
+			}
+		}
+		if (!BotAiConfig.EVENT_LOG_ENABLED)
+		{
+			return;
+		}
+		try
+		{
+			_eventJournalFile = java.nio.file.Path.of("log", "BotAi-events.jsonl").toFile();
+			_eventJournalFile.getParentFile().mkdirs();
+			_eventJournal = new java.io.BufferedWriter(new java.io.FileWriter(_eventJournalFile, true));
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning("BotAi: event journal disabled (" + e.getMessage() + ")");
+			_eventJournal = null;
+			return;
+		}
+		for (com.livingworlds.botai.events.BotEventType t : com.livingworlds.botai.events.BotEventType.values())
+		{
+			_events.subscribe(t, e -> journal(e));
+		}
+	}
+
+	private static void journal(com.livingworlds.botai.events.BotEvent event)
+	{
+		try
+		{
+			// Wi 4.10 fix: 8 shard threads append concurrently — an unlocked
+			// rotation race left a writer bound to the renamed inode and the
+			// journal froze (4h acceptance event-stall, counters kept growing).
+			synchronized (EVENT_JR_LOCK)
+			{
+				_eventJournal.write(event.toJson());
+				_eventJournal.newLine();
+				if (_eventJournalFile.length() > BotAiConfig.EVENT_LOG_MAX_BYTES)
+				{
+					_eventJournal.flush();
+					final java.io.File rotated = new java.io.File(_eventJournalFile.getParentFile(), "BotAi-events.jsonl.1");
+					rotated.delete();
+					_eventJournal.close();
+					_eventJournalFile.renameTo(rotated);
+					_eventJournal = new java.io.BufferedWriter(new java.io.FileWriter(_eventJournalFile, true));
+				}
+			}
+		}
+		catch (Exception e)
+		{
+			// never let the journal kill a tick; the bus already counts errors
+		}
+	}
+
+	private static void flushEventJournal()
+	{
+		try
+		{
+			if (_eventJournal != null)
+			{
+				_eventJournal.flush();
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning("BotAi: event journal flush failed: " + e.getMessage());
+		}
+	}
+
+	/** Wi 2.9b: per-cast combat journal — which skill a bot used on whom (owner request). */
+	private static void journalSkillUse(long botId, org.l2jmobius.gameserver.model.actor.Player caster, org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSkillUse event)
+	{
+		try
+		{
+			synchronized (COMBAT_JR_LOCK)
+			{
+				if (_combatJournal == null)
+				{
+					return;
+				}
+				final org.l2jmobius.gameserver.model.skill.Skill s = event.getSkill();
+				final org.l2jmobius.gameserver.model.WorldObject t = event.getTarget();
+				boolean pvp = false;
+				String targetName = "";
+				if (t instanceof org.l2jmobius.gameserver.model.actor.Player)
+				{
+					final org.l2jmobius.gameserver.model.actor.Player tp = (org.l2jmobius.gameserver.model.actor.Player) t;
+					targetName = tp.getName();
+					pvp = hotBots().containsValue(tp);
+				}
+				else if (t != null)
+				{
+					targetName = t.getName();
+				}
+				// Owner decision: enemy casts only — self/party buffs, potions
+				// and toggles (Soul Cry, auras) drowned the signal.
+				final boolean enemy = (t != caster)
+					&& ((t instanceof org.l2jmobius.gameserver.model.actor.Attackable) || ((t instanceof org.l2jmobius.gameserver.model.actor.Player) && pvp));
+				if (!enemy)
+				{
+					return;
+				}
+				final StringBuilder js = new StringBuilder(160);
+				js.append("{\"ts\":").append(System.currentTimeMillis()).append(",\"type\":\"SKILL_USE\",\"botId\":").append(botId).append(",\"bot\":\"").append(caster.getName()).append('"');
+				if (s != null)
+				{
+					js.append(",\"skillId\":").append(s.getId()).append(",\"skill\":\"").append(s.getName()).append('"').append(",\"magic\":").append(s.isMagic());
+				}
+				js.append(",\"targetId\":").append(t == null ? 0 : t.getObjectId()).append(",\"target\":\"").append(targetName).append("\",\"pvp\":").append(pvp);
+				final Party cp = caster.getParty();
+				js.append(",\"party\":").append((cp != null) && (cp.getLeader() != null) ? cp.getLeader().getObjectId() : botId);
+				js.append(",\"bx\":").append(caster.getX()).append(",\"by\":").append(caster.getY());
+				js.append(",\"tx\":").append(t == null ? 0 : t.getX()).append(",\"ty\":").append(t == null ? 0 : t.getY());
+				if (t instanceof org.l2jmobius.gameserver.model.actor.Player)
+				{
+					final Party tpp = ((org.l2jmobius.gameserver.model.actor.Player) t).getParty();
+					js.append(",\"tparty\":").append((tpp != null) && (tpp.getLeader() != null) ? tpp.getLeader().getObjectId() : 0);
+				}
+				js.append('}');
+				_combatJournal.write(js.toString());
+				_combatJournal.newLine();
+				_combatJournal.flush();
+				if (_combatJournalFile.length() > BotAiConfig.EVENT_LOG_MAX_BYTES)
+				{
+					final java.io.File rotated = new java.io.File(_combatJournalFile.getParentFile(), "BotAi-combat.jsonl.1");
+					rotated.delete();
+					_combatJournal.close();
+					_combatJournalFile.renameTo(rotated);
+					_combatJournal = new java.io.BufferedWriter(new java.io.FileWriter(_combatJournalFile, true));
+				}
+			}
+		}
+		catch (Throwable ignored)
+		{
+			// never let the journal kill a game-thread cast
+		}
+	}
+
+	private static void flushCombatJournal()
+	{
+		try
+		{
+			synchronized (COMBAT_JR_LOCK)
+			{
+				if (_combatJournal != null)
+				{
+					_combatJournal.flush();
+				}
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning("BotAi: combat journal flush failed: " + e.getMessage());
+		}
+	}
+
+	/**
+	 * Wi 4.2 (§9.2): raid-boss hunt scheduler — one pass per minute. Assigns
+	 * idle in-band parties to alive lower-band bosses (cap 2 per boss,
+	 * global concurrent cap), records RAID_BOSS war_events on kills and
+	 * benches bosses that wiped their hunters. Deterministic, no LLM (§7.6).
+	 */
+	/** Wi 5.7 monitoring: display name of a hot party's leader (party key is
+	 * the leader's own key — a solo bot is its own leader). */
+	private static String partyLeaderOf(long partyKey)
+	{
+		for (Map.Entry<Long, Player> e : hotBots().entrySet())
+		{
+			final Player p = e.getValue();
+			if ((p != null) && (LivingBotAdapter.partyKeyOf(p, e.getKey()) == partyKey))
+			{
+				return p.getName();
+			}
+		}
+		return null;
+	}
+
+	/** Wi 5.7 monitoring: live member count of a hot party (for event participants). */
+	private static Integer partySizeOf(long partyKey)
+	{
+		int n = 0;
+		for (Map.Entry<Long, Player> e : hotBots().entrySet())
+		{
+			final Player p = e.getValue();
+			if ((p != null) && (LivingBotAdapter.partyKeyOf(p, e.getKey()) == partyKey))
+			{
+				n++;
+			}
+		}
+		return n == 0 ? null : n;
+	}
+
+	private static void rbHuntTick()
+	{
+		if (!BotAiConfig.RB_HUNT_ENABLED && !BotAiConfig.EPIC_HUNT_ENABLED)
+		{
+			return;
+		}
+		try
+		{
+			final long now = System.currentTimeMillis();
+			// party snapshots from hot bots (leader view)
+			final Map<Long, com.livingworlds.botai.director.RbPlan.PartyRef> refs = new java.util.HashMap<>();
+			for (Map.Entry<Long, Player> e : hotBots().entrySet())
+			{
+				final Player p = e.getValue();
+				if ((p == null) || !p.isOnline() || p.isDead())
+				{
+					continue;
+				}
+				final long pk = LivingBotAdapter.partyKeyOf(p, e.getKey());
+				refs.putIfAbsent(pk, new com.livingworlds.botai.director.RbPlan.PartyRef(pk, p.getLevel(), p.getX(), p.getY(), p.getZ(), true));
+			}
+			// finish/wipe pass
+			for (var it = _hunts.entrySet().iterator(); it.hasNext();)
+			{
+				final var a = it.next();
+				final Hunt hunt = a.getValue();
+				// Wi 5.7 monitoring: first contact with the boss = engage.
+				if (_warEvents != null)
+				{
+					final Long pk = a.getKey();
+					if (!_rbEngaged.contains(pk))
+					{
+						for (Map.Entry<Long, Player> he : hotBots().entrySet())
+						{
+							final Player hp = he.getValue();
+							if ((hp == null) || (hp.getTarget() == null))
+							{
+								continue;
+							}
+							final int tb = hp.getTarget().getId();
+							if ((tb == hunt.bossId()) && (LivingBotAdapter.partyKeyOf(hp, he.getKey()) == pk))
+							{
+								_rbEngaged.add(pk);
+								final String engLeader = partyLeaderOf(pk);
+								_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-engage" : "rb-engage") + (engLeader == null ? "" : " by " + engLeader));
+								LOGGER.info("BotAi " + (hunt.epic() ? "epic-engage" : "rb-engage") + ": party=" + pk + " fights " + hunt.name());
+								break;
+							}
+						}
+					}
+				}
+				final boolean bossDead = hunt.epic() ? !epicAliveCheck(hunt) : !rbAliveCheck(hunt);
+				if (bossDead)
+				{
+					if (_warEvents != null)
+					{
+						final String killLeader = partyLeaderOf(a.getKey());
+						_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 3, hunt.name(), (hunt.epic() ? "epic-kill" : "rb-kill") + (killLeader == null ? "" : " by " + killLeader));
+					}
+					LOGGER.info("BotAi " + (hunt.epic() ? "epic-kill" : "rb-kill") + ": party=" + a.getKey() + " slew " + hunt.name() + " (" + hunt.anchorKey() + ")");
+					_rbLastEnd.put(a.getKey(), now);
+					it.remove();
+				}
+				else if (partyAllDead(a.getKey()))
+				{
+					if (_warEvents != null)
+					{
+						final String wipeLeader = partyLeaderOf(a.getKey());
+						_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-wipe" : "rb-wipe") + (wipeLeader == null ? "" : " by " + wipeLeader));
+					}
+					_rbBenched.put(hunt.anchorKey(), now + 3_600_000L);
+					_rbLastEnd.put(a.getKey(), now);
+					it.remove();
+					_rbEngaged.remove(a.getKey());
+					LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " wiped on " + hunt.anchorKey() + ", benched 1h");
+				}
+			}
+			// assignment pass: lower-band RB spawns
+			final java.util.List<Object[]> aliveTargets = new java.util.ArrayList<>();
+			// Hunt coordinates go stale the moment a boss moves — refresh from
+			// the live npc every tick so chunked travel walks at the boss, not
+			// at its assignment-time position (evidence: distance to Queen Ant
+			// grew +2k/min while the bot was walking).
+			for (var hEntry : _hunts.entrySet())
+			{
+				final Hunt h = hEntry.getValue();
+				if (h.epic())
+				{
+					for (org.l2jmobius.gameserver.model.WorldObject wo : World.getInstance().getVisibleObjects())
+					{
+						if ((wo instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss gb) && (gb.getId() == h.bossId()) && !gb.isDead())
+						{
+							hEntry.setValue(new Hunt(h.bossId(), h.anchorKey(), gb.getName(), h.level(), gb.getX(), gb.getY(), gb.getZ(), true));
+							break;
+						}
+					}
+				}
+				else
+				{
+					final var sp = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getSpawns().get(h.bossId());
+					final var n = (sp != null) ? sp.getLastSpawn() : null;
+					if ((n != null) && !n.isDead())
+					{
+						hEntry.setValue(new Hunt(h.bossId(), h.anchorKey(), n.getName(), h.level(), n.getX(), n.getY(), n.getZ(), false));
+					}
+				}
+			}
+			// assignment pass: grand bosses from the world (Wi 4.3)
+			if (BotAiConfig.EPIC_HUNT_ENABLED)
+			{
+				_epicIds.clear();
+				for (org.l2jmobius.gameserver.model.WorldObject wo : World.getInstance().getVisibleObjects())
+				{
+					if (wo instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss gb)
+					{
+						_epicIds.add(gb.getId());
+						if (!gb.isDead())
+						{
+							aliveTargets.add(new Object[]
+							{
+								gb.getId(), "epic-" + gb.getId(), gb.getName(), Integer.valueOf(gb.getLevel()), Integer.valueOf(gb.getX()), Integer.valueOf(gb.getY()), Integer.valueOf(gb.getZ()), Boolean.TRUE
+							});
+						}
+					}
+				}
+			}
+			if (BotAiConfig.RB_HUNT_ENABLED)
+			{
+				final var spawns = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getSpawns();
+				for (Map.Entry<Integer, org.l2jmobius.gameserver.model.spawns.Spawn> e : spawns.entrySet())
+				{
+					final int bossId = e.getKey();
+					final var npc = e.getValue().getLastSpawn();
+					if ((npc == null) || npc.isDead())
+					{
+						continue;
+					}
+					final int level = e.getValue().getTemplate().getLevel();
+					if ((level < 20) || (level > 76))
+					{
+						continue;
+					}
+					aliveTargets.add(new Object[]
+					{
+						bossId, "rb-" + bossId, npc.getName(), Integer.valueOf(level), Integer.valueOf(npc.getX()), Integer.valueOf(npc.getY()), Integer.valueOf(npc.getZ()), Boolean.FALSE
+					});
+				}
+			}
+			int concurrent = _hunts.size();
+			for (Object[] t : aliveTargets)
+			{
+				if (concurrent >= BotAiConfig.RB_HUNT_MAX_CONCURRENT)
+				{
+					break;
+				}
+				final int bossId = (Integer) t[0];
+				final String key = (String) t[1];
+				final String name = (String) t[2];
+				final int level = (Integer) t[3];
+				final boolean epic = (Boolean) t[7];
+				if (!com.livingworlds.botai.director.RbPlan.benched(key, now, _rbBenched))
+				{
+					continue;
+				}
+				final int cap = epic ? BotAiConfig.EPIC_MAX_PARTIES : BotAiConfig.RB_HUNT_MAX_PARTIES;
+				final int radius = epic ? BotAiConfig.EPIC_HUNT_RADIUS : BotAiConfig.RB_HUNT_RADIUS;
+				long assignedHere = _hunts.values().stream().filter(h -> h.bossId() == bossId).count();
+				if (assignedHere >= cap)
+				{
+					continue;
+				}
+				final com.livingworlds.botai.director.RbPlan.RbTarget target = new com.livingworlds.botai.director.RbPlan.RbTarget(bossId, name, level, (Integer) t[4], (Integer) t[5], (Integer) t[6]);
+				final java.util.List<com.livingworlds.botai.director.RbPlan.PartyRef> free = new java.util.ArrayList<>();
+				for (Map.Entry<Long, com.livingworlds.botai.director.RbPlan.PartyRef> r : refs.entrySet())
+				{
+					if (_hunts.containsKey(r.getKey()) || !com.livingworlds.botai.director.RbPlan.cooldownOk(r.getKey(), now, _rbLastEnd))
+					{
+						continue;
+					}
+					free.add(r.getValue());
+				}
+				final var picked = com.livingworlds.botai.director.RbPlan.pickParties(target, free, cap - (int) assignedHere, radius, 7);
+				for (Long pk : picked)
+				{
+					_hunts.put(pk, new Hunt(bossId, key, name, level, target.x(), target.y(), target.z(), epic));
+					concurrent++;
+					assignedHere++;
+					if (_warEvents != null)
+					{
+						// Wi 5.7 monitoring: full boss lifecycle in war_event
+						// (assign -> engage -> kill/wipe), not just the kill.
+						// spot = boss NAME (anchor keys like rb-25092 read as ids
+						// on the dashboard); note carries the party leader.
+						final Integer size = partySizeOf(pk);
+						final String leader = partyLeaderOf(pk);
+						_warEvents.record(epic ? "EPIC" : "RAID_BOSS", null, null, null, null, size == null ? 2 : size, name, (epic ? "epic-assign" : "rb-assign") + (leader == null ? "" : " by " + leader));
+					}
+					LOGGER.info("BotAi rb-hunt: party=" + pk + " assigned " + key + " (" + name + ", lv" + level + ")" + (assignedHere == 1 ? " single" : " contested"));
+				}
+			}
+		}
+		catch (Throwable t)
+		{
+			// A throwing periodic task is cancelled silently by the executor.
+			LOGGER.warning("BotAi rb hunt tick failed: " + t);
+		}
+	}
+
+	/**
+	 * Wi 4.3 stand lever: the engine keeps grand bosses dormant at boot
+	 * (status 0 — their AI scripts wait for triggers that never come on a
+	 * headless stand). Spawn the nine grandboss_data rows directly so the
+	 * epic scheduler has live targets. Dev stand only (ini-gated).
+	 */
+	private static void spawnStandEpics()
+	{
+		if (!BotAiConfig.EPIC_HUNT_ENABLED || !BotAiConfig.EPIC_STAND_SPAWN)
+		{
+			return;
+		}
+		final String sql = "SELECT boss_id, loc_x, loc_y, loc_z, heading FROM grandboss_data";
+		try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection(); java.sql.Statement st = c.createStatement(); java.sql.ResultSet rs = st.executeQuery(sql))
+		{
+			int spawned = 0;
+			while (rs.next())
+			{
+				try
+				{
+					final var template = org.l2jmobius.gameserver.data.xml.NpcData.getInstance().getTemplate(rs.getInt("boss_id"));
+					if (template == null)
+					{
+						continue;
+					}
+					final var spawn = new org.l2jmobius.gameserver.model.spawns.Spawn(template);
+					spawn.setXYZ(rs.getInt("loc_x"), rs.getInt("loc_y"), rs.getInt("loc_z"));
+					spawn.setHeading(rs.getInt("heading"));
+					spawn.setAmount(1);
+					final var npc = spawn.doSpawn();
+					if (npc != null)
+					{
+						spawn.init();
+						spawned++;
+					}
+				}
+				catch (Throwable t)
+				{
+					LOGGER.warning("BotAi stand epic spawn failed for boss " + rs.getInt("boss_id") + ": " + t);
+				}
+			}
+			LOGGER.info("BotAi stand: spawned " + spawned + " grand boss(es) for epic hunts");
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi stand epic spawn query failed: " + t);
+		}
+	}
+
+	/** Grand boss still spawned and alive in the world? */
+	private static boolean epicAliveCheck(Hunt hunt)
+	{
+		if (!hunt.epic())
+		{
+			return false; // not an epic — the RB check decides
+		}
+		return _epicIds.contains(hunt.bossId());
+	}
+
+	/** Raid boss still spawned and alive? */
+	private static boolean rbAliveCheck(Hunt hunt)
+	{
+		if (hunt.epic())
+		{
+			return false;
+		}
+		final var spawn = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getSpawns().get(hunt.bossId());
+		final var npc = (spawn != null) ? spawn.getLastSpawn() : null;
+		return (npc != null) && !npc.isDead();
+	}
+
+	/**
+	 * Wi 4.5 stand lever: the council's first war never fired (empty chests —
+	 * honest veto), so mass battles have no ACTIVE war to ride. Prime two
+	 * engine clans the deterministic map fills, dev stand only.
+	 */
+	private static void standWarPrimer()
+	{
+		if (!BotAiConfig.MASS_BATTLE_ENABLED || !BotAiConfig.STAND_CLANS || !BotAiConfig.MASS_STAND_PRIME)
+		{
+			return;
+		}
+		try
+		{
+			final java.util.List<Integer> ids = new java.util.ArrayList<>();
+			for (org.l2jmobius.gameserver.model.clan.Clan c : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClans())
+			{
+				ids.add(c.getId());
+			}
+			java.util.Collections.sort(ids);
+			_standClanIds = ids;
+			if (ids.size() >= 2)
+			{
+				final int a = ids.get(0);
+				final int b = ids.get(1);
+				final var ca = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(a);
+				if ((ca != null) && !ca.isAtWarWith(org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(b)))
+				{
+					org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().storeClanWars(a, b);
+					LOGGER.info("BotAi stand: primed war " + a + " vs " + b + " for mass battles");
+				}
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi stand war primer failed: " + t);
+		}
+	}
+
+	private static String nearestAnchorName(int x, int y)
+	{
+		String best = null;
+		long bestD = Long.MAX_VALUE;
+		for (com.livingworlds.botai.mind.Anchor a : _anchors)
+		{
+			final long d = (long) java.lang.Math.hypot(a.x() - x, a.y() - y);
+			if (d < bestD)
+			{
+				bestD = d;
+				best = a.name();
+			}
+		}
+		return best;
+	}
+
+	private static com.livingworlds.botai.mind.Anchor anchorByName(String name)
+	{
+		for (com.livingworlds.botai.mind.Anchor a : _anchors)
+		{
+			if (a.name().equals(name))
+			{
+				return a;
+			}
+		}
+		return null;
+	}
+
+	private static int standClanOf(long botId)
+	{
+		if (_standClanIds.isEmpty())
+		{
+			return 0;
+		}
+		return _standClanIds.get((int) Math.floorMod(botId, _standClanIds.size()));
+	}
+
+	/** Wi 4.5 (§12.5): officer rally tick — call, assemble, start, outcome. */
+	/** Wi 4.10: when the anchor reached the bench (for retry-TTL). */
+	private static final java.util.concurrent.ConcurrentHashMap<String, Long> ANCHOR_BENCH_AT = new java.util.concurrent.ConcurrentHashMap<>();
+	/** Wi 4.10: async geo healer core + fix queue + adapter registry. */
+	private static com.livingworlds.botai.director.GeoHealer _geoHealer;
+
+	/** 48h-soak fix: a demoted bot is benched from keep-warm for a while —
+	 * re-heating it in the same minute recreated the churn war (25 heat/min
+	 * vs 25 demote/min) that parked ~800 phantoms in engine memory. */
+	private static final java.util.concurrent.ConcurrentHashMap<Integer, Long> _botDemoteAt = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final java.util.concurrent.ConcurrentLinkedQueue<long[]> _geoFixQueue = new java.util.concurrent.ConcurrentLinkedQueue<>();
+	private static final java.util.concurrent.ConcurrentHashMap<Integer, LivingBotAdapter> _geoAdapters = new java.util.concurrent.ConcurrentHashMap<>();
+	private static long _geoSeen;
+	private static long _geoFixed;
+
+	private static void massBattleTick()
+	{
+		if (!BotAiConfig.MASS_BATTLE_ENABLED)
+		{
+			return;
+		}
+		// Wi 4.8 §9.5: массовые события наблюдаемы — только в прайм.
+		if (BotAiConfig.ACTIVITY_WINDOWS_ENABLED && (_windows != null))
+		{
+			final int hour = java.time.LocalTime.now().getHour();
+			if (!_windows.massAllowed(hour))
+			{
+				if (_mass == null)
+				{
+					LOGGER.info("BotAi windows: mass events blocked (hour=" + hour + ", " + (_windows.classify(hour) == com.livingworlds.botai.director.ActivityWindows.NIGHT ? "night" : "day") + ")");
+				}
+				return;
+			}
+		}
+		try
+		{
+			final long now = System.currentTimeMillis();
+			final MassState ms = _mass;
+			if (ms == null)
+			{
+				massCallPass(now);
+				return;
+			}
+			if (!ms.active)
+			{
+				if (com.livingworlds.botai.director.MassPlan.battleStart(ms.assembledA.size(), ms.assembledB.size(), java.util.List.of(0), java.util.List.of(0)))
+				{
+					ms.active = true;
+					ms.startMs = now;
+					LOGGER.info("BotAi mass: battle START " + ms.clanA + " vs " + ms.clanB + " at " + ms.rally + " (" + ms.assembledA.size() + "v" + ms.assembledB.size() + ", assembly " + ((now - ms.callMs) / 1000L) + "s)");
+					for (Player b : hotBots().values())
+					{
+						final int c = standClanOf(botIdOf(b));
+						if ((c == ms.clanA) || (c == ms.clanB))
+						{
+							b.sendMessage("[Война] Фронт " + ms.rally + ": в бой!");
+						}
+					}
+				}
+				else if (now > ms.callMs + (BotAiConfig.ASSEMBLY_GRACE_MIN + 5) * 60_000L)
+				{
+					LOGGER.info("BotAi mass: assembly cancelled — " + (ms.assembledA.size() < ms.assembledB.size() ? ms.clanA : ms.clanB) + " did not muster (" + ms.assembledA.size() + "v" + ms.assembledB.size() + ")");
+					_massLastEnd.put(ms.pairKey, now);
+					_mass = null;
+				}
+				return;
+			}
+			if (now > ms.startMs + BotAiConfig.MASS_BATTLE_WINDOW_MIN * 60_000L)
+			{
+				final int w = com.livingworlds.botai.director.MassPlan.winner(ms.deathsA, ms.deathsB);
+				if (_warEvents != null)
+				{
+					_warEvents.record("MASS_BATTLE", null, ms.clanA, ms.clanB, w == 1 ? ms.clanA : (w == 2 ? ms.clanB : null), ms.assembledA.size() + ms.assembledB.size(), ms.rally, "losses " + ms.deathsA + ":" + ms.deathsB);
+				}
+				LOGGER.info("BotAi mass: battle OVER " + ms.clanA + " vs " + ms.clanB + " at " + ms.rally + ", losses " + ms.deathsA + ":" + ms.deathsB + ", winner=" + (w == 0 ? "none" : w));
+				if (_mercs != null)
+				{
+					final var c = _mercs.newest(System.currentTimeMillis());
+					if ((c != null) && (c.clanId == ms.clanA))
+					{
+						final java.util.List<Long> mercenaries = _mercs.joinedPlayers(c);
+						final long paid = _mercs.settle(c);
+						if (paid > 0)
+						{
+							// §8.5: the payout is real adena from the war chest.
+							for (Long merc : mercenaries)
+							{
+								final Player mp = World.getInstance().getPlayer((int) merc.longValue());
+								if ((mp != null) && mp.isOnline())
+								{
+									mp.getInventory().addItem(org.l2jmobius.gameserver.model.item.enums.ItemProcessType.REWARD, 57, (int) c.reward, mp, null);
+									mp.sendMessage("[Наёмники] Контракт #" + c.id + " оплачен: " + c.reward + " адены.");
+								}
+							}
+							LOGGER.info("BotAi merc: contract #" + c.id + " settled, paid " + paid + " adena to " + mercenaries.size() + " mercenar" + (mercenaries.size() == 1 ? "y" : "ies") + " of " + c.clanName);
+						}
+					}
+				}
+				_massLastEnd.put(ms.pairKey, now);
+				_mass = null;
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi mass tick failed: " + t);
+			t.printStackTrace();
+		}
+	}
+
+	private static void massCallPass(long now)
+	{
+		if (_standClanIds.size() < 2)
+		{
+			return;
+		}
+		// parties per clan among hot bots
+		final Map<Integer, Integer> partiesPerClan = new java.util.HashMap<>();
+		final Map<Long, Integer> partyClan = new java.util.HashMap<>();
+		for (Map.Entry<Long, Player> e : hotBots().entrySet())
+		{
+			final Player p = e.getValue();
+			if ((p == null) || !p.isOnline())
+			{
+				continue;
+			}
+			final long pk = LivingBotAdapter.partyKeyOf(p, e.getKey());
+			final int clan = standClanOf(e.getKey());
+			partyClan.putIfAbsent(pk, clan);
+		}
+		for (int c : _standClanIds)
+		{
+			partiesPerClan.put(c, 0);
+		}
+		for (int c : partyClan.values())
+		{
+			partiesPerClan.merge(c, 1, Integer::sum);
+		}
+		// an ACTIVE engine war between two populated clans
+		for (int a : _standClanIds)
+		{
+			final var ca = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(a);
+			if (ca == null)
+			{
+				continue;
+			}
+			for (int b : _standClanIds)
+			{
+				if ((b <= a) || !ca.isAtWarWith(org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(b)))
+				{
+					continue;
+				}
+				if (!com.livingworlds.botai.director.MassPlan.shouldCall(true, partiesPerClan.getOrDefault(a, 0), partiesPerClan.getOrDefault(b, 0), now, _massLastEnd, a, b))
+				{
+					continue;
+				}
+				// front: per-anchor clan party counts from the registry
+				final Map<String, int[]> front = new java.util.HashMap<>();
+				final var snap = _presence.snapshot(now);
+				for (Map.Entry<Long, String> z : snap.anchorByParty().entrySet())
+				{
+					final int c = partyClan.getOrDefault(z.getKey(), 0);
+					if ((c != a) && (c != b))
+					{
+						continue;
+					}
+					final int[] sides = front.computeIfAbsent(z.getValue(), k -> new int[]
+					{
+						0, 0
+					});
+					sides[c == a ? 0 : 1]++;
+				}
+				final var rally = com.livingworlds.botai.director.MassPlan.pickRally(front, front.keySet());
+				com.livingworlds.botai.mind.Anchor ra = null;
+				for (com.livingworlds.botai.mind.Anchor an : _anchors)
+				{
+					if (an.name().equals(rally))
+					{
+						ra = an;
+						break;
+					}
+				}
+				final String rallyKey = ra != null ? ra.name() : _anchors.get(0).name();
+				final com.livingworlds.botai.mind.Anchor use = ra != null ? ra : _anchors.get(0);
+				_mass = new MassState(com.livingworlds.botai.director.MassPlan.pairKey(a, b), a, b, rallyKey, use.x(), use.y(), use.z(), now);
+				LOGGER.info("BotAi mass: clan " + a + " calls clan " + b + " to " + rallyKey + " (front " + partiesPerClan.getOrDefault(a, 0) + "v" + partiesPerClan.getOrDefault(b, 0) + ")");
+				if (_mercs != null)
+				{
+					final var contract = _mercs.publish(a, org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(a) != null ? org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(a).getName() : String.valueOf(a), now);
+					if (contract != null)
+					{
+						LOGGER.info("BotAi merc: clan " + a + " hires mercenaries, reward " + contract.reward + " adena (chest " + _mercs.chestOf(a) + ")");
+					}
+				}
+				for (Player p : hotBots().values())
+				{
+					final int c = standClanOf(botIdOf(p));
+					if ((c == a) || (c == b))
+					{
+						p.sendMessage("[Война] Сбор клана у " + rallyKey + "!");
+					}
+				}
+				return;
+			}
+		}
+	}
+
+	private static boolean partyAllDead(long partyKey)
+	{
+		boolean seen = false;
+		for (Map.Entry<Long, Player> e : hotBots().entrySet())
+		{
+			final Player p = e.getValue();
+			if ((p == null) || (LivingBotAdapter.partyKeyOf(p, e.getKey()) != partyKey))
+			{
+				continue;
+			}
+			seen = true;
+			if (!p.isDead())
+			{
+				return false;
+			}
+		}
+		return seen;
+	}
+
+	/**
+	 * Wi 2.9b stand keep-warm: revived-in-town bots cool to rows and the
+	 * one-shot measure list never re-hots them — the roster bled 462→387 over
+	 * 80 min. Re-hot cooled healthy rows so the population stays materialized.
+	 * Dev stand only (ini-gated, default off).
+	 */
+	/** Wi 4.10: async pass — poll the healer core for stuck bots, queue fixes. */
+	private static final class GeoHealerPass implements Runnable
+	{
+		static final GeoHealerPass INSTANCE = new GeoHealerPass();
+
+		@Override
+		public void run()
+		{
+			try
+			{
+				if (_geoHealer == null)
+				{
+					return;
+				}
+				final long now = System.currentTimeMillis();
+				for (Integer id : _geoAdapters.keySet())
+				{
+					final com.livingworlds.botai.director.GeoAction a = _geoHealer.pollAction(id, now);
+					if (a != com.livingworlds.botai.director.GeoAction.NOOP)
+					{
+						_geoFixQueue.add(new long[]
+						{
+							id.longValue(), a.ordinal()
+						});
+						_geoSeen++;
+					}
+				}
+			}
+			catch (Throwable t)
+			{
+				LOGGER.warning("BotAi geo: healer pass failed: " + t);
+			}
+		}
+	}
+
+	/** Wi 4.10: execute queued geo fixes on the BotAi scheduler thread (player access is safe there). */
+	private static void healDrain()
+	{
+		if (!BotAiConfig.GEO_HEALER_ENABLED)
+		{
+			return;
+		}
+		for (long[] f; (f = _geoFixQueue.poll()) != null;)
+		{
+			final LivingBotAdapter a = _geoAdapters.get((int) f[0]);
+			if (a == null)
+			{
+				continue;
+			}
+			final com.livingworlds.botai.director.GeoAction act = com.livingworlds.botai.director.GeoAction.values()[(int) f[1]];
+			try
+			{
+				if (act == com.livingworlds.botai.director.GeoAction.NUDGE)
+				{
+					a.geoNudge();
+					_geoFixed++;
+				}
+				else if (act == com.livingworlds.botai.director.GeoAction.TELEPORT_SAFE)
+				{
+					if (BotAiConfig.GEO_HEALER_TELEPORT)
+					{
+						a.geoTeleport();
+						_geoFixed++;
+					}
+				}
+				else if (act == com.livingworlds.botai.director.GeoAction.DEMOTE)
+				{
+					a.geoDemote();
+					_geoFixed++;
+					_botDemoteAt.put((int) a.botId(), System.currentTimeMillis());
+				}
+			}
+			catch (Throwable t)
+			{
+				LOGGER.warning("BotAi geo: fix failed (" + act + "): " + t);
+			}
+		}
+	}
+
+	private static void keepWarmTick()
+	{
+		if (!BotAiConfig.STAND_KEEP_WARM || (_roster == null))
+		{
+			return;
+		}
+		try
+		{
+			// Composition guard: the measure tool (test module, engine side)
+			// picks solo hunting bots with no level floor — with a 1000-bot
+			// cold population its 500 hot slots filled with level-1..9
+			// organics farming Gremlins while the mature seed sat cold.
+			// Cool live newborns; the loop below refills with mature hunters.
+			int evicted = 0;
+			for (Map.Entry<Long, Player> e : hotBots().entrySet())
+			{
+				final Player p = e.getValue();
+				if ((p != null) && (p.getLevel() < BotAiConfig.KEEP_WARM_MIN_LEVEL))
+				{
+					org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().setBotHot(p.getName(), false, msg -> LOGGER.warning("BotAi keep-warm: " + msg));
+					evicted++;
+				}
+			}
+			if (evicted > 0)
+			{
+				LOGGER.info("BotAi keep-warm: cooled " + evicted + " hot newborn(s) under level " + BotAiConfig.KEEP_WARM_MIN_LEVEL);
+			}
+			final java.util.Set<Long> hot = hotBots().keySet();
+			int rehot = 0;
+			final long benchFloor = System.currentTimeMillis() - (BotAiConfig.GEO_DEMOTE_BENCH_MIN * 60_000L);
+			_botDemoteAt.values().removeIf(at -> at < benchFloor);
+			try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+				java.sql.Statement st = c.createStatement();
+				java.sql.ResultSet rs = st.executeQuery("SELECT id, name FROM living_population_bots WHERE zone IS NOT NULL AND level>=17 AND (name LIKE 'Seed%' OR activity='hunting') ORDER BY CASE WHEN name LIKE 'Seed%' THEN 0 ELSE 1 END, id"))
+			{
+				while ((rehot < 25) && rs.next())
+				{
+					final long id = rs.getLong(1);
+					if (hot.contains(id) || (_botDemoteAt.get((int) id) != null))
+					{
+						continue; // already live, or benched after a geo demote
+					}
+					final String name = rs.getString(2);
+					org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().setBotHot(name, true, msg -> LOGGER.warning("BotAi keep-warm: " + msg));
+					rehot++;
+				}
+			}
+			if (rehot > 0)
+			{
+				LOGGER.info("BotAi keep-warm: re-hot " + rehot + " cooled bot(s), roster=" + hot.size());
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi keep-warm failed: " + t);
+		}
+	}
+
+	/**
+	 * Wi 3.4: sense clans from the engine, aggregate our grudges per clan
+	 * pair, and run WAR_REVIEW through the council when §7.2 fires. Runs on
+	 * the exporter thread every 5th tick (5 minutes); never throws.
+	 */
+	/** Wi 5.8: collect trigger facts and wake cold bots through the public API. */
+	private static void hotTriggersTick()
+	{
+		try
+		{
+			final HotFacts facts = collectHotFacts();
+			if (_hotTriggers == null)
+			{
+				_hotTriggers = new com.livingworlds.botai.director.HotTriggers(BotAiConfig.HOT_TRIGGER_BUDGET);
+			}
+			for (com.livingworlds.botai.director.HotTriggers.HotRequest r : _hotTriggers.decide(facts.f, System.currentTimeMillis()))
+			{
+				final String reply = org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().setBotHot(r.bot, true, msg ->
+				{
+				});
+				if ((reply == null) || reply.isEmpty() || reply.startsWith("Now hot"))
+				{
+					LOGGER.info("BotAi hot: reason=" + r.reason + " bot=" + r.bot + (reply == null ? "" : " (" + reply + ")"));
+					_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, 0, 0, 0));
+				}
+				else
+				{
+					LOGGER.warning("BotAi hot: reason=" + r.reason + " bot=" + r.bot + " rejected: " + reply);
+				}
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi hot triggers tick failed: " + t);
+		}
+	}
+
+	private static final class HotFacts
+	{
+		final com.livingworlds.botai.director.HotTriggers.Facts f = new com.livingworlds.botai.director.HotTriggers.Facts();
+	}
+
+	private static HotFacts collectHotFacts()
+	{
+		final HotFacts out = new HotFacts();
+		// KPI_TOPUP: the director's last snapshot vs the KPI target floor
+		final double target = BotAiConfig.KPI_PVP_INCIDENTS_PER_HOUR * BotAiConfig.KPI_TOPUP_FLOOR;
+		if (_lastIncidentsPerHour < target)
+		{
+			out.f.kpiStarved = true;
+			out.f.kpiTopupBots = coldHuntingBots(20);
+		}
+		// WAR_RESERVE: an active officer call short of hot parties
+		if ((_mass != null) && !_mass.assembledA.isEmpty() && ((countOf(_mass.assembledA) + countOf(_mass.assembledB)) < BotAiConfig.MASS_BATTLE_MIN_PARTIES))
+		{
+			out.f.warCallShortage = BotAiConfig.MASS_BATTLE_MIN_PARTIES - (countOf(_mass.assembledA) + countOf(_mass.assembledB));
+			out.f.warReserveBots = coldHuntingBots(5);
+		}
+		return out;
+	}
+
+	private static int countOf(java.util.Set<Long> s)
+	{
+		return s == null ? 0 : s.size();
+	}
+
+	/** Cold hunting bots by name (level 45+, not currently hot), for wake-ups. */
+	private static java.util.List<String> coldHuntingBots(int limit)
+	{
+		final java.util.List<String> names = new java.util.ArrayList<>();
+		final java.util.Set<String> hot = new java.util.HashSet<>();
+		for (Player p : hotBots().values())
+		{
+			hot.add(p.getName());
+		}
+		if (BotAiConfig.EVENT_LOG_ENABLED)
+		{
+			try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+				java.sql.Statement st = c.createStatement();
+				java.sql.ResultSet rs = st.executeQuery("SELECT name FROM living_population_bots WHERE activity='hunting' AND level >= 45 ORDER BY id LIMIT " + (limit * 3)))
+			{
+				while (rs.next() && (names.size() < limit))
+				{
+					final String n = rs.getString(1);
+					if (!hot.contains(n))
+					{
+						names.add(n);
+					}
+				}
+			}
+			catch (Throwable ignored)
+			{
+			}
+		}
+		return names;
+	}
+
+	/** Wi 5.3 (§11): farm->chest deposit by greed + compensation to the fallen. */
+	private static void economyOnKill(Player killer, Player victim)
+	{
+		try
+		{
+			if (!BotAiConfig.ECONOMY_ENABLED || (_chests == null))
+			{
+				return;
+			}
+			final com.livingworlds.botai.persistence.BotProfile kp = _profiles == null ? null : _profiles.profileOf((int) botIdOf(killer), killer.getName());
+			final double greed = kp == null ? 0.5 : kp.greed();
+			final long deposit = com.livingworlds.botai.economy.EconomyFlow.farmShare(2000, greed, BotAiConfig.CHEST_SHARE_MIN, BotAiConfig.CHEST_SHARE_MAX);
+			final int kc = standClanOf(botIdOf(killer));
+			_chests.add(kc, deposit);
+			LOGGER.info("BotAi econ: clan " + kc + " +" + deposit + " (farm share, greed=" + String.format("%.2f", greed) + ")");
+			final int vc = standClanOf(botIdOf(victim));
+			final long comp = com.livingworlds.botai.economy.EconomyFlow.compensation(victim.getLevel(), BotAiConfig.COMPENSATION_COST);
+			if (com.livingworlds.botai.economy.EconomyFlow.canCompensate(_chests.balance(vc), BotAiConfig.WAR_RESERVE, comp))
+			{
+				_chests.deduct(vc, comp);
+				victim.getInventory().addItem(org.l2jmobius.gameserver.model.item.enums.ItemProcessType.REWARD, 57, (int) comp, victim, null);
+				LOGGER.info("BotAi econ: clan " + vc + " -" + comp + " (compensation to " + victim.getName() + ")");
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi econ tick failed: " + t);
+		}
+	}
+
+	/** Wi 5.1: append one metrics snapshot to log/BotAi-director.jsonl (10MB rotation). */
+	private static void appendDirectorJournal(com.livingworlds.botai.director.WorldMetrics.Snapshot snap)
+	{
+		try
+		{
+			synchronized (DIRECTOR_JR_LOCK)
+			{
+				final java.io.File f = java.nio.file.Path.of("log", "BotAi-director.jsonl").toFile();
+				if ((f.length() > 10 * 1024 * 1024) && (_directorJournal != null))
+				{
+					_directorJournal.close();
+					final java.io.File old = new java.io.File(f.getParentFile(), "BotAi-director.jsonl.1");
+					if (old.exists())
+					{
+						old.delete();
+					}
+					f.renameTo(old);
+					_directorJournal = null;
+				}
+				if (_directorJournal == null)
+				{
+					f.getParentFile().mkdirs();
+					_directorJournal = new java.io.BufferedWriter(new java.io.FileWriter(f, true));
+				}
+				// Locale.ROOT: under e.g. a ru locale String.format("%.3f") writes
+			// "0,000" — a decimal comma that breaks every JSON parser reading
+			// the journal (the l2admin page found it first).
+			_directorJournal.write("{\"ts\":" + System.currentTimeMillis() + ",\"gini\":" + String.format(java.util.Locale.ROOT, "%.3f", snap.gini) + ",\"clans\":" + snap.clanPower.length + ",\"incPh\":" + snap.incidentsPerHour + ",\"pk24\":" + snap.pkSkirmishes24h + ",\"mass24\":" + snap.massBattles24h + ",\"wars\":" + snap.activeWars + ",\"encounter\":" + String.format(java.util.Locale.ROOT, "%.2f", snap.encounterRate) + ",\"m0\":" + _econM0 + "}");
+				_directorJournal.newLine();
+				_directorJournal.flush();
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning("BotAi director journal failed: " + e.getMessage());
+		}
+	}
+
+	/** Wi 5.1: L4 world director cycle - metrics snapshot, anti-snowball, swing events (§10). */
+	private static void directorTick()
+	{
+		try
+		{
+			if (_director == null)
+			{
+				_director = new com.livingworlds.botai.director.WorldDirector(BotAiConfig.GINI_ALERT, BotAiConfig.EVENTS_MAX_CONCURRENT);
+			}
+			int incidents = 0, pk = 0, mass = 0, wars = 0;
+			if (BotAiConfig.EVENT_LOG_ENABLED)
+			{
+				try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+					java.sql.Statement st = c.createStatement())
+				{
+					try (java.sql.ResultSet rs = st.executeQuery("SELECT event_type, COUNT(*) FROM war_event WHERE created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR) GROUP BY event_type"))
+					{
+						while (rs.next())
+						{
+							final String t = rs.getString(1);
+							final int n = rs.getInt(2);
+							if ("SKIRMISH".equals(t) || "AMBUSH".equals(t))
+							{
+								incidents += n;
+							}
+							else if ("PK".equals(t))
+							{
+								pk += n;
+							}
+							else if ("MASS_BATTLE".equals(t))
+							{
+								mass += n;
+							}
+						}
+					}
+					// engine clan_wars has no status column: a row = an active war pair
+					try (java.sql.ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM clan_wars WHERE wantspeace1=0 AND wantspeace2=0"))
+					{
+						while (rs.next())
+						{
+							wars = rs.getInt(1);
+						}
+					}
+				}
+			}
+			// clan power vector: hot member counts via the deterministic stand map
+			final java.util.Map<Integer, Integer> counts = new java.util.TreeMap<>();
+			for (Map.Entry<Long, Player> e : hotBots().entrySet())
+			{
+				counts.merge(standClanOf(botIdOf(e.getValue())), 1, Integer::sum);
+			}
+			final double[] power = new double[counts.size()];
+			int pi = 0;
+			for (Integer n : counts.values())
+			{
+				power[pi++] = n;
+			}
+			// Wi 5.3: adena in circulation (m0) = member wallets + clan chests
+			long m0 = 0;
+			for (Player hp : hotBots().values())
+			{
+				m0 += hp.getAdena();
+			}
+			if (BotAiConfig.EVENT_LOG_ENABLED)
+			{
+				try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+					java.sql.Statement st = c.createStatement();
+					java.sql.ResultSet rs = st.executeQuery("SELECT COALESCE(SUM(adena),0) FROM war_chest"))
+				{
+					while (rs.next())
+					{
+						m0 += rs.getLong(1);
+					}
+				}
+				catch (Throwable ignored)
+				{
+				}
+			}
+			_econM0 = m0;
+			final com.livingworlds.botai.director.WorldMetrics.Snapshot snap = new com.livingworlds.botai.director.WorldMetrics.Snapshot(com.livingworlds.botai.director.WorldMetrics.gini(power), power, incidents / 24, incidents / 48, pk, mass, wars, 0, hotBots().size() / 100.0);
+			_lastIncidentsPerHour = incidents / 24;
+			LOGGER.info("BotAi director: gini=" + String.format("%.2f", snap.gini) + " clans=" + power.length + " inc/h=" + snap.incidentsPerHour + " mass24=" + snap.massBattles24h + " wars=" + snap.activeWars);
+			appendDirectorJournal(snap);
+			for (com.livingworlds.botai.director.WorldDirector.Action a : _director.decide(snap))
+			{
+				LOGGER.info("BotAi director: action " + a.type + " clan=" + a.clanId + (a.target.isEmpty() ? "" : " target=" + a.target));
+				if (a.type == com.livingworlds.botai.director.WorldDirector.ActionType.THREAT_BRIEF)
+				{
+					try
+					{
+						_threatClans.add(Integer.parseInt(a.target));
+					}
+					catch (NumberFormatException ignored)
+					{
+					}
+				}
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi director tick failed: " + t);
+		}
+	}
+
+	private static void clanSenseTick()
+	{
+		if (_council == null)
+		{
+			LOGGER.warning("BotAi council: no council stack (init failed?)");
+			return;
+		}
+		try
+		{
+			final Map<Long, Player> hot = hotBots();
+			LOGGER.info("BotAi council: sense pass (hot=" + hot.size() + ")");
+			if (hot.isEmpty())
+			{
+				return;
+			}
+			// hot botId -> engine data
+			// Stand politics: membership is a deterministic botId->engine-clan
+			// map (wearing the clan in-world corrupted the phantom lifecycle:
+			// roster collapsed 474->13). Engine clans are real; the tag over
+			// the head waits for the module's organic joins (Phase 5).
+			final java.util.List<Integer> clanIds = new java.util.ArrayList<>();
+			for (org.l2jmobius.gameserver.model.clan.Clan c : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClans())
+			{
+				clanIds.add(c.getId());
+			}
+			java.util.Collections.sort(clanIds);
+			final Map<Integer, java.util.List<Player>> perClan = new java.util.HashMap<>();
+			final Map<String, Player> byName = new java.util.HashMap<>();
+			for (Map.Entry<Long, Player> en : hot.entrySet())
+			{
+				if (clanIds.isEmpty())
+				{
+					break;
+				}
+				final int clanId = clanIds.get((int) Math.floorMod(en.getKey(), clanIds.size()));
+				perClan.computeIfAbsent(clanId, k -> new java.util.ArrayList<>()).add(en.getValue());
+				byName.put(en.getValue().getName(), en.getValue());
+			}
+			if (perClan.size() < 2)
+			{
+				LOGGER.info("BotAi council: " + perClan.size() + " hot clan(s) in play — waiting");
+				return; // no clan politics without at least two clans in play
+			}
+			// engine clans with facts
+			final Map<Integer, org.l2jmobius.gameserver.model.clan.Clan> engineClans = new java.util.HashMap<>();
+			for (org.l2jmobius.gameserver.model.clan.Clan c : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClans())
+			{
+				engineClans.put(c.getId(), c);
+			}
+			// l2admin resolution: stand priming creates clans with fresh ids
+			// each boot, so clan_data alone cannot name a council_decision row
+			// written this run. Persist the live id->name map next to the
+			// journals (same pattern as LivingPopulation.json).
+			try
+			{
+				final StringBuilder cj = new StringBuilder("{");
+				for (Map.Entry<Integer, org.l2jmobius.gameserver.model.clan.Clan> ce : engineClans.entrySet())
+				{
+					if (cj.length() > 1)
+					{
+						cj.append(',');
+					}
+					cj.append('"').append(ce.getKey()).append("\":\"").append(ce.getValue().getName().replace("\"", "'")).append('"');
+				}
+				cj.append('}');
+				java.nio.file.Path.of("log", "BotAi-clans.json").toFile().getParentFile().mkdirs();
+				java.nio.file.Files.write(java.nio.file.Path.of("log", "BotAi-clans.json"), cj.toString().getBytes());
+			}
+			catch (Throwable t)
+			{
+				LOGGER.warning("BotAi: clans map write failed: " + t);
+			}
+			final Map<Integer, com.livingworlds.botai.social.ClanBrief.ClanFacts> facts = new java.util.HashMap<>();
+			for (Map.Entry<Integer, java.util.List<Player>> e : perClan.entrySet())
+			{
+				final org.l2jmobius.gameserver.model.clan.Clan c = engineClans.get(e.getKey());
+				if (c == null)
+				{
+					continue;
+				}
+				int power = 0;
+				for (Player p : e.getValue())
+				{
+					power += p.getLevel();
+				}
+				final java.util.Set<Integer> wars = new java.util.HashSet<>(c.getWarList());
+				wars.addAll(c.getAttackerList());
+				long treasury = 0;
+				try
+				{
+					treasury = c.getWarehouse().getInventoryItemCount(57, 0);
+				}
+				catch (Throwable ignored)
+				{
+				}
+				facts.put(e.getKey(), new com.livingworlds.botai.social.ClanBrief.ClanFacts(e.getKey(), c.getName(), Math.max(1, power / 10), treasury, wars, new java.util.HashMap<>(), java.util.List.of()));
+			}
+			// grudges: DEATH semantics are victim=botId, killer=objectId —
+			// pair every hot victim with every hot killer of the other clan.
+			// Membership is the deterministic map key, NEVER Player.getClanId()
+			// (bots carry no in-world clan since the setClan revert).
+			for (Map.Entry<Integer, java.util.List<Player>> ea : perClan.entrySet())
+			{
+				for (Map.Entry<Integer, java.util.List<Player>> eb : perClan.entrySet())
+				{
+					if (ea.getKey().intValue() == eb.getKey().intValue())
+					{
+						continue;
+					}
+					int sum = 0;
+					for (Player va : ea.getValue())
+					{
+						final int victimBotId = (int) botIdOf(va);
+						for (Player kb : eb.getValue())
+						{
+							sum += _grudges == null ? 0 : _grudges.openSeverityFor(victimBotId, kb.getObjectId());
+						}
+					}
+					if (sum > 0)
+					{
+						final com.livingworlds.botai.social.ClanBrief.ClanFacts fa = facts.get(ea.getKey());
+						if (fa != null)
+						{
+							fa.grudges().put(eb.getKey(), fa.grudges().getOrDefault(eb.getKey(), 0) + sum);
+						}
+					}
+				}
+			}
+			// WAR_REVIEW per §7.2: grudge over threshold, no active war
+			// 48h-soak: stagger the pass — a t=0 burst across every clan hit
+			// the provider with parallel calls (one 429) and burned each
+			// clan's cadence, silencing the council for the whole cooldown.
+			final long senseSlot = (System.currentTimeMillis() / 60_000L) % 3;
+			for (com.livingworlds.botai.social.ClanBrief.ClanFacts self : facts.values())
+			{
+				if ((self.clanId() % 3) != senseSlot)
+				{
+					continue;
+				}
+				for (Map.Entry<Integer, Integer> g : self.grudges().entrySet())
+				{
+					final int enemyId = g.getKey();
+					if ((g.getValue() <= BotAiConfig.WAR_DECLARE_THRESHOLD) || self.warWith().contains(enemyId) || !facts.containsKey(enemyId))
+					{
+						continue;
+					}
+					final org.l2jmobius.gameserver.model.clan.Clan engine = engineClans.get(self.clanId());
+					final java.util.List<Player> members = perClan.get(self.clanId());
+					if ((engine == null) || (members == null))
+					{
+						continue;
+					}
+					LOGGER.info("BotAi council: WAR_REVIEW clan=" + engine.getName() + " members=" + members.size() + " grudge=" + g.getValue() + " vs " + engineClans.get(enemyId).getName());
+					final String persona = leaderPersona(engine, byName);
+					final var allFacts = new java.util.ArrayList<>(facts.values());
+					_council.advise(self.clanId(), "WAR_REVIEW", self, allFacts, members.size(), engine.getLevel(), enemyId, persona)
+						.thenAccept(d -> executeCouncil(engine, engineClans.get(enemyId), d));
+					break; // one review per clan per pass
+				}
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi clan sense failed: " + t);
+		}
+	}
+
+	private static long botIdOf(Player p)
+	{
+		for (Map.Entry<Long, Player> e : hotBots().entrySet())
+		{
+			if (e.getValue() == p)
+			{
+				return e.getKey();
+			}
+		}
+		return 0;
+	}
+
+	private static String leaderPersona(org.l2jmobius.gameserver.model.clan.Clan clan, Map<String, Player> byName)
+	{
+		final Player leader = byName.get(clan.getLeaderName());
+		if ((leader == null) || (_profiles == null))
+		{
+			return com.livingworlds.botai.social.ClanBrief.persona(clan.getLeaderName(), "лидер", 40, 0.5, 0.5, 0.5);
+		}
+		final com.livingworlds.botai.persistence.BotProfile pr = _profiles.profileOf((int) leaderBotIdOf(leader), leader.getName());
+		return com.livingworlds.botai.social.ClanBrief.persona(leader.getName(), leader.getClass().getSimpleName(), leader.getLevel(), pr.aggression(), pr.discipline(), pr.ambition());
+	}
+
+	private static long leaderBotIdOf(Player leader)
+	{
+		for (Map.Entry<Long, Player> e : hotBots().entrySet())
+		{
+			if (e.getValue() == leader)
+			{
+				return e.getKey();
+			}
+		}
+		return 0;
+	}
+
+	/** Wi 3.4 executor: an APPLIED council decision becomes engine state. */
+	private static void executeCouncil(org.l2jmobius.gameserver.model.clan.Clan self, org.l2jmobius.gameserver.model.clan.Clan enemy, com.livingworlds.botai.mind.CouncilDecision d)
+	{
+		try
+		{
+			if ((d == null) || (self == null) || (enemy == null))
+			{
+				return; // vetoed or targets vanished
+			}
+			switch (d.action())
+			{
+				case "war_declare":
+					org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().storeClanWars(self.getId(), enemy.getId());
+					announceWar(self, enemy, "объявляет войну", d.rationale());
+					_events.publish(new com.livingworlds.botai.events.BotEvent(BotEventType.CLAN_WAR_STARTED, self.getId(), enemy.getId(), 0));
+					break;
+				case "peace_offer":
+					org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().deleteClanWars(self.getId(), enemy.getId());
+					announceWar(self, enemy, "предлагает мир", d.rationale());
+					_events.publish(new com.livingworlds.botai.events.BotEvent(BotEventType.CLAN_WAR_ENDED, self.getId(), enemy.getId(), 0));
+					break;
+				default:
+					// revenge_focus / recruit / budget / hold: recorded in the
+					// audit; semantics flow through the existing layers.
+					break;
+			}
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi council executor failed: " + t);
+		}
+	}
+
+	/** DoD §Phase3: announcement = template + the LLM's own phrase. */
+	private static void announceWar(org.l2jmobius.gameserver.model.clan.Clan self, org.l2jmobius.gameserver.model.clan.Clan enemy, String verb, String rationale)
+	{
+		final String phrase = (rationale == null || rationale.isBlank()) ? "" : (" Причина: " + rationale + ".");
+		final String line = "Клан " + self.getName() + " " + verb + " клану " + enemy.getName() + "." + phrase;
+		LOGGER.info("BotAi council: " + line);
+		for (Player p : hotBots().values())
+		{
+			final int cid = p.getClanId();
+			if ((cid == self.getId()) || (cid == enemy.getId()))
+			{
+				p.sendMessage("[Совет клана] " + line);
+			}
+		}
+	}
+
+	public static synchronized void shutdown()
+	{
+		if (_roster != null)
+		{
+			_roster.close();
+		}
+		if (_kernel != null)
+		{
+			_kernel.close();
+		}
+		if (_exporter != null)
+		{
+			_exporter.shutdownNow();
+		}
+		if (_selfTest != null)
+		{
+			_selfTest.shutdownNow();
+		}
+	}
+
+	private static Map<Long, Player> hotBots()
+	{
+		return PhantomManager.getInstance().livingPopulationPhantoms();
+	}
+
+	/** BotHandle over a hot living bot. Wi 1.2 replaces the tick body. */
+	static final class LivingBotAdapter implements BotHandle
+	{
+		private final long _id;
+		/** Wi 2.1: deterministic personality; consumed by Wi 2.2 thresholds. */
+		private BotProfile _profile;
+		/** Wi 2.6: current §4.4 goal and the farm anchor picked for the level. */
+		private com.livingworlds.botai.mind.Goal _goal = com.livingworlds.botai.mind.Goal.FARM_SPOT;
+		private boolean _goalPublished;
+		private long _goalChangedMs;
+		private long _travelLoggedMs;
+		/** Wi 2.9: stuck detection while traveling. */
+		private long _travelCheckMs;
+		private int[] _lastTravelPos;
+		private int _stuckStrikes;
+		private long _lastMoveToMs;
+		/** Wi 4.10: last GK-jump (anti-cycle cooldown). */
+		private long _lastGkMs;
+		/** Wi 5.6: travel leg origin — proves the edge on arrival (real ms). */
+		private String _travelLegFrom;
+		private long _travelLegStartMs;
+		private boolean _travelLegGk;
+		/** Wi 5.6 s2: pending micro-escape awaiting its freed-confirmation. */
+		private int[] _lastEscVec;
+		private long _lastEscAt;
+		private int _lastEscX;
+		private int _lastEscY;
+		private final java.util.Set<String> _badAnchors = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+		/** 48h-soak fix: the ambush roll is deterministic inside its minute
+		 * window, so the §9.7 event used to republish on every 500 ms scoring
+		 * pass — 1.08M publications and 60% of the event journal in 5 h.
+		 * Latch per (other bot, window): publish once, stay hostile all window. */
+		private final java.util.Map<Integer, Long> _ambushLatch = new java.util.concurrent.ConcurrentHashMap<>();
+		/** Wi 2.7: the anchor the party currently occupies (null = off-grid). */
+		private String _presenceAnchor;
+		private long _lastAnchorCheckMs;
+		private volatile com.livingworlds.botai.mind.Anchor _anchor;
+		private long _l1LastMs;
+		private long _l1Tick;
+		private volatile TargetFacts _bestTarget;
+		private volatile long _intendedTargetId;
+		private volatile boolean _focusAdopted;
+		private volatile int _lastEnemyCount;
+		private volatile int[] _lastHostilePos;
+		private volatile SafePoint _safePoint;
+		private long _attackHoldUntilMs;
+		private long _attackedTargetId;
+		private long _contestPartyKey;
+		private long _contestUntilMs;
+		private long _nextContestCheckMs;
+		private long _pkPatrolUntilMs;
+		private String _pkPatrolAnchor;
+		private long _pkPatrolNextRollMs;
+		/** P1: unresolved-fight watchdog — potion stalemates must disengage. */
+		private long _fightStartMs;
+		private final java.util.Map<Long, Long> _pairCooldownUntil = new java.util.concurrent.ConcurrentHashMap<>();
+		private CombatState _lastState = CombatState.IDLE;
+		private long _lastSeenAtMs;
+		private int[] _lastSeenPos;
+		private boolean _pursuing;
+		private boolean _pursuitLogged;
+
+		LivingBotAdapter(long livingBotId)
+		{
+			_id = livingBotId;
+			if (BotAiConfig.GEO_HEALER_ENABLED)
+			{
+				_geoAdapters.put((int) livingBotId, this);
+			}
+			// Wi 2.1: load-or-seed the personality; DB hiccups degrade to
+			// in-memory defaults, never to a dead bot.
+			if (_profiles != null)
+			{
+				try
+				{
+					final Player p = hotBots().get(livingBotId);
+					_profile = _profiles.profileOf((int) livingBotId, p == null ? null : p.getName());
+				if (p != null)
+				{
+					// Wi 2.6: level-fitting anchor; presence-weighted
+					// re-picking arrives with the Wi 2.7 registry.
+					_anchor = com.livingworlds.botai.mind.SpotPicker.pick(_anchors, p.getLevel(), java.util.Map.of(), p.getX(), p.getY(), p.getZ());
+					// Wi 2.9b: per-cast combat journal — the engine only fires
+					// ON_CREATURE_SKILL_USE when the caster itself has a listener.
+					if (BotAiConfig.COMBAT_JOURNAL)
+					{
+						p.addListener(new org.l2jmobius.gameserver.model.events.listeners.ConsumerEventListener(p, org.l2jmobius.gameserver.model.events.EventType.ON_CREATURE_SKILL_USE, ev -> journalSkillUse(livingBotId, p, (org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSkillUse) ev), BotAiBootstrap.class));
+					}
+				}
+				}
+				catch (Throwable ignored)
+				{
+				}
+			}
+		}
+
+		@Override
+		public long botId()
+		{
+			return _id;
+		}
+
+		@Override
+		public boolean inAttention()
+		{
+			final Player player = hotBots().get(_id);
+			if (player == null)
+			{
+				return false;
+			}
+			// FULL when a live (non-phantom) player is within the attention radius (§5.4).
+			final boolean[] full =
+			{
+				false
+			};
+			World.getInstance().forEachVisibleObjectInRange(player, Player.class, BotAiConfig.ATTENTION_RADIUS, p ->
+			{
+				if ((p.getClient() != null) && !PhantomManager.getInstance().isPhantom(p))
+				{
+					full[0] = true;
+				}
+			});
+			return full[0];
+		}
+
+		@Override
+		public void tick(TickContext ctx)
+		{
+			final Player player = hotBots().get(_id);
+			if (player == null)
+			{
+				_l0.forget(_id); // detached: a later re-attach restarts clean
+				_geoAdapters.remove((int) _id);
+				return;
+			}
+			if (BotAiConfig.SELF_TEST || !player.isOnline())
+			{
+				return; // selftest owns the FSM evidence; Wi 1.1 proved scheduling alone
+			}
+			final long now = System.currentTimeMillis();
+			if (now - _l1LastMs >= BotAiConfig.L1_PERIOD_MS)
+			{
+				_l1LastMs = now;
+				_l1Tick++;
+				rescanTarget(player); // L1 (Wi 1.3) + focus protocol (Wi 1.4)
+			}
+			final L0CombatFsm.Transition t = _l0.step(_id, buildStimulus(player));
+			if (t.state() != _lastState)
+			{
+				event(_lastState == CombatState.DEAD ? null : transitionEvent(t.state()), 0);
+				if (BotAiConfig.ASSIST_SELF_TEST)
+				{
+					LOGGER.info("BotAi FSM bot=" + player.getName() + " " + _lastState + " -> " + t.state());
+				}
+				if (t.state() == CombatState.ENGAGE)
+				{
+					// §12.4 jitter; Wi 2.2: low-loyalty bots also dawdle before
+					// following the party into the fight (orderDelayMs).
+					// Armed ONCE per ENGAGE entry (was selftest-only and
+					// would have deadlocked had it re-armed every tick).
+					_attackHoldUntilMs = System.currentTimeMillis() + EngageJitter.ms(_id) + com.livingworlds.botai.mind.TraitTuning.orderDelayMs(_profile);
+				}
+			}
+			if ((t.state() == CombatState.RETREAT) && (_safePoint == null))
+			{
+				// §12.3: pick the safe point once per retreat, keep it until arrival
+				final int[] hostileAt = (_lastHostilePos != null) ? _lastHostilePos : new int[]
+				{
+					player.getX() + 400, player.getY(), player.getZ()
+				};
+				_safePoint = SafePoint.of(player.getX(), player.getY(), player.getZ(), hostileAt[0], hostileAt[1], hostileAt[2]);
+			}
+			else if (t.state() != CombatState.RETREAT)
+			{
+				_safePoint = null;
+			}
+			_lastState = t.state();
+			// Wi 2.6: the L2 goal drive — peace-time movement. Without a live
+			// hostile the FSM idles, and idle hot bots stand at their
+			// materialization spots ("Stuck?" findings, Wi 2.5).
+			driveGoal(player, t);
+			execute(player, t);
+		}
+
+		/**
+		 * L1 target scan (Wi 1.3, §4.3): knownlist-only candidates, legality
+		 * filter, utility pick. Hot-wired sources: engine clan war
+		 * (Clan.isAtWarWith) and PvP flag/karma. GRUDGE and SPOT_CONTEST live in
+		 * the cold-side structures keyed by ColdBot rows — wiring them needs the
+		 * party/assist context of Wi 1.4 (deviation note in the Wi spec); AMBUSH
+		 * arrives with traits (Phase 2).
+		 */
+		private void rescanTarget(Player player)
+		{
+			final List<TargetFacts> candidates = BotAiConfig.ASSIST_SELF_TEST ? syntheticCandidates(_id, _l1Tick) : realCandidates(player);
+			_lastEnemyCount = (int) candidates.stream().filter(c -> c.hostility() != HostilityReason.NONE).count();
+			final TargetFacts best = L1TargetScoring.pickBest(candidates.stream(), L1TargetScoring.fromConfig(), BotAiConfig.MIN_PVP_LEVEL, BotAiConfig.ATTENTION_RADIUS).orElse(null);
+			_bestTarget = best;
+			updatePursuit(player, best);
+			if (best != null)
+			{
+				_lastHostilePos = BotAiConfig.ASSIST_SELF_TEST
+					? new int[]
+					{
+						player.getX() + best.distance(), player.getY(), player.getZ() // synthetic: east of the bot
+					}
+					: hostilePosOf(best.targetId());
+			}
+			applyFocusProtocol(player, best);
+			if (L1_LOGGED.compareAndSet(false, true))
+			{
+				LOGGER.info("BotAi L1: first scan ok (bot=" + player.getName() + ", candidates=" + candidates.size() + ", best=" + (best == null ? "none" : best.targetId()) + ")");
+			}
+		}
+
+		private List<TargetFacts> realCandidates(Player player)
+		{
+			final long leaderTargetId = leaderTargetObjectId(player);
+			// §8.6 (owner observation): towns are peace zones — no ambush rolls,
+			// no hostile candidates, nothing that makes bots swing at each
+			// other where guards live. Applies to every karma level.
+			if (player.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.TOWN) || player.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.PEACE))
+			{
+				return new ArrayList<>();
+			}
+			final List<TargetFacts> candidates = new ArrayList<>();
+			World.getInstance().forEachVisibleObjectInRange(player, Player.class, BotAiConfig.ATTENTION_RADIUS, p ->
+			{
+				if ((p == player) || !p.isOnline() || inSameParty(player, p))
+				{
+					return;
+				}
+				final boolean contested = (_contestPartyKey != 0) && (System.currentTimeMillis() < _contestUntilMs) && (partyKeyOf(p, botIdOf(p)) == _contestPartyKey);
+				HostilityReason reason = hostilityOf(player, p, contested);
+				if (reason == HostilityReason.NONE)
+				{
+					// Wi 4.6 (§9.4): Ketra/Varka axis — opposing factions on
+					// their own anchors are enemies without war formalities.
+					if (BotAiConfig.FACTION_AXIS_ENABLED
+						&& com.livingworlds.botai.social.FactionAxis.inFactionZone(_presenceAnchor)
+						&& com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.of(standClanOf(_id)), com.livingworlds.botai.social.FactionAxis.of(standClanOf(botIdOf(p)))))
+					{
+						reason = HostilityReason.FACTION_ENEMY;
+					}
+					// Wi 4.5: map-based clan war — membership is the deterministic
+					// map, Player.getClanId() is 0 for phantoms (setClan lesson).
+					final MassState msL1 = _mass;
+					if ((msL1 != null) && msL1.active)
+					{
+						final int myC = standClanOf(_id);
+						final int theirC = standClanOf(botIdOf(p));
+						if (((myC == msL1.clanA) && (theirC == msL1.clanB)) || ((myC == msL1.clanB) && (theirC == msL1.clanA)))
+						{
+							reason = HostilityReason.CLAN_WAR;
+						}
+					}
+					// Wi 4.4 (§9.6): an active PK patrol may hunt a white
+					// single/weak party — deliberate aggression, flag on us.
+					if (pkHuntActive() && com.livingworlds.botai.mind.PkPlan.victimOk(p.getLevel(), p.getParty() != null ? p.getParty().getMemberCount() : 1, player.getLevel(), p.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.TOWN) || p.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.PEACE)))
+					{
+						reason = HostilityReason.PK_HUNT;
+					}
+				}
+				if (reason == HostilityReason.NONE)
+				{
+					// §9.7: a foreign party in range can still be ambushed
+					// "just because" — one roll per minute window per party.
+					reason = ambushIfRolled(player, p);
+				}
+				candidates.add(new TargetFacts(p.getObjectId(), p.getLevel(), gearTierOf(p), classWeightOf(p), (int) player.calculateDistance2D(p), pct(p.getCurrentHp(), p.getMaxHp()), reason, false, p.getObjectId() == leaderTargetId, false));
+			});
+			return candidates;
+		}
+
+		/** Wi 2.5 (§9.7): the spontaneous-skirmish coin; logs + publishes once per trigger. */
+		private HostilityReason ambushIfRolled(Player self, Player other)
+		{
+			final int myLevel = self.getLevel();
+			final int theirLevel = other.getLevel();
+			// Same attention radius = same band in practice; ±1 tier gate:
+			final int tierGap = Math.abs((myLevel / 20) - (theirLevel / 20));
+			final double aggression = _profile == null ? 0.5 : _profile.aggression();
+			final double risk = _profile == null ? 0.5 : _profile.riskTolerance();
+			final Party mine = self.getParty();
+			final int advantage = (mine != null ? mine.getMemberCount() : 1) - 1; // unknown enemy size: assume parity
+			final int grudge = _grudges == null ? 0 : _grudges.openSeverityFor(self.getObjectId(), other.getObjectId());
+			final long window = System.currentTimeMillis() / 60_000L;
+			if (com.livingworlds.botai.mind.AmbushRoll.triggers(aggression, advantage, risk, grudge, myLevel, theirLevel, tierGap, window + (_id & 0xFFFF)))
+			{
+				final Integer otherKey = Integer.valueOf(other.getObjectId());
+				final Long seenWindow = _ambushLatch.get(otherKey);
+				if ((seenWindow == null) || (seenWindow.longValue() != window))
+				{
+					if (_ambushLatch.size() > 64)
+					{
+						_ambushLatch.clear();
+					}
+					_ambushLatch.put(otherKey, Long.valueOf(window));
+					event(com.livingworlds.botai.events.BotEventType.AMBUSH_STARTED, other.getObjectId());
+				}
+				return HostilityReason.AMBUSH;
+			}
+			return HostilityReason.NONE;
+		}
+
+		/**
+		 * §9.8.2: while the intended target stays visible its last-seen stamp
+		 * refreshes; once it leaves the knownlist the bot keeps chasing that
+		 * position for pursuitMaxSec, then breaks off and the next scan's pick
+		 * takes over. One INFO line per chase, for the AC evidence.
+		 */
+		private com.livingworlds.botai.events.BotEventType transitionEvent(CombatState to)
+		{
+			switch (to)
+			{
+				case DEAD:
+					return com.livingworlds.botai.events.BotEventType.DEATH;
+				case RETREAT:
+					return com.livingworlds.botai.events.BotEventType.RETREAT;
+				case REGROUP:
+					return com.livingworlds.botai.events.BotEventType.REGROUP;
+				default:
+					return null;
+			}
+		}
+
+		private void event(com.livingworlds.botai.events.BotEventType type, long targetId)
+		{
+			if (type != null)
+			{
+				_events.publish(new com.livingworlds.botai.events.BotEvent(type, _id, targetId, 0));
+			}
+		}
+
+		/** 48h-soak dashboard counters: meta carries the victim's flag state
+		 * (1 = innocent victim, a PK; 0 = flagged/karma fight). */
+		private void event(com.livingworlds.botai.events.BotEventType type, long targetId, double meta)
+		{
+			if (type != null)
+			{
+				_events.publish(new com.livingworlds.botai.events.BotEvent(type, _id, targetId, meta));
+			}
+		}
+
+		private void updatePursuit(Player player, TargetFacts best)
+		{
+			final boolean visible = (best != null) && (best.targetId() == _intendedTargetId);
+			if (visible)
+			{
+				_lastSeenAtMs = System.currentTimeMillis();
+				_lastSeenPos = (_lastHostilePos != null) ? _lastHostilePos : new int[]
+				{
+					player.getX() + 400, player.getY(), player.getZ()
+				};
+				if (_pursuing)
+				{
+					_pursuing = false;
+					_pursuitLogged = false;
+				}
+				return;
+			}
+			final long elapsed = (_lastSeenAtMs == 0) ? Long.MAX_VALUE : (System.currentTimeMillis() - _lastSeenAtMs);
+			final int pursuitCap = com.livingworlds.botai.mind.TraitTuning.pursuitMaxSec(_profile);
+			final Pursuit.Verdict v = Pursuit.decide(false, _pursuing || (_lastSeenAtMs > 0), elapsed, pursuitCap);
+			if ((v == Pursuit.Verdict.CONTINUE) && (_lastSeenPos != null))
+			{
+				if (!_pursuing)
+				{
+					_pursuing = true;
+				}
+				if (!_pursuitLogged)
+				{
+					_pursuitLogged = true;
+					LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " lost, chasing last seen position");
+					event(com.livingworlds.botai.events.BotEventType.PURSUE_START, _intendedTargetId);
+				}
+			}
+			else if (_pursuing)
+			{
+				_pursuing = false;
+				_pursuitLogged = false;
+				LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " broke off (pursuitMaxSec=" + pursuitCap + ")");
+				event(com.livingworlds.botai.events.BotEventType.PURSUE_BREAK, _intendedTargetId);
+			}
+		}
+
+		private void applyFocusProtocol(Player player, TargetFacts ownBest)
+		{
+			_focusAdopted = false;
+			_intendedTargetId = (ownBest != null) ? ownBest.targetId() : 0;
+			final long partyKey = partyKeyOf(player, _id);
+			if (partyKey == 0)
+			{
+				return; // party-less bots have no one to obey
+			}
+			final boolean isLeader = BotAiConfig.ASSIST_SELF_TEST ? (_id % 3) == 0 : (player.getParty() != null) && (player.getParty().getLeader() == player);
+			if (isLeader && (ownBest != null))
+			{
+				_focusBus.publish(partyKey, _id, ownBest.targetId(), BotAiConfig.FOCUS_TTL_MS);
+			}
+			final FocusBus.Focus call = _focusBus.current(partyKey);
+			if ((call == null) || (call.leaderId() == _id))
+			{
+				return;
+			}
+			if (Discipline.follows(_id, _l1Tick, com.livingworlds.botai.mind.TraitTuning.orderProbability(_profile)))
+			{
+				_focusAdopted = true;
+				_intendedTargetId = call.targetObjectId();
+			}
+			// §12.4 overkill: no more than OVERKILL_LIMIT attackers per target;
+			// the surplus attacker keeps its own (next-best) target instead.
+			if (_intendedTargetId != 0)
+			{
+				final FocusBus.Focus ownCall = _focusBus.current(partyKey);
+				final boolean focusTarget = (ownCall != null) && (_intendedTargetId == ownCall.targetObjectId());
+				if (!focusTarget && !_focusBus.claim(partyKey, _id, _intendedTargetId, BotAiConfig.OVERKILL_LIMIT, BotAiConfig.FOCUS_TTL_MS))
+				{
+					_intendedTargetId = (ownBest != null) ? ownBest.targetId() : 0;
+					event(com.livingworlds.botai.events.BotEventType.TARGET_SWITCH, _intendedTargetId);
+				}
+			}
+		}
+
+		/**
+		 * Dev-stand assist smoke (Wi 1.4 AC4): deterministic synthetic parties
+		 * (key = 1_000_000 + botId%7, leader when botId%3==0) fighting a
+		 * synthetic pair — the far heavy target (the leader's threat-based pick)
+		 * and the near wounded one (a member's own greedy pick). Perception is
+		 * synthetic; FocusBus/Discipline/FSM/executor are the real pipeline.
+		 */
+		private static List<TargetFacts> syntheticCandidates(long botId, long tick)
+		{
+			final long partyKey = 1_000_000 + Math.floorMod(botId, 7);
+			// Blinking parties (1 in 4): targets visible 4 s, then gone 16 s —
+			// long enough to cross pursuitMaxSec so chases break off (Wi 1.6 AC3).
+			if ((Math.floorMod(partyKey, 4) == 1) && ((tick % 20) >= 4))
+			{
+				return new ArrayList<>();
+			}
+			final long farHeavy = 900_000 + partyKey;
+			final long nearWounded = 950_000 + partyKey;
+			final List<TargetFacts> candidates = new ArrayList<>();
+			// Wi 2.5: every 5th synthetic party meets its neighbor "just
+			// because" — AMBUSH hostility + the §9.7 event, so the stand
+			// evidence covers the ambush→combat cascade end to end (the coin
+			// itself is unit-pinned; real encounters need Wi 2.6 movement).
+			final com.livingworlds.botai.layers.HostilityReason synthReason = (Math.floorMod(partyKey, 5) == 2) ? HostilityReason.AMBUSH : HostilityReason.FLAGGED_PK;
+			if (synthReason == HostilityReason.AMBUSH)
+			{
+				LOGGER.info("BotAi ambush: synthetic party " + partyKey + " rolls against neighbor");
+				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.AMBUSH_STARTED, botId, farHeavy, 0));
+			}
+			candidates.add(TargetFacts.builder().targetId(nearWounded).level(45).gearTier(2).classWeight(0.5).distance(150).hpPct(25).hostility(synthReason).build());
+			if ((botId % 3) == 0)
+			{
+				candidates.add(TargetFacts.builder().targetId(farHeavy).level(60).gearTier(3).classWeight(0.9).distance(400).hpPct(85).hostility(HostilityReason.FLAGGED_PK).build());
+			}
+			return candidates;
+		}
+
+		private static int[] hostilePosOf(long targetObjectId)
+		{
+			final Player target = World.getInstance().getPlayer((int) targetObjectId);
+			return (target != null) ? new int[]
+			{
+				target.getX(), target.getY(), target.getZ()
+			} : null;
+		}
+
+		private static long partyKeyOf(Player player, long botId)
+		{
+			if (BotAiConfig.ASSIST_SELF_TEST)
+			{
+				return 1_000_000 + Math.floorMod(botId, 7);
+			}
+			final Party party = player.getParty();
+			// A partyless bot IS a party of one: keying it as 0 collapsed all
+			// solo bots into a single presence record (anchors=1 forever,
+			// C5 evidence lost — found in Phase 2 shakedown).
+			return (party != null) && (party.getLeader() != null) ? party.getLeader().getObjectId() : botId;
+		}
+
+		private static HostilityReason hostilityOf(Player self, Player other, boolean contested)
+		{
+			// Wi 2.3: full §4.3 table; Wi 4.1 feeds the contested flag from the
+			// spot-claim layer (§9.1) when an ultimatum was issued and honored.
+			final boolean war = (self.getClan() != null) && (other.getClan() != null) && self.getClan().isAtWarWith(other.getClan());
+			final int grudge = _grudges == null ? 0 : _grudges.openSeverityFor(self.getObjectId(), other.getObjectId());
+			return com.livingworlds.botai.layers.HostilityVerdict.classify(war, grudge, contested, other.getPvpFlag(), false, other.getKarma()).reason();
+		}
+
+		private static long leaderTargetObjectId(Player player)
+		{
+			final Party party = player.getParty();
+			final Player leader = (party != null) ? party.getLeader() : player;
+			final var target = (leader != null) ? leader.getTarget() : null;
+			return (target != null) ? target.getObjectId() : 0;
+		}
+
+		private static boolean inSameParty(Player a, Player b)
+		{
+			return (a.getParty() != null) && (a.getParty() == b.getParty());
+		}
+
+		/** Gear proxy until Wi 1.4 roles: one tier per ~20 levels (documented approximation). */
+		private static int gearTierOf(Player p)
+		{
+			return Math.max(0, Math.min(4, p.getLevel() / 20));
+		}
+
+		private static double classWeightOf(Player p)
+		{
+			if (HEALER_CLASS_IDS.contains(p.getBaseClass()))
+			{
+				return 1.0; // healers are prime targets
+			}
+			if (ARCHER_CLASS_IDS.contains(p.getBaseClass()))
+			{
+				return 0.9;
+			}
+			return p.isMageClass() ? 0.8 : 0.5;
+		}
+
+		/** Distills the Player/Party world into the FSM's plain stimulus. */
+		/** Wi 2.4: this bot's karma verdict; NORMAL for clean bots (no cost). */
+		private static com.livingworlds.botai.mind.KarmaPolicy.Verdict karmaVerdict(Player player)
+		{
+			return com.livingworlds.botai.mind.KarmaPolicy.decide(player.getKarma(), player.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.TOWN), guardNearby(player));
+		}
+
+		/** The build's own visibility primitive (see Player.updatePvPColor): guards within engine range. */
+		private static boolean guardNearby(Player player)
+		{
+			final boolean[] seen =
+			{
+				false
+			};
+			World.getInstance().forEachVisibleObject(player, org.l2jmobius.gameserver.model.actor.instance.Guard.class, g -> seen[0] = true);
+			return seen[0];
+		}
+
+		private CombatStimulus buildStimulus(Player player)
+		{
+			final CombatStimulus.Builder b = CombatStimulus.builder()
+				.isDead(player.isDead())
+				.selfHpPct(pct(player.getCurrentHp(), player.getMaxHp()))
+				.selfMpPct(pct(player.getCurrentMp(), player.getMaxMp()))
+				.isArcher(ARCHER_CLASS_IDS.contains(player.getBaseClass()))
+				.isHealer(HEALER_CLASS_IDS.contains(player.getBaseClass()))
+				// Wi 2.4 (§8.6): a red bot farms passively — its own aggression
+				// goes dark unless it is taking damage (hp proxy for under-attack;
+				// self-defense stays legal at any karma).
+				.hostileNearby(karmaVerdict(player).ordinal() < com.livingworlds.botai.mind.KarmaPolicy.Verdict.FARM_PASSIVE.ordinal()
+					? ((_bestTarget != null) || _pursuing)
+					: (pct(player.getCurrentHp(), player.getMaxHp()) < 90) && ((_bestTarget != null) || _pursuing))
+				.hostileDistance((_bestTarget != null) ? _bestTarget.distance() : (_pursuing ? 600 : 9999))
+				.focusTargetPresent(_focusAdopted || ((_bestTarget != null) && _bestTarget.focus()))
+				.atSafePoint(arrivedAtSafePoint(player))
+				.pursuing(_pursuing)
+				.retreatHpPct(_profile == null ? 0 : Math.round(com.livingworlds.botai.mind.TraitTuning.retreatHpPct(_profile) * 100));
+			// Hostility comes from the L1 scan above (Wi 1.3); focus from the
+			// assist protocol (Wi 1.4): adoption flag or L1 leader-target match;
+			// retreat + safe point from §12.3 (Wi 1.5).
+			final Party party = player.getParty();
+			int hpSum = 0;
+			int members = 0;
+			int lowest = 100;
+			int alive = 0;
+			boolean leaderAlive = true;
+			if (party != null)
+			{
+				for (Player member : party.getMembers())
+				{
+					if (member == null)
+					{
+						continue;
+					}
+					members++;
+					hpSum += pct(member.getCurrentHp(), member.getMaxHp());
+					if (!member.isDead())
+					{
+						alive++;
+						lowest = Math.min(lowest, pct(member.getCurrentHp(), member.getMaxHp()));
+					}
+					if (party.getLeader() == member)
+					{
+						leaderAlive = !member.isDead();
+					}
+				}
+			}
+			else
+			{
+				members = 1;
+				hpSum = player.isDead() ? 0 : pct(player.getCurrentHp(), player.getMaxHp());
+				alive = player.isDead() ? 0 : 1;
+				lowest = hpSum;
+			}
+			b.partyLowestHpPct(lowest).partyAliveCount(alive);
+			if (BotAiConfig.ASSIST_SELF_TEST && (party == null) && (Math.floorMod(_id, 7) % 2 == 0))
+			{
+				// wounded synthetic party: forces the §12.3 HP source of the
+				// retreat signal so the RETREAT -> REGROUP edge is observable
+				b.retreatSignal(true);
+			}
+			else if (members > 0)
+			{
+				b.retreatSignal(RetreatSignal.shouldRetreat(hpSum / members, leaderAlive, alive, _lastEnemyCount));
+			}
+			return b.build();
+		}
+
+		private boolean arrivedAtSafePoint(Player player)
+		{
+			if (_safePoint == null)
+			{
+				return false;
+			}
+			return player.calculateDistance2D(new Location(_safePoint.x(), _safePoint.y(), _safePoint.z())) <= BotAiConfig.SAFE_POINT_RADIUS;
+		}
+
+		/** Wi 2.9: anchors benched at runtime — stuck strikes from any bot accumulate
+	 * here; 3 strikes make the anchor off-limits for everyone this run. */
+	private static final java.util.concurrent.ConcurrentHashMap<String, Integer> ANCHOR_STRIKES = new java.util.concurrent.ConcurrentHashMap<>();
+
+	private static void benchStrike(String anchorName)
+	{
+		final int n = ANCHOR_STRIKES.merge(anchorName, 1, Integer::sum);
+		if (n == 3)
+		{
+			ANCHOR_BENCH_AT.put(anchorName, System.currentTimeMillis());
+			LOGGER.warning("BotAi travel: anchor " + anchorName + " benched (3 stuck strikes this run)");
+		}
+	}
+
+	/** Wi 4.10: bench has a retry-TTL — the anchor gets a second chance. */
+	private static boolean isBenched(String anchorName)
+	{
+		if (ANCHOR_STRIKES.getOrDefault(anchorName, 0) < 3)
+		{
+			return false;
+		}
+		final Long at = ANCHOR_BENCH_AT.get(anchorName);
+		if ((at == null) || !_healerBenchRetry(anchorName, at))
+		{
+			return true;
+		}
+		// TTL elapsed: lift the bench so the pool can pick it again.
+		ANCHOR_STRIKES.remove(anchorName);
+		ANCHOR_BENCH_AT.remove(anchorName);
+		LOGGER.info("BotAi geo: bench lifted for " + anchorName + " (retry TTL)");
+		return false;
+	}
+
+	private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
+	{
+		if (_geoHealer == null)
+		{
+			return System.currentTimeMillis() - benchedAtMs >= BotAiConfig.ANCHOR_BENCH_RETRY_MIN * 60_000L;
+		}
+		return !_geoHealer.anchorBenchActive(anchorName, benchedAtMs, System.currentTimeMillis());
+	}
+
+	/** Maps FSM actions onto existing engine paths; un-wired casts are Wi 1.4. */
+		/** Wi 2.6 §4.4: re-evaluate the goal, travel to the farm anchor, farm monsters. */
+		private void driveGoal(Player player, L0CombatFsm.Transition t)
+		{
+			// §9.8: presence is a fact about position, not about mood — update
+			// on every tick (self-throttled), fighting or not.
+			updatePresence(player);
+			final boolean peaceful = (t.state() == CombatState.IDLE) || (t.state() == CombatState.PATROL);
+			final long now = System.currentTimeMillis();
+			if (peaceful && com.livingworlds.botai.mind.GoapLite.reevalDue(_goalChangedMs, now))
+			{
+				final com.livingworlds.botai.mind.Goal next = com.livingworlds.botai.mind.GoapLite.pickGoal(new com.livingworlds.botai.mind.GoalFacts(1.0, 0, 0, 0, pct(player.getCurrentHp(), player.getMaxHp()), 0, _profile == null ? 0.5 : _profile.aggression(), (_bestTarget != null) ? 1.0 : 0.0, anchorDistance(player) / 10));
+				if ((next == com.livingworlds.botai.mind.Goal.FARM_SPOT) && !_anchors.isEmpty())
+				{
+					// §9.8: occupancy-aware re-choice; own party excluded
+					final var occ = _presence == null ? java.util.Map.<String, Integer>of() : _presence.snapshot(now).occupancyExcept(partyKeyOf(player, _id));
+					// 48h-soak fix: this layer ignored the travel layer's
+					// bad/benched anchors and re-picked the unreachable spot
+					// on every reeval — a pathfinding loop (GeoNode churn).
+					java.util.List<com.livingworlds.botai.mind.Anchor> usable = _anchors;
+					if (!_badAnchors.isEmpty() || !ANCHOR_STRIKES.isEmpty())
+					{
+						usable = new java.util.ArrayList<>();
+						for (com.livingworlds.botai.mind.Anchor a : _anchors)
+						{
+							if (!_badAnchors.contains(a.name()) && !isBenched(a.name()))
+							{
+								usable.add(a);
+							}
+						}
+					}
+					final var candidate = usable.isEmpty() ? null : com.livingworlds.botai.mind.SpotPicker.pick(usable, player.getLevel(), occ, player.getX(), player.getY(), player.getZ());
+					if ((candidate != null) && (_anchor == null || !candidate.name().equals(_anchor.name())))
+					{
+						_anchor = candidate;
+						LOGGER.info("BotAi goal: bot=" + player.getName() + " re-picks anchor " + candidate.name() + " (occupancy " + occ.getOrDefault(candidate.name(), 0) + ")");
+					}
+				}
+				if ((next != _goal) || !_goalPublished)
+				{
+					_goal = next;
+					_goalPublished = true;
+					_goalChangedMs = now;
+					_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, next.ordinal()));
+				}
+			}
+			if (!peaceful || (_goal != com.livingworlds.botai.mind.Goal.FARM_SPOT))
+			{
+				return;
+			}
+			// Wi 4.2/4.3 (§9.2): an assigned party hunts its boss instead of farming.
+			final Hunt hunt = _hunts.get(partyKeyOf(player, _id));
+			final com.livingworlds.botai.mind.Goal huntGoal = (hunt != null) && hunt.epic() ? com.livingworlds.botai.mind.Goal.EPIC_RUSH : com.livingworlds.botai.mind.Goal.RAID_BOSS;
+			if (hunt != null)
+			{
+				if (_goal != huntGoal)
+				{
+					_goal = huntGoal;
+					_goalPublished = true;
+					_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, _goal.ordinal()));
+				}
+				final long rdx = player.getX() - hunt.x();
+				final long rdy = player.getY() - hunt.y();
+				final int rbDist = (int) Math.sqrt((rdx * rdx) + (rdy * rdy));
+				if (rbDist > 1500)
+				{
+					if ((now - _travelLoggedMs) > 60_000L)
+					{
+						_travelLoggedMs = now;
+						LOGGER.info("BotAi goal: bot=" + player.getName() + " travels to " + hunt.anchorKey() + " (" + hunt.name() + ", " + rbDist + " units)");
+					}
+					// Chunked travel: a single MOVE_TO over 20-90k units is not
+					// pathed by the engine (Valakas runs stood still for 5 min);
+					// step toward the target in 1500-unit waypoints.
+					final double dirX = (hunt.x() - player.getX()) / (double) rbDist;
+					final double dirY = (hunt.y() - player.getY()) / (double) rbDist;
+					final int stepX = player.getX() + (int) (dirX * 1500);
+					final int stepY = player.getY() + (int) (dirY * 1500);
+					player.getAI().setIntention(Intention.MOVE_TO, new Location(stepX, stepY, hunt.z()));
+					return;
+				}
+				// §9.2 contest: a rival hunter party at the boss — ultimatum once, then PvP via L1
+				final long myParty = partyKeyOf(player, _id);
+				final long[] rival = new long[1];
+				World.getInstance().forEachVisibleObjectInRange(player, Player.class, 2000, p ->
+				{
+					if ((p == player) || !p.isOnline() || inSameParty(player, p))
+					{
+						return;
+					}
+					final Hunt theirHunt = _hunts.get(partyKeyOf(p, botIdOf(p)));
+					if ((theirHunt != null) && (theirHunt.bossId() == hunt.bossId()))
+					{
+						rival[0] = partyKeyOf(p, botIdOf(p));
+					}
+				});
+				if (rival[0] != 0)
+				{
+					if ((_claims != null) && _claims.openUltimatum(hunt.anchorKey(), myParty, rival[0], now))
+					{
+						LOGGER.info("BotAi rb-contest: party=" + myParty + " vs party=" + rival[0] + " at " + hunt.anchorKey() + " (" + hunt.name() + ")");
+						for (Player b : hotBots().values())
+						{
+							final long bp = partyKeyOf(b, botIdOf(b));
+							if ((bp == rival[0]) || (bp == myParty))
+							{
+								b.sendMessage("[Рейд] " + hunt.name() + ": не мешайте!");
+							}
+						}
+					}
+					_contestPartyKey = rival[0];
+					_contestUntilMs = now + 120_000L;
+					return; // the L1 hostility pipeline takes over
+				}
+				// attack the boss (PvE path; farmNearestMonster skips isRaid)
+				if (!player.isAttackingNow() && !(player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss) && !(player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss))
+				{
+					World.getInstance().forEachVisibleObjectInRange(player, org.l2jmobius.gameserver.model.actor.instance.Monster.class, 2500, mb ->
+					{
+						if ((mb.getId() == hunt.bossId()) && !mb.isDead() && (player.getTarget() != mb) && (mb.isRaid() || hunt.epic()))
+						{
+							player.setTarget(mb);
+							player.getAI().setIntention(Intention.ATTACK, mb);
+						}
+					});
+				}
+				return;
+			}
+			// Wi 4.5 (§12.5): the officer's rally — grace, GK jump, muster.
+			final MassState ms = _mass;
+			final int myClan = standClanOf(_id);
+			if ((ms != null) && ((myClan == ms.clanA) || (myClan == ms.clanB)))
+			{
+				final long myParty = partyKeyOf(player, _id);
+				final java.util.Set<Long> mine = myClan == ms.clanA ? ms.assembledA : ms.assembledB;
+				if (!ms.active)
+				{
+					if ((now >= ms.callMs + BotAiConfig.ASSEMBLY_GRACE_MIN * 60_000L) && !mine.contains(myParty) && !player.isDead() && (_intendedTargetId == 0))
+					{
+						// GK pattern: gatekeeper jump to the front (§9.8 A5)
+						final int jitter = (int) ((_id % 7) - 3) * 90;
+						player.teleToLocation(new Location(ms.rx + jitter, ms.ry - jitter, ms.rz), false);
+						mine.add(myParty);
+						LOGGER.info("BotAi mass: party=" + myParty + " (clan " + myClan + ") assembles at " + ms.rally + " via GK");
+					}
+					return; // mustering: finish the current hook inside the grace
+				}
+				// active battle: at the front already; the war reason below arms L1
+				if (_goal != com.livingworlds.botai.mind.Goal.CONTEST_SPOT)
+				{
+					_goal = com.livingworlds.botai.mind.Goal.CONTEST_SPOT;
+					_goalPublished = true;
+					_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, _goal.ordinal()));
+				}
+			}
+			// Wi 4.4 (§9.6): PK patrol — roll, travel to a busy foreign anchor,
+			// hunt whites through the L1 PK_HUNT reason, timebox the window.
+			if ((now >= _pkPatrolNextRollMs) && !pkHuntActive() && (_intendedTargetId == 0))
+			{
+				_pkPatrolNextRollMs = now + 60_000L;
+				final long myParty = partyKeyOf(player, _id);
+				final double aggr = _profile == null ? 0.5 : _profile.aggression();
+				if (com.livingworlds.botai.mind.PkPlan.shouldPatrol(aggr, myParty, (int) (now / 60_000L), _pkPatrols.size(), BotAiConfig.PK_HUNT_PER_PARTY_PER_HOUR)
+					&& com.livingworlds.botai.mind.PkPlan.cooldownOk(myParty, now, _pkPatrolEnd, BotAiConfig.PK_HUNT_COOLDOWN_MIN * 60_000L))
+				{
+					final var occ = _presence == null ? java.util.Map.<String, Integer>of() : _presence.snapshot(now).occupancyExcept(myParty);
+					final java.util.List<com.livingworlds.botai.mind.PkPlan.AnchorOpt> pool = new java.util.ArrayList<>();
+					for (com.livingworlds.botai.mind.Anchor a : _anchors)
+					{
+						pool.add(new com.livingworlds.botai.mind.PkPlan.AnchorOpt(a.name(), a.minLevel(), a.maxLevel(), a.x(), a.y()));
+					}
+					final var target = com.livingworlds.botai.mind.PkPlan.pickAnchor(pool, occ, player.getLevel(), player.getX(), player.getY());
+					if (target != null)
+					{
+						_pkPatrolUntilMs = now + BotAiConfig.PK_HUNT_WINDOW_MIN * 60_000L;
+						_pkPatrols.put(myParty, _pkPatrolUntilMs);
+						_pkPatrolAnchor = target.name();
+						for (com.livingworlds.botai.mind.Anchor a : _anchors)
+						{
+							if (a.name().equals(target.name()))
+							{
+								_anchor = a;
+								break;
+							}
+						}
+						LOGGER.info("BotAi pk-patrol: bot=" + player.getName() + " (party=" + myParty + ") hunts " + target.name() + " for " + BotAiConfig.PK_HUNT_WINDOW_MIN + " min");
+					}
+				}
+			}
+			if ((_pkPatrolUntilMs > 0) && (now >= _pkPatrolUntilMs))
+			{
+				// window closed: cooldown starts
+				_pkPatrolEnd.put(partyKeyOf(player, _id), now);
+				_pkPatrols.remove(partyKeyOf(player, _id));
+				_pkPatrolUntilMs = 0;
+				_pkPatrolAnchor = null;
+				LOGGER.info("BotAi pk-patrol: bot=" + player.getName() + " returns to farming");
+			}
+			// Wi 5.6 fix: the success side of geo-learning — a finished leg
+			// proves its edge with the REAL travel time and the arrival cell
+			// feeds the anchor EMA drift. GK/teleport legs prove nothing about
+			// walkability, so they record the arrival only.
+			if ((anchorDistance(player) <= 1500) && (_travelLegFrom != null) && (_anchor != null) && (_geoLearned != null))
+			{
+				if (!_travelLegGk && !_travelLegFrom.equals(_anchor.name()) && ((now - _travelLegStartMs) < 30 * 60_000L))
+				{
+					_geoLearned.edgeSucceeded(_travelLegFrom, _anchor.name(), now - _travelLegStartMs);
+				}
+				_geoLearned.arrival(_anchor.name(), player.getX(), player.getY());
+				_travelLegFrom = null;
+			}
+			// travel when far from the anchor; farm the nearest monster when on it
+			if (anchorDistance(player) > 1500)
+			{
+				if (_travelLegFrom == null)
+				{
+					_travelLegFrom = nearestAnchorName(player.getX(), player.getY());
+					_travelLegStartMs = now;
+					_travelLegGk = false;
+				}
+				if ((now - _travelLoggedMs) > 60_000L)
+				{
+					_travelLoggedMs = now;
+					LOGGER.info("BotAi goal: bot=" + player.getName() + " travels to " + _anchor.name() + " (" + anchorDistance(player) + " units)");
+				}
+				// Wi 2.9 stuck detection: 3-second cadence; two no-move strikes
+				// bench the anchor for this bot and trigger a re-pick.
+				// A fighting bot stands still by design: never accrue stuck
+				// strikes in combat (the 4h run benched all 79 anchors this way).
+				// Wi 5.6 s2: credit the escape vector once the bot actually
+				// moves away from the wedge point (90s confirmation window).
+				if (_lastEscVec != null)
+				{
+					if ((now - _lastEscAt) > 90_000L)
+					{
+						_lastEscVec = null; // window closed, no credit
+					}
+					else if ((Math.abs(player.getX() - _lastEscX) + Math.abs(player.getY() - _lastEscY)) > 200)
+					{
+						_geoLearned.escapeFreed(_lastEscVec[0], _lastEscVec[1], _lastEscVec[2], _lastEscVec[3]);
+						LOGGER.info("BotAi geo: escape freed bot=" + player.getName() + " (vec " + _lastEscVec[2] + "," + _lastEscVec[3] + ")");
+						_lastEscVec = null;
+					}
+				}
+				if (player.isInCombat())
+				{
+					_stuckStrikes = 0;
+					_lastTravelPos = null;
+					_travelCheckMs = now;
+				}
+				else if ((now - _travelCheckMs) >= 3000L)
+				{
+					_travelCheckMs = now;
+				if ((_geoHealer != null) && !player.isInCombat())
+				{
+					// Wi 5.7 fix: the flag must be the engine's own move
+					// intention. Hardcoded true made every stationary
+					// non-combat bot (farm wait, REGROUP, GK cooldown) look
+					// stuck: 8 strikes -> teleport/demote churn. A bot the
+					// engine is NOT moving is idle by choice, not stuck.
+					_geoHealer.observe((int) _id, player.getX(), player.getY(), player.getZ(), player.isMoving(), now);
+				}
+					final int[] at =
+					{
+						player.getX(), player.getY(), player.getZ()
+					};
+					if ((_lastTravelPos != null) && (Math.abs(at[0] - _lastTravelPos[0]) + Math.abs(at[1] - _lastTravelPos[1]) < 150))
+					{
+						if (++_stuckStrikes >= 2)
+						{
+							final String bad = _anchor.name();
+							_badAnchors.add(bad);
+							benchStrike(bad);
+							_stuckStrikes = 0;
+							_lastTravelPos = null;
+							repickAnchor(player);
+							LOGGER.info("BotAi travel: bot=" + player.getName() + " stuck at " + bad + ", re-picked " + _anchor.name());
+							return;
+						}
+					}
+					else
+					{
+						_stuckStrikes = 0;
+					}
+					_lastTravelPos = at;
+				}
+				// Wi 2.9: pre-check reachability instead of greasing a wall
+				// forever; MOVE_TO throttled so the engine's path AI can work.
+				if ((now - _lastMoveToMs) >= 2000L)
+				{
+					_lastMoveToMs = now;
+					final Location dest = new Location(_anchor.x(), _anchor.y(), _anchor.z());
+					if (!GeoEngine.getInstance().canMoveToTarget(player, dest))
+					{
+						final String bad = _anchor.name();
+						final double dist = java.lang.Math.hypot(_anchor.x() - player.getX(), _anchor.y() - player.getY());
+						if (BotAiConfig.TRAVEL_GK && (dist > 15000) && ((now - _lastGkMs) > 60_000L))
+						{
+							// Wi 5.6: try a learned route through the anchor graph
+							// first — a proven multi-hop walk beats a GK jump and
+							// grows the store's statistics.
+							if (_geoRouter != null)
+							{
+								final String near = nearestAnchorName(player.getX(), player.getY());
+								final java.util.List<String> route = _geoRouter.route(near, bad);
+								if ((route != null) && (route.size() > 2))
+								{
+									final com.livingworlds.botai.mind.Anchor hop = anchorByName(route.get(1));
+									if (hop != null)
+									{
+										LOGGER.info("BotAi travel: bot=" + player.getName() + " route " + String.join("->", route));
+										// teleport hops prove nothing about walkability —
+										// the edge only earns its pass on a walked arrival
+										_travelLegGk = true;
+										player.teleToLocation(new Location(hop.x(), hop.y(), hop.z()), false);
+										return;
+									}
+								}
+								else if ((route != null) && route.isEmpty())
+								{
+									_geoLearned.edgeFailed(near, bad);
+								}
+							}
+							// Wi 4.10: §9.8 A5 gatekeeper pattern — dungeons and
+							// cross-map hops are unreachable on foot. Jump to the
+							// anchor cell itself (a proven valid spawn spot);
+							// getValidLocation(player,…) walks from the PLAYER and
+							// loops (6918 jumps/10min in the first smoke). The
+							// 60s cooldown breaks any residual cycle.
+							_lastGkMs = now;
+							_travelLegGk = true;
+							final int j = ((int) (_id % 5) - 2) * 120;
+							player.teleToLocation(new Location(_anchor.x() + j, _anchor.y() - j, _anchor.z()), false);
+							LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps to " + bad + " (" + (long) dist + " units, no foot path)");
+							return;
+						}
+						if (BotAiConfig.TRAVEL_GK && (dist > 15000))
+						{
+							return; // within GK cooldown: wait it out, no bench strike
+						}
+						_badAnchors.add(bad);
+						benchStrike(bad);
+						if (repickAnchor(player))
+						{
+							LOGGER.info("BotAi travel: bot=" + player.getName() + " cannot path to " + bad + ", re-picked " + _anchor.name());
+						}
+						else
+						{
+							// No alternative for this level band: farm where
+							// we stand instead of grinding the wall forever.
+							LOGGER.info("BotAi travel: bot=" + player.getName() + " cannot path to " + bad + " and no alternative — farming in place");
+							farmNearestMonster(player);
+						}
+					}
+					else
+					{
+						player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, dest));
+					}
+				}
+				return;
+			}
+			farmNearestMonster(player);
+		}
+
+		/** Wi 4.10 GeoHealer NUDGE; Wi 5.6 s2: a real micro-displacement first —
+		 * repicking the goal leaves a physically wedged bot in its pocket. */
+		private void geoNudge()
+		{
+			final Player player = hotBots().get(_id);
+			if ((player == null) || player.isDead() || player.isInCombat())
+			{
+				return;
+			}
+			_stuckStrikes = 0;
+			_lastTravelPos = null;
+			if (geoMicroEscape(player))
+			{
+				return; // freed by displacement; the MOVE_TO loop retries the same anchor
+			}
+			if (!repickAnchor(player))
+			{
+				farmNearestMonster(player);
+			}
+			LOGGER.info("BotAi geo: nudge bot=" + player.getName());
+		}
+
+		/** Wi 5.6 s2: learned escape vector first, then 8 compass candidates in
+		 * non-blacklisted cells; getValidLocation validates Z. The >100-unit
+		 * guard rejects the "cell beside the player" degenerate result (the
+		 * 6918-jump lesson). */
+		private boolean geoMicroEscape(Player player)
+		{
+			if (_geoLearned == null)
+			{
+				return false;
+			}
+			final int cx = player.getX() / 512;
+			final int cy = player.getY() / 512;
+			final int[][] cands = new int[17][];
+			int n = 0;
+			final int[] learned = _geoLearned.bestEscape(cx, cy);
+			if (learned != null)
+			{
+				cands[n++] = learned;
+			}
+			final int[][] dirs =
+			{
+				{
+					1, 0
+				},
+				{
+					-1, 0
+				},
+				{
+					0, 1
+				},
+				{
+					0, -1
+				},
+				{
+					1, 1
+				},
+				{
+					1, -1
+				},
+				{
+					-1, 1
+				},
+				{
+					-1, -1
+				}
+			};
+			for (int k = 0; (k < 2) && (n < cands.length); k++)
+			{
+				final int len = (k == 0) ? 256 : 512;
+				for (int[] d : dirs)
+				{
+					if (n >= cands.length)
+					{
+						break;
+					}
+					cands[n++] = new int[]
+					{
+						d[0] * len, d[1] * len
+					};
+				}
+			}
+			for (int i = 0; i < n; i++)
+			{
+				final int dx = cands[i][0];
+				final int dy = cands[i][1];
+				final int tx = player.getX() + dx;
+				final int ty = player.getY() + dy;
+				if (_geoLearned.stuckBlocked(tx / 512, ty / 512, System.currentTimeMillis(), BotAiConfig.GEO_STUCK_TTL_MIN * 60_000L))
+				{
+					continue; // known wedge — do not jump out of one tree into the next
+				}
+				final Location valid = GeoEngine.getInstance().getValidLocation(player, new Location(tx, ty, player.getZ()));
+				if ((valid != null) && (Math.abs(valid.getX() - player.getX()) + Math.abs(valid.getY() - player.getY()) > 100))
+				{
+					_lastEscX = player.getX();
+					_lastEscY = player.getY();
+					player.teleToLocation(valid, false);
+					_lastEscVec = new int[]
+					{
+						cx, cy, dx, dy
+					};
+					_lastEscAt = System.currentTimeMillis();
+					LOGGER.info("BotAi geo: escape bot=" + player.getName() + " cell=" + cx + "|" + cy + " vec=" + dx + "," + dy + ((i == 0) && (learned != null) ? " (learned)" : ""));
+					return true;
+				}
+			}
+			return false;
+		}
+
+		/** Wi 4.10 GeoHealer TELEPORT_SAFE: jump to a valid cell near the anchor. */
+		private void geoTeleport()
+		{
+			final Player player = hotBots().get(_id);
+			if ((player == null) || player.isDead())
+			{
+				return;
+			}
+			final Location dest = _anchor == null ? new Location(player.getX(), player.getY(), player.getZ()) : new Location(_anchor.x(), _anchor.y(), _anchor.z());
+			Location valid = GeoEngine.getInstance().getValidLocation(player, dest);
+			if ((valid != null) && (_geoLearned != null) && _geoLearned.stuckBlocked(valid.getX() / 512, valid.getY() / 512, System.currentTimeMillis(), BotAiConfig.GEO_STUCK_TTL_MIN * 60_000L))
+			{
+				valid = dest; // resolved into a known wedge — the anchor's own cell beats it
+			}
+			player.teleToLocation(valid, false);
+			_stuckStrikes = 0;
+			_lastTravelPos = null;
+			LOGGER.info("BotAi geo: teleported bot=" + player.getName() + " to a valid cell");
+		}
+
+		/** Wi 4.10 GeoHealer DEMOTE: hand the hopeless bot back to the engine's cold side. */
+		private void geoDemote()
+		{
+			final Player player = hotBots().get(_id);
+			if (player == null)
+			{
+				return;
+			}
+			_geoAdapters.remove((int) _id);
+			LOGGER.info("BotAi geo: demote bot=" + player.getName() + " to cold");
+			org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().setBotHot(player.getName(), false, msg -> LOGGER.warning("BotAi geo: " + msg));
+		}
+
+		private boolean repickAnchor(Player player)
+		{
+			final java.util.List<com.livingworlds.botai.mind.Anchor> pool = new java.util.ArrayList<>();
+			final int level = player.getLevel();
+			for (com.livingworlds.botai.mind.Anchor a : _anchors)
+			{
+				if ((level < a.minLevel()) || (level > a.maxLevel()) || _badAnchors.contains(a.name()) || isBenched(a.name()))
+				{
+					continue;
+				}
+				pool.add(a);
+			}
+			if (pool.isEmpty())
+			{
+				return false;
+			}
+			_anchor = com.livingworlds.botai.mind.SpotPicker.pick(pool, level, java.util.Map.of(), player.getX(), player.getY(), player.getZ());
+			return true;
+		}
+
+		/** Wi 2.7: nearest-anchor tracking, throttled to once a second; feeds the registry on transitions. */
+		private void updatePresence(Player player)
+		{
+			if ((_presence == null) || _anchors.isEmpty())
+			{
+				return;
+			}
+			final long now = System.currentTimeMillis();
+			if ((now - _lastAnchorCheckMs) < 1000L)
+			{
+				return;
+			}
+			_lastAnchorCheckMs = now;
+			com.livingworlds.botai.mind.Anchor nearest = null;
+			int bestDist = Integer.MAX_VALUE;
+			for (com.livingworlds.botai.mind.Anchor a : _anchors)
+			{
+				final long dx = player.getX() - a.x();
+				final long dy = player.getY() - a.y();
+				final int d = (int) Math.sqrt((dx * dx) + (dy * dy));
+				if (d < bestDist)
+				{
+					bestDist = d;
+					nearest = a;
+				}
+			}
+			// Anchors are zone-polygon CENTROIDS; this build's zones span up to
+			// ~5k units, so the on-anchor gate is the wider of the configured
+			// radius or the polygon reality (evidence: bots materialized inside
+			// zones yet >3000 from the centroid, presence stayed empty).
+			final int gate = Math.max(BotAiConfig.ZONE_RADIUS * 2, 5000);
+			final String at = (nearest != null) && (bestDist <= gate) ? nearest.name() : null;
+			if (java.util.Objects.equals(at, _presenceAnchor))
+			{
+				if (at != null)
+				{
+					_presence.onHeartbeat(partyKeyOf(player, _id), at, now);
+					// Wi 4.1 (§9.1): standing on an anchor holds/contests its claim.
+					touchClaim(player, at, now);
+					contestTick(player, at, now);
+				}
+				return;
+			}
+			final long pk = partyKeyOf(player, _id);
+			if (_presenceAnchor != null)
+			{
+				_presence.onZoneLeave(pk, _presenceAnchor, now);
+				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.ZONE_LEAVE, _id, 0, 0, _presenceAnchor));
+			}
+			_presenceAnchor = at;
+			if (at != null)
+			{
+				_presence.onZoneEnter(pk, at, 0, now);
+				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.ZONE_ENTER, _id, 0, 0, at));
+				LOGGER.info("BotAi zone: bot=" + player.getName() + " anchor=" + at + " dist=" + bestDist);
+			}
+		}
+
+		private boolean pkHuntActive()
+		{
+			return System.currentTimeMillis() < _pkPatrolUntilMs;
+		}
+
+		/** Wi 4.1 (§9.1): farming party refreshes its claim on the anchor. */
+		private void touchClaim(Player player, String anchorKey, long now)
+		{
+			if (_claims == null)
+			{
+				return;
+			}
+			final Party party = player.getParty();
+			_claims.touch(anchorKey, partyKeyOf(player, _id), player.getLevel(), party != null ? party.getMemberCount() : 1, now);
+		}
+
+		/**
+		 * Wi 4.1 (§9.1): a stranger party on a claimed anchor contests it —
+		 * ultimatum once per cooldown pair, then utility decides fight/withdraw.
+		 * Runs only while not already engaged.
+		 */
+		private void contestTick(Player player, String anchorKey, long now)
+		{
+			if ((_claims == null) || (_presence == null) || (_intendedTargetId != 0) || (now < _nextContestCheckMs))
+			{
+				return;
+			}
+			_nextContestCheckMs = now + 5000L;
+			final var claim = _claims.claimOf(anchorKey, now);
+			if (claim == null)
+			{
+				return;
+			}
+			final long myParty = partyKeyOf(player, _id);
+			if (claim.partyKey() == myParty)
+			{
+				return; // we hold this anchor
+			}
+			final int partiesHere = _presence.snapshot(now).occupancyByParty().getOrDefault(anchorKey, 0);
+			final int strangers = Math.max(0, partiesHere - 1); // owner excluded, challenger (we) included
+			if (!_claims.shouldContest(anchorKey, claim.partyKey(), strangers, now))
+			{
+				return;
+			}
+			if (!_claims.openUltimatum(anchorKey, claim.partyKey(), myParty, now))
+			{
+				return;
+			}
+			final Party mine = player.getParty();
+			final int mySize = mine != null ? mine.getMemberCount() : 1;
+			final double strengthRatio = (double) (player.getLevel() * mySize) / (double) Math.max(1, claim.level() * claim.size());
+			final double aggression = _profile == null ? 0.5 : _profile.aggression();
+			final double discipline = _profile == null ? 0.5 : _profile.discipline();
+			final int grudgeHeat = _grudges == null ? 0 : _grudges.openSeverityFor(player.getObjectId(), (int) claim.partyKey());
+			final var decision = com.livingworlds.botai.social.ContestUtility.decide(strengthRatio, aggression, discipline, grudgeHeat);
+			LOGGER.info("BotAi ultimatum: bot=" + player.getName() + " (id=" + _id + ", party=" + myParty + ") demands " + anchorKey + " from party=" + claim.partyKey() + " (" + decision + ", ratio=" + String.format("%.2f", strengthRatio) + ")");
+			for (Player b : hotBots().values())
+			{
+				final long bp = partyKeyOf(b, botIdOf(b));
+				if ((bp == claim.partyKey()) || (bp == myParty))
+				{
+					b.sendMessage("[Спот] " + anchorKey + ": освободите территорию!");
+				}
+			}
+			if (decision == com.livingworlds.botai.social.ContestUtility.Decision.FIGHT)
+			{
+				_contestPartyKey = claim.partyKey();
+				_contestUntilMs = now + (BotAiConfig.SPOT_ULTIMATUM_SEC + 60) * 1000L;
+			}
+			else
+			{
+				// §9.1: withdraw — farm a different anchor.
+				_badAnchors.add(anchorKey);
+				repickAnchor(player);
+			}
+		}
+
+		private int anchorDistance(Player player)
+		{
+			if (_anchor == null)
+			{
+				return 0;
+			}
+			final long dx = player.getX() - _anchor.x();
+			final long dy = player.getY() - _anchor.y();
+			return (int) Math.sqrt((dx * dx) + (dy * dy));
+		}
+
+		private void farmNearestMonster(Player player)
+		{
+			if (player.isAttackingNow() || (player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.Monster))
+			{
+				return;
+			}
+			final var found = new org.l2jmobius.gameserver.model.actor.instance.Monster[1];
+			World.getInstance().forEachVisibleObjectInRange(player, org.l2jmobius.gameserver.model.actor.instance.Monster.class, 2500, m -> {
+				if (!m.isDead() && !m.isRaid() && (found[0] == null))
+				{
+					found[0] = m;
+				}
+			});
+			if (found[0] != null)
+			{
+				LOGGER.info("BotAi goal: bot=" + player.getName() + " farms " + found[0].getName());
+				player.setTarget(found[0]);
+				player.getAI().setIntention(Intention.ATTACK, found[0]);
+			}
+		}
+
+		private void execute(Player player, L0CombatFsm.Transition t)
+		{
+			for (CombatAction action : t.actions())
+			{
+				switch (action)
+				{
+					case MOVE_AWAY:
+						if (_pursuing && (_lastSeenPos != null))
+						{
+							player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, new Location(_lastSeenPos[0], _lastSeenPos[1], _lastSeenPos[2])));
+						}
+						else
+						{
+							moveAwayFromNearestHostile(player);
+						}
+						break;
+					case MOVE_TO_SAFE:
+						moveToSafePoint(player);
+						break;
+					case USE_HP_POTION:
+						drinkPotion(player, HP_POTION_IDS);
+						event(com.livingworlds.botai.events.BotEventType.POTION, 0);
+						break;
+					case USE_MP_POTION:
+						drinkPotion(player, MP_POTION_IDS);
+						event(com.livingworlds.botai.events.BotEventType.POTION, 1);
+						break;
+					case ATTACK_TARGET:
+					case ASSIST_FOCUS:
+						attackIntended(player);
+						break;
+					case HEAL_LOWEST:
+					case RESPAWN_RUN:
+						// Casts stay with the phantom combat engine's PlayState cycle
+						// (its owner is the build); respawn stays with living-pop's flow.
+						LOGGER.fine("BotAi L0 defers " + action + " for " + player.getName());
+						break;
+					default:
+						break; // NONE
+				}
+			}
+		}
+
+		/** §12.3: walk to the retreat's safe point (geo-validated, engine move). */
+		private void moveToSafePoint(Player player)
+		{
+			final SafePoint sp = _safePoint;
+			if (sp == null)
+			{
+				moveAwayFromNearestHostile(player);
+				return;
+			}
+			player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, new Location(sp.x(), sp.y(), sp.z())));
+		}
+
+		private void moveAwayFromNearestHostile(Player player)
+		{
+			// Nearest other player outside our party; L1 (Wi 1.3) replaces this
+			// scan with the legality-filtered target. Dormant on the dev stand.
+			final Player[] nearest =
+			{
+				null
+			};
+			final int[] best =
+			{
+				Integer.MAX_VALUE
+			};
+			World.getInstance().forEachVisibleObjectInRange(player, Player.class, BotAiConfig.ATTENTION_RADIUS, p ->
+			{
+				if ((p != player) && (p.getClient() != null) && ((player.getParty() == null) || (player.getParty().getMembers() == null) || !player.getParty().getMembers().contains(p)))
+				{
+					final int d = (int) player.calculateDistance2D(p);
+					if (d < best[0])
+					{
+						best[0] = d;
+						nearest[0] = p;
+					}
+				}
+			});
+			final Player hostile = nearest[0];
+			if (hostile == null)
+			{
+				return;
+			}
+			final int dx = player.getX() - hostile.getX();
+			final int dy = player.getY() - hostile.getY();
+			final int run = BotAiConfig.KITE_SAFE_RANGE - best[0];
+			if ((dx == 0) && (dy == 0))
+			{
+				return;
+			}
+			final int len = (int) Math.sqrt((dx * (long) dx) + (dy * (long) dy)) | 1; // |1: no zero length
+			player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, new Location(player.getX() + ((dx * run) / len), player.getY() + ((dy * run) / len), player.getZ())));
+		}
+
+		/**
+		 * §12.2 focus fire: count the attack decision against the party's focus
+		 * (share evidence), then attack through the engine's own AI — the same
+		 * path buddy bots use; in the assist smoke the synthetic ids resolve to
+		 * no Player, so only the counters move.
+		 */
+		private void attackIntended(Player player)
+		{
+			final long partyKey = partyKeyOf(player, _id);
+			final FocusBus.Focus call = (partyKey != 0) ? _focusBus.current(partyKey) : null;
+			if (call != null)
+			{
+				ASSIST_TOTAL.incrementAndGet();
+				if (_intendedTargetId == call.targetObjectId())
+				{
+					ASSIST_FOCUS.incrementAndGet();
+				}
+			}
+			if (System.currentTimeMillis() < _attackHoldUntilMs)
+			{
+				return; // §12.4 engage jitter: the world action waits, the decision still counts
+			}
+			if (!BotAiConfig.ASSIST_SELF_TEST)
+			{
+				final Player target = (_intendedTargetId != 0) ? World.getInstance().getPlayer((int) _intendedTargetId) : null;
+				if (target == null)
+				{
+					return;
+				}
+				if (target.isDead())
+				{
+					// Attribution only for victims we actually attacked (a
+					// corpse we merely scanned may have died to a monster).
+					if (_attackedTargetId == target.getObjectId())
+					{
+						// P3: victim flag state at the kill — a white victim means
+						// the killer went PK/red and the §8.6 karma gate engages.
+						{
+						final Party kp = player.getParty();
+						final Party vp = target.getParty();
+						LOGGER.info("BotAi kill: bot=" + player.getName() + " (id=" + _id + ", party=" + ((kp != null) && (kp.getLeader() != null) ? kp.getLeader().getObjectId() : 0) + ", at=" + player.getX() + "," + player.getY() + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((vp != null) && (vp.getLeader() != null) ? vp.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", victimFlag=" + target.getPvpFlag() + ", victimKarma=" + target.getKarma() + ", killerKarma=" + player.getKarma() + ")");
+					}
+						// meta carries the victim's flag state for the kill
+						// counters: 1 = innocent victim (a PK), 0 = flagged/karma fight
+						event(com.livingworlds.botai.events.BotEventType.KILL, target.getObjectId(), (target.getPvpFlag() == 0 && target.getKarma() <= 0) ? 1 : 0);
+						// Wi 3.4: write the grudge HERE — the FSM DEATH events
+						// carry targetId=0 and GrudgeService rightly drops them,
+						// so the runtime pipeline never recorded anything.
+						final boolean vendetta = BotAiConfig.FACTION_AXIS_ENABLED
+							&& com.livingworlds.botai.social.FactionAxis.inFactionZone(_anchor == null ? "" : _anchor.name())
+							&& com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.of(standClanOf(_id)), com.livingworlds.botai.social.FactionAxis.of(standClanOf(botIdOf(target))));
+						if (_grudges != null)
+						{
+							final Party mine = player.getParty();
+							_grudges.onBotDeath((int) botIdOf(target), player.getObjectId(), false, _anchor == null ? "field" : _anchor.name(), (mine != null) && (mine.getMemberCount() > 1), player.getKarma(), vendetta ? com.livingworlds.botai.social.FactionAxis.grudgeBoost() : 0);
+						economyOnKill(player, target);
+						}
+						// Wi 4.6 (§9.4): the vendetta also lands in war_event.
+						if ((_warEvents != null) && vendetta)
+						{
+							_warEvents.record("SKIRMISH", null, standClanOf(_id) > 0 ? standClanOf(_id) : null, standClanOf(botIdOf(target)) > 0 ? standClanOf(botIdOf(target)) : null, standClanOf(_id) > 0 ? standClanOf(_id) : null, 2, _anchor == null ? "field" : _anchor.name(), "faction");
+						}
+						// Wi 4.4 (§9.6): a patrol kill of a white victim is PK —
+						// the killer carries karma from here on (engine side).
+						final MassState msK = _mass;
+						if ((msK != null) && msK.active)
+						{
+							final int victimC = standClanOf(botIdOf(target));
+							if (victimC == msK.clanA)
+							{
+								msK.deathsA++;
+							}
+							else if (victimC == msK.clanB)
+							{
+								msK.deathsB++;
+							}
+						}
+						if ((_warEvents != null) && pkHuntActive() && (target.getPvpFlag() == 0) && (target.getKarma() == 0))
+						{
+							final Party minePK = player.getParty();
+							_warEvents.record("PK", null, player.getClanId() > 0 ? player.getClanId() : null, target.getClanId() > 0 ? target.getClanId() : null, null, (minePK != null ? minePK.getMemberCount() : 1) + 1, _pkPatrolAnchor == null ? "field" : _pkPatrolAnchor, "pk-patrol by " + String.valueOf(partyLeaderOf(partyKeyOf(player, _id))));
+						}
+						// Wi 4.1 (§9.1): a kill inside an honored ultimatum is a
+						// spot contest outcome — war_event row, winner = killer side.
+						if ((_warEvents != null) && (_contestPartyKey != 0) && (partyKeyOf(target, botIdOf(target)) == _contestPartyKey))
+						{
+							final Party mineK = player.getParty();
+							final int participants = (mineK != null ? mineK.getMemberCount() : 1) + 2;
+							_warEvents.record("SPOT_CONTEST", null, player.getClanId() > 0 ? player.getClanId() : null, target.getClanId() > 0 ? target.getClanId() : null, player.getClanId() > 0 ? player.getClanId() : null, participants, _anchor == null ? "field" : _anchor.name(), "contest-kill by " + String.valueOf(partyLeaderOf(partyKeyOf(player, _id))));
+						}
+					}
+					_fightStartMs = 0;
+					_intendedTargetId = 0;
+					_attackedTargetId = 0;
+					return;
+				}
+				final long now = System.currentTimeMillis();
+				final Long cd = _pairCooldownUntil.get(target.getObjectId());
+				if ((cd != null) && (now < cd))
+				{
+					_intendedTargetId = 0;
+					_attackedTargetId = 0;
+					return;
+				}
+				// P1: unresolved-fight watchdog — two potion-stocked bots can
+				// trade heals forever; disengage and cool the pair off.
+				if (_fightStartMs == 0)
+				{
+					_fightStartMs = now;
+				}
+				else if ((now - _fightStartMs) > BotAiConfig.FIGHT_MAX_MS)
+				{
+					_pairCooldownUntil.put(Long.valueOf(target.getObjectId()), Long.valueOf(now + BotAiConfig.PAIR_COOLDOWN_MS));
+					LOGGER.info("BotAi disengage: bot=" + player.getName() + " (id=" + _id + ") vs " + target.getName() + " after " + ((now - _fightStartMs) / 1000) + "s (stalemate), cooldown " + (BotAiConfig.PAIR_COOLDOWN_MS / 60000) + "min");
+					_fightStartMs = 0;
+					_intendedTargetId = 0;
+					_attackedTargetId = 0;
+					player.getAI().setIntention(Intention.ACTIVE);
+					player.setTarget(null);
+					repickAnchor(player);
+					return;
+				}
+				if (target.isSpawned())
+				{
+					// Engine paths pair setTarget with setIntention (see
+					// LivingPartyTravel.defend): ATTACK without a target set
+					// is not acted on. Log once per victim switch.
+					if (_attackedTargetId != target.getObjectId())
+					{
+						_attackedTargetId = target.getObjectId();
+						_fightStartMs = now;
+						{
+					final Party ap = player.getParty();
+					final Party tpk = target.getParty();
+					LOGGER.info("BotAi attack: bot=" + player.getName() + " (id=" + _id + ", party=" + ((ap != null) && (ap.getLeader() != null) ? ap.getLeader().getObjectId() : 0) + ", at=" + player.getX() + "," + player.getY() + ") -> player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((tpk != null) && (tpk.getLeader() != null) ? tpk.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", best=" + (_bestTarget == null ? "?" : _bestTarget.hostility()) + ")");
+				}
+					}
+					player.setTarget(target);
+					player.getAI().setIntention(Intention.ATTACK, target);
+				}
+			}
+		}
+
+		/** Same item-handler path the build's own party support uses (map §8). */
+		private void drinkPotion(Player player, int[] itemIds)
+		{
+			for (int id : itemIds)
+			{
+				final Item potion = player.getInventory().getItemByItemId(id);
+				if ((potion == null) || (potion.getCount() <= 0) || (potion.getEtcItem() == null) || !player.getInventory().canManipulateWithItemId(id))
+				{
+					continue;
+				}
+				final var handler = ItemHandler.getInstance().getHandler(potion.getEtcItem());
+				if ((handler != null) && potion.getTemplate().checkCondition(player, player, false) && (player.getItemRemainingReuseTime(potion.getObjectId()) <= 0))
+				{
+					if (handler.onItemUse(player, potion, false) && (potion.getReuseDelay() > 0))
+					{
+						player.addTimeStampItem(potion, potion.getReuseDelay());
+					}
+					return;
+				}
+			}
+		}
+
+		private static int pct(double current, double max)
+		{
+			return (max <= 0) ? 100 : (int) Math.round((current * 100.0) / max);
+		}
+	}
+
+	/** One INFO line for the whole server: proves the L1 scan ran (Wi 1.3 AC3) without per-tick spam. */
+	private static final java.util.concurrent.atomic.AtomicBoolean L1_LOGGED = new java.util.concurrent.atomic.AtomicBoolean();
+	private static final java.util.Set<Integer> ARCHER_CLASS_IDS = java.util.Set.of(8, 23, 35); // Hawkeye, Silver Ranger, Phantom Ranger
+	private static final java.util.Set<Integer> HEALER_CLASS_IDS = java.util.Set.of(15, 16, 17, 29, 30, 43, 44); // Cleric line, Shillien Oracle line, Oracle line
+	private static final int[] HP_POTION_IDS =
+	{
+		1539, 1061, 1060
+	}; // Greater Healing, Healing, Lesser Healing
+	private static final int[] MP_POTION_IDS =
+	{
+		728, 726
+	}; // Mana Potion, Lesser
+}

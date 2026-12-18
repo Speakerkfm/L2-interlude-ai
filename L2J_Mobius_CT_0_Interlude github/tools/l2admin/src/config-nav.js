@@ -51,6 +51,12 @@ function navItems(){
       { id:"__lp_market", nav:"Market", icon:"coin", open:() => lpOpen("__lp_market") },
       { id:"__lp_hist", nav:"History", icon:"clock", open:() => lpOpen("__lp_hist") },
       { id:"livingpop", nav:"Settings", icon:"gear" }] },
+    { group:"BotAi World", items:[
+      { id:"__bai_ov", nav:"Overview", icon:"live", open:() => baiOpen("__bai_ov") },
+      { id:"__bai_wars", nav:"Wars & spots", icon:"clan", open:() => baiOpen("__bai_wars") },
+      { id:"__bai_feed", nav:"Chronicle", icon:"clock", open:() => baiOpen("__bai_feed") },
+      { id:"__bai_beh", nav:"Behavior", icon:"map", open:() => baiOpen("__bai_beh") },
+      { id:"__bai_council", nav:"Councils & grudges", icon:"coin", open:() => baiOpen("__bai_council") }] },
     { group:"Advanced", items:[{ id:"__raw", nav:"Raw editor", icon:"raw", open:() => rawRefresh() }] },
   ].map(g => ({ group:g.group, items:g.items.filter(Boolean) })).filter(g => g.items.length);
 }

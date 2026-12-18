@@ -1,0 +1,528 @@
+#!/usr/bin/env python3
+"""Wi 5.4: owner dashboard generator (TDD §14.2, standalone deviation).
+
+Reads the dev schema + BotAi journals, emits a self-contained HTML page.
+Admin-only observability: no game state is touched.
+"""
+import html
+import json
+import subprocess
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DB = "l2jmobiusinterlude_dev"
+SERVER = ROOT / "L2J_Mobius_CT_0_Interlude github"
+OUT = ROOT / "docs" / "dashboard" / "index.html"
+
+
+def q(sql):
+    try:
+        r = subprocess.run(["mysql", "-uroot", DB, "-N", "-e", sql],
+                           capture_output=True, text=True, timeout=10)
+        return [line.split("\t") for line in r.stdout.splitlines() if line]
+    except Exception:
+        return []
+
+
+def scalar(sql, default="0"):
+    rows = q(sql)
+    return rows[0][0] if rows else default
+
+
+def kpi_rows():
+    inc24 = scalar("SELECT COUNT(*) FROM war_event WHERE event_type IN ('SKIRMISH','AMBUSH') AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)")
+    pk24 = scalar("SELECT COUNT(*) FROM war_event WHERE event_type='PK' AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)")
+    mass24 = scalar("SELECT COUNT(*) FROM war_event WHERE event_type='MASS_BATTLE' AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)")
+    wars = scalar("SELECT COUNT(*) FROM clan_wars WHERE wantspeace1=0 AND wantspeace2=0")
+    grudges = scalar("SELECT COUNT(*) FROM bot_grudge")
+    chests = scalar("SELECT COALESCE(SUM(adena),0) FROM war_chest")
+    m0 = gini = "?"
+    dj = SERVER / "dist" / "game" / "log" / "BotAi-director.jsonl"
+    if dj.exists():
+        try:
+            last = json.loads(_jfix(dj.read_text(errors="ignore").strip().splitlines()[-1]))
+            m0 = last.get("m0", "?")
+            gini = last.get("gini", "?")
+        except Exception:
+            pass
+    p95 = "?"
+    tj = SERVER / "dist" / "game" / "log" / "BotAi-ticks.txt"
+    if tj.exists():
+        try:
+            line = [l for l in tj.read_text(errors="ignore").splitlines() if l.startswith("L0")][-1]
+            for part in line.split():
+                if part.startswith("p95="):
+                    p95 = part[4:]
+        except Exception:
+            pass
+    gini_alert = ""
+    try:
+        if float(gini) > 0.45:
+            gini_alert = " ⚠ alert>0.45"
+    except (TypeError, ValueError):
+        pass
+    p95_note = ""
+    try:
+        if p95 != "?" and float(p95) > 8:
+            p95_note = " ⚠ over budget 8ms"
+    except (TypeError, ValueError):
+        pass
+    return [
+        ("PvP incidents/24h (skirmish+ambush)", inc24),
+        ("PK hunts/24h", pk24),
+        ("Mass battles/24h", mass24),
+        ("Active wars", wars),
+        ("Open grudges", grudges),
+        ("Clan chests, adena", chests),
+        ("M0 adena in circulation", m0),
+        (f"Gini clan power{gini_alert}", gini),
+        (f"L0 p95, ms (budget 8){p95_note}", p95),
+    ]
+
+
+def wars_table():
+    rows = q("SELECT clan1, clan2, wantspeace1, wantspeace2 FROM clan_wars ORDER BY clan1 LIMIT 20")
+    if not rows:
+        return "<p>No wars declared.</p>"
+    out = ["<table><tr><th>Clan A</th><th>Clan B</th><th>Peace wanted</th></tr>"]
+    for c1, c2, p1, p2 in rows:
+        peace = "A" if p1 == "1" else ("B" if p2 == "1" else "no")
+        out.append(f"<tr><td>{html.escape(c1)}</td><td>{html.escape(c2)}</td><td>{peace}</td></tr>")
+    out.append("</table>")
+    return "".join(out)
+
+
+def decisions_table():
+    rows = q("SELECT clan_id, decision_point, action, verdict, confidence, LEFT(rationale,160), created_at FROM council_decision ORDER BY id DESC LIMIT 12")
+    if not rows:
+        return "<p>No council decisions recorded yet.</p>"
+    out = ["<table><tr><th>Time</th><th>Clan</th><th>Point</th><th>Action</th><th>Verdict</th><th>Conf.</th><th>Rationale</th></tr>"]
+    for cid, point, action, verdict, conf, rat, ts in rows:
+        out.append(f"<tr><td>{html.escape(ts)}</td><td>{html.escape(cid)}</td><td>{html.escape(point)}</td><td>{html.escape(action)}</td><td>{html.escape(verdict)}</td><td>{html.escape(conf)}</td><td>{html.escape(rat or '')}</td></tr>")
+    out.append("</table>")
+    return "".join(out)
+
+
+def zones_table():
+    rows = q("SELECT COALESCE(spot,'?'), COUNT(*) FROM war_event WHERE created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR) GROUP BY spot ORDER BY 2 DESC LIMIT 15")
+    if not rows:
+        return "<p>No zone events in 24h.</p>"
+    out = ["<table><tr><th>Anchor / spot</th><th>Events 24h</th></tr>"]
+    for spot, n in rows:
+        out.append(f"<tr><td>{html.escape(spot)}</td><td>{n}</td></tr>")
+    out.append("</table>")
+    return "".join(out)
+
+
+def tokens_block():
+    calls = scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR)")
+    toks = scalar("SELECT COALESCE(SUM(tokens_prompt+tokens_completion),0) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR)")
+    degraded = scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND ok=0")
+    return (f"<p>Calls/24h: <b>{calls}</b> · tokens: <b>{toks}</b> · "
+            f"failed/degraded: <b>{degraded}</b></p>")
+
+
+def chronicle_block():
+    EV = SERVER / "dist" / "game" / "log" / "BotAi-events.jsonl"
+    classes = {
+        "KILL": "combat", "ATTACK": "combat", "AMBUSH_STARTED": "combat", "RETREAT": "combat",
+        "PURSUE_START": "combat", "PURSUE_BREAK": "combat", "DEATH": "combat",
+        "MASS_CALL": "rallies", "GOAL_CHANGE": "rallies",
+        "SPOT_CONTEST": "spots", "ZONE_ENTER": "spots",
+        "POTION": "economy",
+    }
+    rows = []
+    if EV.exists():
+        try:
+            lines = EV.read_text(errors="ignore").splitlines()[-200:]
+            for line in reversed(lines):
+                try:
+                    e = json.loads(line)
+                except Exception:
+                    continue
+                t = str(e.get("type", "?"))
+                cls = classes.get(t, "other")
+                ts = e.get("ts", 0)
+                stamp = datetime.fromtimestamp(ts / 1000).strftime("%H:%M:%S") if isinstance(ts, (int, float)) else "?"
+                who = e.get("bot", e.get("botId", ""))
+                rows.append(f'<div class="chronicle-line" data-filter="{cls}"><span class="meta">{stamp}</span> <b>[{cls}]</b> {html.escape(str(who))} &rarr; {html.escape(t)}</div>')
+        except Exception:
+            pass
+    dec = q("SELECT clan_id, decision_point, action, verdict, LEFT(rationale,120), created_at FROM council_decision ORDER BY id DESC LIMIT 8")
+    for cid, point, action, verdict, rat, ts in dec:
+        rows.append(f'<div class="chronicle-line" data-filter="politics"><span class="meta">{html.escape(str(ts))}</span> <b>[politics]</b> clan {html.escape(str(cid))} &rarr; {html.escape(point)}/{html.escape(action)} ({html.escape(verdict)}): {html.escape(rat or "")}</div>')
+    js = "var v=this.dataset.f;document.querySelectorAll('.chronicle-line').forEach(function(e){e.style.display=(v=='all'||e.dataset.filter==v)?'':'none'})"
+    buttons = "".join('<button class="chronbtn" data-f="' + c + '" onclick="' + js + '">' + c + "</button>" for c in ("all", "combat", "rallies", "spots", "politics", "economy"))
+    body = "\n".join(rows) if rows else "<p>No chronicle events yet.</p>"
+    return f'<p>{buttons}</p>\n<div class="chronicle">{body}</div>'
+
+
+def _jfix(line):
+    """The director journal had locale floats ('0,000') until the Locale.ROOT
+    fix deploys; make any line parseable regardless."""
+    import re
+    return re.sub(r"(\d),(\d)", r"\1.\2", line)
+
+
+def _director_last():
+    dj = SERVER / "dist" / "game" / "log" / "BotAi-director.jsonl"
+    if dj.exists():
+        try:
+            return json.loads(_jfix(dj.read_text(errors="ignore").strip().splitlines()[-1]))
+        except Exception:
+            pass
+    return {}
+
+
+def _kill_stats():
+    """PvP/PK counters from the event journal: a KILL row's meta is 1 when the
+    victim was innocent (a PK), 0 for a flagged/karma fight; DEATH rows carry
+    the victim as botId. Totals over 24h, per-bot tallies over the file."""
+    ev = SERVER / "dist" / "game" / "log" / "BotAi-events.jsonl"
+    per = {}
+    pvp24 = pk24 = 0
+    floor24 = (datetime.now() - timedelta(hours=24)).timestamp() * 1000
+    try:
+        with ev.open(errors="ignore") as fh:
+            for line in fh:
+                try:
+                    e = json.loads(line)
+                except Exception:
+                    continue
+                if e.get("type") == "KILL":
+                    b = str(e.get("botId", ""))
+                    pk = float(e.get("meta", 0) or 0) >= 1
+                    d = per.setdefault(b, {"pvp": 0, "pk": 0, "deaths": 0})
+                    if pk:
+                        d["pk"] += 1
+                    else:
+                        d["pvp"] += 1
+                    if e.get("ts", 0) >= floor24:
+                        if pk:
+                            pk24 += 1
+                        else:
+                            pvp24 += 1
+                elif e.get("type") == "DEATH":
+                    d = per.setdefault(str(e.get("botId", "")), {"pvp": 0, "pk": 0, "deaths": 0})
+                    d["deaths"] += 1
+    except Exception:
+        pass
+    return pvp24, pk24, per
+
+
+def build_payload():
+    """One JSON file the l2admin BotAi section reads (log/BotAi-dashboard.json).
+    Ids stay raw here; the page decodes labels — the decode maps live in one
+    place (botai-world.js). Names are resolved server-side where MySQL can see
+    them: bots by living id, group keys by char_id (a party key is the leader's
+    objectId), clans by clan_data."""
+    names = {r[0]: r[1] for r in q("SELECT id, name FROM living_population_bots")}
+    obj_names = {r[0]: r[1] for r in q("SELECT char_id, name FROM living_population_bots WHERE char_id IS NOT NULL AND char_id > 0")}
+    # journal targets are world objectIds; characters covers every materialized bot
+    for r in q("SELECT charId, char_name FROM characters WHERE charId > 268000000"):
+        obj_names[r[0]] = r[1]
+    clans = {r[0]: r[1] for r in q("SELECT clan_id, clan_name FROM clan_data")}
+    # the live id->name map the server dumps each sense pass (stand priming
+    # mints fresh clan ids per boot; clan_data alone cannot name this run)
+    try:
+        clans.update(json.loads((SERVER / "dist" / "game" / "log" / "BotAi-clans.json").read_text(errors="ignore")))
+    except Exception:
+        pass
+    pvp24, pk24, bot_stats = _kill_stats()
+    d = _director_last()
+    p95 = "?"
+    tj = SERVER / "dist" / "game" / "log" / "BotAi-ticks.txt"
+    if tj.exists():
+        try:
+            line = [l for l in tj.read_text(errors="ignore").splitlines() if l.startswith("L0")][-1]
+            for part in line.split():
+                if part.startswith("p95="):
+                    p95 = part[4:]
+        except Exception:
+            pass
+    payload = {
+        "stamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "names": names,
+        "objNames": obj_names,
+        "clans": clans,
+        "director": d,
+        "p95": p95,
+        "pvpKills24": pvp24,
+        "pkKills24": pk24,
+        "botStats": bot_stats,
+        "kpi": {
+            "incidents24": scalar("SELECT COUNT(*) FROM war_event WHERE event_type IN ('SKIRMISH','AMBUSH') AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
+            "pk24": scalar("SELECT COUNT(*) FROM war_event WHERE event_type='PK' AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
+            "mass24": scalar("SELECT COUNT(*) FROM war_event WHERE event_type='MASS_BATTLE' AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
+            "wars": scalar("SELECT COUNT(*) FROM clan_wars WHERE wantspeace1=0 AND wantspeace2=0"),
+            "grudges": scalar("SELECT COUNT(*) FROM bot_grudge"),
+            "chests": scalar("SELECT COALESCE(SUM(adena),0) FROM war_chest"),
+        },
+        "wars": q("SELECT clan1, clan2, wantspeace1, wantspeace2 FROM clan_wars ORDER BY clan1 LIMIT 30"),
+        "events": q("SELECT event_type, attacker_clan, victim_clan, winner_clan, participants, spot, note, created_at FROM war_event ORDER BY id DESC LIMIT 30"),
+        "bossHunts": q("SELECT event_type, note, spot, participants, created_at FROM war_event WHERE event_type IN ('RAID_BOSS','EPIC') ORDER BY id DESC LIMIT 40"),
+        "council": q("SELECT clan_id, decision_point, action, verdict, confidence, rationale, reject_reason, created_at FROM council_decision ORDER BY id DESC LIMIT 15"),
+        "zones": q("SELECT COALESCE(spot,'?'), COUNT(*) FROM war_event WHERE created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR) GROUP BY spot ORDER BY 2 DESC LIMIT 15"),
+        "grudgeTop": q("SELECT victim_id, killer_id, spot, severity FROM bot_grudge WHERE settled=0 ORDER BY severity DESC, id DESC LIMIT 10"),
+        "tokens": {
+            "calls": scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
+            "tokens": scalar("SELECT COALESCE(SUM(tokens_prompt+tokens_completion),0) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
+            "degraded": scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND ok=0"),
+        },
+    }
+    # Legacy rows recorded the anchor key (rb-25092 / epic-29020) as the
+    # spot; resolve those ids to boss names from the game's npc XML stats.
+    boss_names = {}
+    try:
+        import re as _re
+        ids = set()
+        for (spot,) in q("SELECT DISTINCT spot FROM war_event WHERE event_type IN ('RAID_BOSS','EPIC')"):
+            m = _re.match(r"(?:rb|epic)-(\d+)", str(spot or ""))
+            if m:
+                ids.add(int(m.group(1)))
+        npcdir = SERVER / "dist" / "game" / "data" / "stats" / "npcs"
+        for bid in ids:
+            fx = npcdir / ("%d-%d.xml" % (bid // 100 * 100, bid // 100 * 100 + 99))
+            if fx.exists():
+                m = _re.search(r'<npc id="%d"[^>]* name="([^"]+)"' % bid, fx.read_text(errors="ignore"))
+                if m:
+                    boss_names[str(bid)] = m.group(1)
+    except Exception:
+        pass
+    payload["bossNames"] = boss_names
+    # ---- Wi 5.7 behavior analytics (owner request): everything below is
+    # computed from the journals the server already writes — no new probes.
+    try:
+        import math as _math
+        now_ms = int(datetime.now().timestamp() * 1000)
+        win = 2 * 3600 * 1000
+        # combat journal: pvp skill uses carry party + attacker coords
+        combat = []
+        cj = SERVER / "dist" / "game" / "log" / "BotAi-combat.jsonl"
+        if cj.exists():
+            for ln in cj.read_text(errors="ignore").strip().splitlines()[-200000:]:
+                try:
+                    e = json.loads(ln)
+                except Exception:
+                    continue
+                if e.get("type") == "SKILL_USE" and e.get("pvp"):
+                    combat.append(e)
+        combat = [e for e in combat if now_ms - e.get("ts", 0) < win]
+        # 1) population rhythm: share of bots with pvp combat per 5-min bucket
+        buckets = {}
+        for e in combat:
+            buckets.setdefault((e["ts"] // 300000) * 300000, set()).add(e.get("bot"))
+        rhythm = [{"t": k, "n": len(v)} for k, v in sorted(buckets.items())][-24:]
+        active_med = sorted(len(v) for v in buckets.values())
+        active_med = active_med[len(active_med) // 2] if active_med else 0
+        # 2) responsiveness: counter-attack latency per ordered pair
+        lat = []
+        by_pair = {}
+        for e in sorted(combat, key=lambda x: x["ts"]):
+            fwd = (e.get("botId"), e.get("targetId"))
+            back = by_pair.get((fwd[1], fwd[0]))
+            if back is not None and e["ts"] - back <= 120000:
+                lat.append(e["ts"] - back)
+            by_pair[fwd] = e["ts"]
+        lat.sort()
+        p = lambda a: (a[len(a) // 2] / 1000.0 if a else None, a[int(len(a) * .95)] / 1000.0 if a else None)
+        lat50, lat95 = p(lat)
+        # 3) group coherence: mean pairwise distance per party per minute
+        disp = []
+        pmin = {}
+        for e in combat:
+            if e.get("party"):
+                pmin.setdefault((e["party"], e["ts"] // 60000), []).append((e.get("bx", 0), e.get("by", 0)))
+        for members in pmin.values():
+            if len(members) < 2:
+                continue
+            ds = []
+            for i in range(len(members)):
+                for j in range(i + 1, len(members)):
+                    ds.append(abs(members[i][0] - members[j][0]) + abs(members[i][1] - members[j][1]))
+            disp.append(sum(ds) / len(ds))
+        disp.sort()
+        disp50 = disp[len(disp) // 2] if disp else None
+        coh_share = (sum(1 for d in disp if d < 3000) / len(disp) * 100) if disp else None
+        # 4) spread: zone occupancy + goal churn + zerg share of pvp kills
+        zones = {}
+        goals = {}
+        seen_bots = set()
+        kills_win = {}
+        ej = SERVER / "dist" / "game" / "log" / "BotAi-events.jsonl"
+        if ej.exists():
+            for ln in ej.read_text(errors="ignore").strip().splitlines()[-60000:]:
+                try:
+                    e = json.loads(ln)
+                except Exception:
+                    continue
+                if now_ms - e.get("ts", 0) > win:
+                    continue
+                t = e.get("type")
+                if t == "ZONE_ENTER" and e.get("note"):
+                    zones[e["note"]] = zones.get(e["note"], 0) + 1
+                elif t == "GOAL_CHANGE":
+                    goals[e.get("botId")] = goals.get(e.get("botId"), 0) + 1
+                elif t == "KILL":
+                    kills_win[e.get("targetId")] = kills_win.get(e.get("targetId"), 0) + 1
+                if t in ("KILL", "DEATH", "GOAL_CHANGE", "PURSUE_START"):
+                    seen_bots.add(e.get("botId"))
+        zone_total = sum(zones.values()) or 1
+        top1 = max(zones.values()) / zone_total * 100 if zones else None
+        kill_total = sum(kills_win.values()) or 1
+        zerg = max(kills_win.values()) / kill_total * 100 if kills_win else None
+        gmed = sorted(goals.values())
+        goal_med = gmed[len(gmed) // 2] if gmed else None
+        # 5) geo learning
+        edges = provent = 0
+        top_edges = []
+        # the learned store resolves the repo root first (Wi 5.6 fix)
+        gl = ROOT / "data" / "botai" / "geo-learned.json"
+        if not gl.exists():
+            gl = SERVER / "dist" / "game" / "data" / "botai" / "geo-learned.json"
+        if gl.exists():
+            rows = []
+            for ln in gl.read_text(errors="ignore").strip().splitlines():
+                try:
+                    r = json.loads(ln)
+                except Exception:
+                    continue
+                rows.append(r)
+                edges += 1
+                provent += 1 if r.get("passes", 0) > 0 else 0
+            top_edges = sorted(rows, key=lambda r: -r.get("passes", 0))[:5]
+        # 6) economy: adena gini over bots (living snapshot)
+        egini = None
+        try:
+            lpd = json.loads((SERVER / "dist" / "game" / "log" / "LivingPopulation.json").read_text(errors="ignore"))
+            vals = sorted(int(b.get("adena") or 0) for b in lpd.get("bots", []) if isinstance(b, dict))
+            if len(vals) > 10:
+                s = sum(vals)
+                if s > 0:
+                    n = len(vals)
+                    egini = (2 * sum((i + 1) * v for i, v in enumerate(vals)) / (n * s)) - (1 + 1.0 / n)
+        except Exception:
+            pass
+        # 7) LLM quality
+        lc = int(scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR)") or 0)
+        lch = int(scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND cache_hit=1") or 0)
+        ldeg = int(scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND degraded=1") or 0)
+        # 8) emergence: m0/wars series + population trend
+        series = []
+        dj2 = SERVER / "dist" / "game" / "log" / "BotAi-director.jsonl"
+        if dj2.exists():
+            for ln in dj2.read_text(errors="ignore").strip().splitlines()[-48:]:
+                try:
+                    r = json.loads(_jfix(ln))
+                    series.append({"m0": r.get("m0"), "wars": r.get("wars"), "gini": r.get("gini")})
+                except Exception:
+                    pass
+        m0_first = next((s["m0"] for s in series if s.get("m0")), None)
+        m0_last = series[-1].get("m0") if series else None
+        infl = ((m0_last - m0_first) / m0_first * 100) if (m0_first and m0_last) else None
+        payload["behavior"] = {
+            "windowMin": win // 60000, "activeMedian": active_med, "rhythm": rhythm,
+            "lat50": lat50, "lat95": lat95, "latN": len(lat),
+            "disp50": disp50, "cohShare": round(coh_share, 1) if coh_share is not None else None,
+            "zones": sorted(zones.items(), key=lambda kv: -kv[1])[:12], "top1Share": round(top1, 1) if top1 is not None else None,
+            "goalMedian": goal_med, "zergShare": round(zerg, 1) if zerg is not None else None,
+            "seenBots": len(seen_bots),
+            "geoEdges": edges, "geoProven": provent, "topEdges": [[r.get("edge"), r.get("passes"), r.get("fails")] for r in top_edges],
+            "adenaGini": round(egini, 3) if egini is not None else None,
+            "llm": {"calls": lc, "cachePct": round(lch / lc * 100, 1) if lc else None, "degradedPct": round(ldeg / lc * 100, 1) if lc else None},
+            "m0Series": [s.get("m0") for s in series][-24:], "m0InflPct": round(infl, 1) if infl is not None else None,
+            "warsSeries": [s.get("wars") for s in series][-24:],
+        }
+    except Exception:
+        pass
+    kills = []
+    ev = SERVER / "dist" / "game" / "log" / "BotAi-events.jsonl"
+    if ev.exists():
+        try:
+            lines = ev.read_text(errors="ignore").strip().splitlines()[-2500:]
+            for ln in reversed(lines):
+                try:
+                    e = json.loads(ln)
+                except Exception:
+                    continue
+                if e.get("type") in ("KILL", "DEATH"):
+                    kills.append({"ts": e.get("ts"), "t": e.get("type"), "bot": e.get("botId"),
+                                  "target": e.get("targetId"), "pk": e.get("meta") == 1.0})
+                if len(kills) >= 500:
+                    break
+        except Exception:
+            pass
+    payload["kills"] = kills
+    return payload
+
+
+JSON_OUT = SERVER / "dist" / "game" / "log" / "BotAi-dashboard.json"
+
+
+def _export_json():
+    JSON_OUT.parent.mkdir(parents=True, exist_ok=True)
+    payload = build_payload()
+    # atomic: write_text truncates first and Live readers caught 0-byte
+    # windows (seen in the wild) — tmp + rename never exposes a torn file
+    tmp = JSON_OUT.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False))
+    tmp.replace(JSON_OUT)
+    print(f"dashboard json: {JSON_OUT} ({JSON_OUT.stat().st_size} bytes)")
+
+
+def main():
+    import sys as _s
+    watch = "--watch" in _s.argv
+    as_json = "--json" in _s.argv
+    while True:
+        if as_json:
+            _export_json()
+        else:
+            _render()
+        if not watch:
+            return 0
+        import time as _t
+        _t.sleep(1)
+
+
+def _render():
+    gen_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
+                            capture_output=True, text=True).stdout.strip()
+    kpi = "".join(f"<tr><td>{html.escape(k)}</td><td><b>{html.escape(str(v))}</b></td></tr>" for k, v in kpi_rows())
+    page = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>BotAI dashboard</title>
+<style>
+body{{font-family:-apple-system,Segoe UI,sans-serif;margin:2rem;color:#222;background:#fafafa}}
+h1{{font-size:1.4rem}} h2{{font-size:1.1rem;border-bottom:2px solid #888;padding-bottom:.2rem;margin-top:2rem}}
+table{{border-collapse:collapse;margin:.5rem 0}} td,th{{border:1px solid #bbb;padding:.25rem .6rem;font-size:.9rem}}
+.meta{{color:#666;font-size:.85rem}}
+.chronicle{{max-height:26rem;overflow-y:auto;border:1px solid #bbb;padding:.5rem;font-size:.85rem;background:#fff}}
+.chronicle-line{{padding:.1rem 0;border-bottom:1px dotted #ddd}}
+.chronbtn{{margin-right:.4rem;padding:.15rem .5rem;font-size:.8rem}}
+</style></head><body>
+<h1>BotAI KPI</h1>
+<p class="meta">generated {gen_time} · commit {commit} · dev schema {DB}</p>
+<table>{kpi}</table>
+<h2>Wars</h2>
+{wars_table()}
+<h2>Hot zones</h2>
+{zones_table()}
+<h2>Tokens</h2>
+{tokens_block()}
+<h2>Decisions</h2>
+{decisions_table()}
+<h2>Chronicle</h2>
+{chronicle_block()}
+<p class="meta">Sources: war_event, clan_wars, council_decision, llm_call_log, bot_grudge,
+BotAi-director.jsonl, BotAi-ticks.txt. Chronicle live feed: Wi 5.5.</p>
+</body></html>"""
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(page)
+    print(f"dashboard: {OUT} ({len(page)} bytes)")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

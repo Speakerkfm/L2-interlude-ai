@@ -18,6 +18,69 @@ import org.l2jmobius.commons.util.ConfigReader;
 
 public class BotAiConfig
 {
+	// Master switch (Phase 1, owner decision 2026-12-15: the overlay is flag-gated
+	// for hot living-population bots only; not part of TDD Прил. E). Default: off.
+	public static boolean BOT_AI_ENABLED = false;
+	/** Dev-stand only: feed scripted CombatStimulus sequences to materialized bots so FSM transitions are observable without PvP sources (Wi 1.2 AC4). */
+	public static boolean SELF_TEST = false;
+	/** How many hot bots the selftest injector drives (verify-fsm needs >= 10 distinct bots). */
+	public static int SELF_TEST_BOTS = 20;
+	/** Dev-stand only: assist-protocol pipeline smoke (Wi 1.4) — synthetic perception, real FocusBus/Discipline/FSM/executor. */
+	public static boolean ASSIST_SELF_TEST = false;
+	/** §12.2 order-following probability until traits arrive (Phase 2). */
+	public static double DISCIPLINE_DEFAULT = 0.9;
+	/** FocusBus entry lifetime; the leader refreshes by republishing (Wi 1.4). */
+	public static int FOCUS_TTL_MS = 5000;
+	/** §12.3 safe point distance on the ray away from the hostile (Wi 1.5). */
+	public static int RETREAT_SAFE_DIST = 1500;
+	/** Arrival radius at the safe point that flips the stimulus's atSafePoint (Wi 1.5). */
+	public static int SAFE_POINT_RADIUS = 300;
+	/** Wi 1.7: jsonl event journal on/off (metrics of the phase rely on it). */
+	public static boolean EVENT_LOG_ENABLED = true;
+	/** Wi 2.9b: per-cast combat journal (log/BotAi-combat.jsonl). */
+	public static boolean COMBAT_JOURNAL = false;
+	/** Wi 2.9b stand keep-warm — re-hot cooled healthy rows so the roster holds. */
+	public static boolean STAND_KEEP_WARM = false;
+
+	/** 48h-soak composition guard: hot slots are for the mature world — a hot
+	 * newborn (organic birth under this level) is a wasted slot; keep-warm
+	 * cools it and refills with mature hunters. Symmetric with the heat-side
+	 * SQL filter (level>=17). */
+	public static int KEEP_WARM_MIN_LEVEL = 17;
+	/** P1: unresolved-fight watchdog — disengage beyond this many ms. */
+	public static long FIGHT_MAX_MS = 45_000L;
+	/** P1: pair cooldown after a stalemate disengage. */
+	public static long PAIR_COOLDOWN_MS = 180_000L;
+	/** Wi 3.4 stand: deterministically clan-assign materialized bots (dev only). */
+	public static boolean STAND_CLANS = false;
+	/** Wi 3.1 master gate: council calls leave the process only when true. */
+	public static boolean LLM_ENABLED = false;
+	/** Wi 3.1 gateway transport (model itself lives in LLM_API_MODEL, Прил. E). */
+	public static String LLM_BASE_URL = "https://open.bigmodel.cn/api/paas/v4";
+	public static String LLM_API_KEY = ""; // env BOTAI_LLM_API_KEY wins; never a real key here
+	public static int LLM_TIMEOUT_MS = 60_000; // measured: glm-4.5-flash ~14s trivial, reasoning overhead
+	public static int LLM_EXECUTOR_THREADS = 2;
+	/** Wi 2.7 rotate BotAi-events.jsonl to .1 beyond this size. */
+	public static int EVENT_LOG_MAX_BYTES = 10 * 1024 * 1024;
+	/** Baseline loot pickup radius before traits (Wi 2.2 fallback). */
+	public static int LOOT_RADIUS = 800;
+	/** §8.6: own karma above this → FARM_PASSIVE + town/guard avoidance. */
+	public static int PK_KARMA_THRESHOLD = 5;
+	/** §9.1/§9.7: parties below this level do not start spontaneous fights (§9.7 roll floor). */
+	public static int PARTY_MIN_LEVEL = 20;
+	/** Wi 2.6 (§4.4): goal re-evaluation cadence, s. */
+	public static int GOAL_REEVAL_SEC = 30;
+	/** Wi 2.6 (§4.4): gear score at/below which GEAR_UP wins. */
+	public static double GEAR_UP_SCORE = 0.5;
+	/** Wi 2.6 (§4.4): adena deficit % that also triggers GEAR_UP. */
+	public static int GEAR_UP_ADENA_DEFICIT_PCT = 60;
+	/** Wi 2.6 (§4.4): inventory fullness that triggers TRADE. */
+	public static int TRADE_INVENTORY_PCT = 90;
+	/** Wi 2.6 (§4.4): grudge sum needed for AVENGE (with clan revenge on). */
+	public static int AVENGE_GRUDGE_MIN = 3;
+	/** Wi 2.6 (§9.1): occupancy penalty per bot already on the anchor. */
+	public static double SPOT_COMPETITION_WEIGHT = 0.05;
+
 	// E.1 Ticks and performance (§5)
 	public static int SHARD_COUNT = 8;
 	public static int L0_PERIOD_MS = 250;
@@ -77,7 +140,7 @@ public class BotAiConfig
 	public static double MIN_CONFIDENCE = 0.5;
 	public static int MAX_GUARDRAIL_REJECTS_IN_ROW = 2;
 	public static String LLM_LOCAL_MODEL = "gemma3:12b"; // brain_service default local model (config.py)
-	public static String LLM_API_MODEL = ""; // empty = off
+	public static String LLM_API_MODEL = "glm-4.5-flash"; // owner 2026-12-16: bigmodel v4; empty = local-only
 	public static int LLM_CACHE_TTL_MIN = 30;
 	public static long LLM_DAILY_TOKEN_BUDGET = 500000;
 	public static int LLM_BRIEF_MAX_TOKENS = 700;
@@ -93,6 +156,10 @@ public class BotAiConfig
 	public static double CHEST_SHARE_MAX = 0.30;
 	public static long WAR_RESERVE = 100000;
 	public static long COMPENSATION_COST = 50000;
+	public static boolean ECONOMY_ENABLED = true;
+	public static boolean HOT_TRIGGERS_ENABLED = false;
+	public static int HOT_TRIGGER_BUDGET = 10;
+	public static double KPI_TOPUP_FLOOR = 0.5;
 	public static double MERC_REWARD_SHARE_MAX = 0.30;
 	public static int PRIME_TIME_START = 18;
 	public static int PRIME_TIME_END = 23;
@@ -111,8 +178,61 @@ public class BotAiConfig
 	public static boolean PLAYER_AGGRO_AUTO_REGULATE = false;
 	public static double AMBUSH_AGGRESSION_THRESHOLD = 0.70;
 	public static int AMBUSH_COOLDOWN_MIN = 120;
+	public static int SPOT_CLAIM_MINUTES = 5;
+	public static int SPOT_CONTEST_DENSITY = 2;
+	public static int SPOT_ULTIMATUM_SEC = 10;
+	public static int SPOT_ULTIMATUM_COOLDOWN_SEC = 600;
+	public static double SPOT_CONTEST_UTILITY_BASE = 0.5;
+	public static boolean RB_HUNT_ENABLED = true;
+	public static int RB_ANCHOR_RADIUS = 2000;
+	public static int RB_HUNT_RADIUS = 30000;
+	public static int RB_HUNT_MAX_PARTIES = 2;
+	public static int RB_HUNT_COOLDOWN_MIN = 90;
+	public static int RB_HUNT_SCAN_SEC = 60;
+	public static int RB_HUNT_MAX_CONCURRENT = 8;
+	public static boolean EPIC_HUNT_ENABLED = true;
+	public static int EPIC_MAX_PARTIES = 2;
+	public static int EPIC_HUNT_RADIUS = 60000;
+	public static boolean EPIC_STAND_SPAWN = false;
+	public static boolean MASS_BATTLE_ENABLED = true;
+	public static int MASS_BATTLE_COOLDOWN_MIN = 240;
+	public static int MASS_BATTLE_MIN_PARTIES = 2;
+	public static int WAVE_DELAY_SEC = 20;
+	public static int MASS_BATTLE_WINDOW_MIN = 10;
+	public static boolean MASS_STAND_PRIME = false;
+	public static boolean FACTION_AXIS_ENABLED = true;
+	public static int FACTION_GRUDGE_BOOST = 2;
+	public static long MERC_REWARD_MIN = 100000;
+	public static int MERC_CONTRACT_TTL_MIN = 60;
+	public static int MERC_MAX_JOINS_PER_DAY = 3;
+	public static boolean MERC_STAND_PRIME = false;
+	// Wi 4.8 (§9.5): окна активности — масс-события только в прайм
+	public static boolean ACTIVITY_WINDOWS_ENABLED = false;
+	// Wi 4.10 GeoHealer (async geo monitor/healer)
+	public static boolean GEO_HEALER_ENABLED = true;
+	public static int GEO_HEALER_PERIOD_SEC = 30;
+	public static int GEO_STUCK_WINDOW_SEC = 45;
+	public static int GEO_STUCK_MIN_DELTA = 150;
+	public static int GEO_SPOT_BLACKLIST_MIN = 30;
+
+	/** 48h-soak: demote only the truly stuck (was a hardcoded 5 — the healer
+	 * cooled 25 bots/min against keep-warm's 25 heats/min and the churn parked
+	 * ~800 phantom Players in engine memory) and bench a demoted bot from
+	 * keep-warm so the pair cannot loop. */
+	public static int GEO_DEMOTE_STRIKES = 8;
+	/** Wi 5.6 s1: stuck-cell verdicts older than this stop blocking nudge targets. */
+	public static int GEO_STUCK_TTL_MIN = 1440;
+	public static int GEO_DEMOTE_BENCH_MIN = 30;
+	public static int ANCHOR_BENCH_RETRY_MIN = 30;
+	public static boolean GEO_HEALER_TELEPORT = false;
+	/** Wi 4.10: GK-jump long travels the foot path cannot serve (dungeons, cross-map). */
+	public static boolean TRAVEL_GK = true;
 	public static int BAND_PROXIMITY_AMBUSH = 1;
 	public static double PK_HUNT_PER_PARTY_PER_HOUR = 0.15;
+	public static double PK_HUNT_AGGRESSION_MIN = 0.65;
+	public static int PK_HUNT_COOLDOWN_MIN = 45;
+	public static int PK_HUNT_MAX_PATROLS = 6;
+	public static int PK_HUNT_WINDOW_MIN = 15;
 	public static boolean PK_KARMA_AWARENESS = true;
 	public static int SNOWBALL_TOP_HOURS = 48;
 
@@ -163,6 +283,40 @@ public class BotAiConfig
 	{
 		final ConfigReader r = new ConfigReader("./" + baseConfigPath + "/Custom/BotAi.ini");
 
+		BOT_AI_ENABLED = r.getBoolean("botAiEnabled", BOT_AI_ENABLED);
+		SELF_TEST = r.getBoolean("botAiSelfTest", SELF_TEST);
+		SELF_TEST_BOTS = r.getInt("botAiSelfTestBots", SELF_TEST_BOTS);
+		ASSIST_SELF_TEST = r.getBoolean("botAiAssistSelfTest", ASSIST_SELF_TEST);
+		DISCIPLINE_DEFAULT = r.getDouble("disciplineDefault", DISCIPLINE_DEFAULT);
+		FOCUS_TTL_MS = r.getInt("focusTtlMs", FOCUS_TTL_MS);
+		RETREAT_SAFE_DIST = r.getInt("retreatSafeDist", RETREAT_SAFE_DIST);
+		SAFE_POINT_RADIUS = r.getInt("safePointRadius", SAFE_POINT_RADIUS);
+		EVENT_LOG_ENABLED = r.getBoolean("eventLogEnabled", EVENT_LOG_ENABLED);
+		COMBAT_JOURNAL = r.getBoolean("combatJournal", COMBAT_JOURNAL);
+		STAND_KEEP_WARM = r.getBoolean("standKeepWarm", STAND_KEEP_WARM);
+		KEEP_WARM_MIN_LEVEL = r.getInt("standKeepWarmMinLevel", KEEP_WARM_MIN_LEVEL);
+		FIGHT_MAX_MS = (long) (r.getDouble("fightMaxSec", FIGHT_MAX_MS / 1000.0) * 1000.0);
+		PAIR_COOLDOWN_MS = (long) (r.getDouble("pairCooldownMin", PAIR_COOLDOWN_MS / 60000.0) * 60000.0);
+		STAND_CLANS = r.getBoolean("standClans", STAND_CLANS);
+		LLM_ENABLED = r.getBoolean("llmEnabled", LLM_ENABLED);
+		LLM_BASE_URL = r.getString("llmBaseUrl", LLM_BASE_URL);
+		LLM_API_KEY = r.getString("llmApiKey", LLM_API_KEY);
+		LLM_TIMEOUT_MS = r.getInt("llmTimeoutMs", LLM_TIMEOUT_MS);
+		LLM_EXECUTOR_THREADS = r.getInt("llmExecutorThreads", LLM_EXECUTOR_THREADS);
+		EVENT_LOG_MAX_BYTES = r.getInt("eventLogMaxBytes", EVENT_LOG_MAX_BYTES);
+		LOOT_RADIUS = r.getInt("lootRadius", LOOT_RADIUS);
+		PK_KARMA_THRESHOLD = r.getInt("pkKarmaThreshold", PK_KARMA_THRESHOLD);
+		PARTY_MIN_LEVEL = r.getInt("partyMinLevel", PARTY_MIN_LEVEL);
+		GOAL_REEVAL_SEC = r.getInt("goalReevalSec", GOAL_REEVAL_SEC);
+		GEAR_UP_SCORE = r.getDouble("gearUpScore", GEAR_UP_SCORE);
+		GEAR_UP_ADENA_DEFICIT_PCT = r.getInt("gearUpAdenaDeficitPct", GEAR_UP_ADENA_DEFICIT_PCT);
+		TRADE_INVENTORY_PCT = r.getInt("tradeInventoryPct", TRADE_INVENTORY_PCT);
+		AVENGE_GRUDGE_MIN = r.getInt("avengeGrudgeMin", AVENGE_GRUDGE_MIN);
+		SPOT_COMPETITION_WEIGHT = r.getDouble("spotCompetitionWeight", SPOT_COMPETITION_WEIGHT);
+		ZONE_RADIUS = r.getInt("zoneRadius", ZONE_RADIUS);
+		PRESENCE_TTL_SEC = r.getInt("presenceTtlSec", PRESENCE_TTL_SEC);
+		INTEL_DELAY_SEC = r.getInt("intelDelaySec", INTEL_DELAY_SEC);
+		PRESENCE_HEARTBEAT_SEC = r.getInt("presenceHeartbeatSec", PRESENCE_HEARTBEAT_SEC);
 		SHARD_COUNT = r.getInt("shardCount", SHARD_COUNT);
 		L0_PERIOD_MS = r.getInt("l0PeriodMs", L0_PERIOD_MS);
 		L0_IDLE_PERIOD_MS = r.getInt("l0IdlePeriodMs", L0_IDLE_PERIOD_MS);
@@ -233,6 +387,10 @@ public class BotAiConfig
 		CHEST_SHARE_MAX = r.getDouble("chestShareMax", CHEST_SHARE_MAX);
 		WAR_RESERVE = r.getLong("warReserve", WAR_RESERVE);
 		COMPENSATION_COST = r.getLong("compensationCost", COMPENSATION_COST);
+		ECONOMY_ENABLED = r.getBoolean("econEnabled", ECONOMY_ENABLED);
+		HOT_TRIGGERS_ENABLED = r.getBoolean("hotTriggersEnabled", HOT_TRIGGERS_ENABLED);
+		HOT_TRIGGER_BUDGET = r.getInt("hotTriggerBudget", HOT_TRIGGER_BUDGET);
+		KPI_TOPUP_FLOOR = r.getDouble("kpiTopupFloor", KPI_TOPUP_FLOOR);
 		MERC_REWARD_SHARE_MAX = r.getDouble("mercRewardShareMax", MERC_REWARD_SHARE_MAX);
 		PRIME_TIME_START = r.getInt("primeTimeStart", PRIME_TIME_START);
 		PRIME_TIME_END = r.getInt("primeTimeEnd", PRIME_TIME_END);
@@ -247,9 +405,53 @@ public class BotAiConfig
 		PLAYER_KILL_SHARE_ALERT = r.getDouble("playerKillShareAlert", PLAYER_KILL_SHARE_ALERT);
 		PLAYER_AGGRO_AUTO_REGULATE = r.getBoolean("playerAggroAutoRegulate", PLAYER_AGGRO_AUTO_REGULATE);
 		AMBUSH_AGGRESSION_THRESHOLD = r.getDouble("ambushAggressionThreshold", AMBUSH_AGGRESSION_THRESHOLD);
+		SPOT_CLAIM_MINUTES = r.getInt("spotClaimMinutes", SPOT_CLAIM_MINUTES);
+		SPOT_CONTEST_DENSITY = r.getInt("spotContestDensity", SPOT_CONTEST_DENSITY);
+		SPOT_ULTIMATUM_SEC = r.getInt("spotUltimatumSec", SPOT_ULTIMATUM_SEC);
+		SPOT_ULTIMATUM_COOLDOWN_SEC = r.getInt("spotUltimatumCooldownSec", SPOT_ULTIMATUM_COOLDOWN_SEC);
+		SPOT_CONTEST_UTILITY_BASE = r.getDouble("spotContestUtilityBase", SPOT_CONTEST_UTILITY_BASE);
+		RB_HUNT_ENABLED = r.getBoolean("rbHuntEnabled", RB_HUNT_ENABLED);
+		RB_ANCHOR_RADIUS = r.getInt("rbAnchorRadius", RB_ANCHOR_RADIUS);
+		RB_HUNT_RADIUS = r.getInt("rbHuntRadius", RB_HUNT_RADIUS);
+		RB_HUNT_MAX_PARTIES = r.getInt("rbHuntMaxParties", RB_HUNT_MAX_PARTIES);
+		RB_HUNT_COOLDOWN_MIN = r.getInt("rbHuntCooldownMin", RB_HUNT_COOLDOWN_MIN);
+		RB_HUNT_SCAN_SEC = r.getInt("rbHuntScanSec", RB_HUNT_SCAN_SEC);
+		RB_HUNT_MAX_CONCURRENT = r.getInt("rbHuntMaxConcurrent", RB_HUNT_MAX_CONCURRENT);
+		EPIC_HUNT_ENABLED = r.getBoolean("epicHuntEnabled", EPIC_HUNT_ENABLED);
+		EPIC_MAX_PARTIES = r.getInt("epicMaxParties", EPIC_MAX_PARTIES);
+		EPIC_HUNT_RADIUS = r.getInt("epicHuntRadius", EPIC_HUNT_RADIUS);
+		EPIC_STAND_SPAWN = r.getBoolean("epicStandSpawn", EPIC_STAND_SPAWN);
+		MASS_BATTLE_ENABLED = r.getBoolean("massBattleEnabled", MASS_BATTLE_ENABLED);
+		MASS_BATTLE_COOLDOWN_MIN = r.getInt("massBattleCooldownMin", MASS_BATTLE_COOLDOWN_MIN);
+		MASS_BATTLE_MIN_PARTIES = r.getInt("massBattleMinParties", MASS_BATTLE_MIN_PARTIES);
+		WAVE_DELAY_SEC = r.getInt("waveDelaySec", WAVE_DELAY_SEC);
+		MASS_BATTLE_WINDOW_MIN = r.getInt("massBattleWindowMin", MASS_BATTLE_WINDOW_MIN);
+		MASS_STAND_PRIME = r.getBoolean("massStandPrime", MASS_STAND_PRIME);
+		FACTION_AXIS_ENABLED = r.getBoolean("factionAxisEnabled", FACTION_AXIS_ENABLED);
+		FACTION_GRUDGE_BOOST = r.getInt("factionGrudgeBoost", FACTION_GRUDGE_BOOST);
+		MERC_REWARD_MIN = r.getLong("mercRewardMin", MERC_REWARD_MIN);
+		MERC_CONTRACT_TTL_MIN = r.getInt("mercContractTtlMin", MERC_CONTRACT_TTL_MIN);
+		MERC_MAX_JOINS_PER_DAY = r.getInt("mercMaxJoinsPerDay", MERC_MAX_JOINS_PER_DAY);
+		MERC_STAND_PRIME = r.getBoolean("mercStandPrime", MERC_STAND_PRIME);
+		ACTIVITY_WINDOWS_ENABLED = r.getBoolean("activityWindows", ACTIVITY_WINDOWS_ENABLED);
+		GEO_HEALER_ENABLED = r.getBoolean("geoHealerEnabled", GEO_HEALER_ENABLED);
+		GEO_HEALER_PERIOD_SEC = r.getInt("geoHealerPeriodSec", GEO_HEALER_PERIOD_SEC);
+		GEO_STUCK_WINDOW_SEC = r.getInt("geoStuckWindowSec", GEO_STUCK_WINDOW_SEC);
+		GEO_STUCK_MIN_DELTA = r.getInt("geoStuckMinDelta", GEO_STUCK_MIN_DELTA);
+		GEO_SPOT_BLACKLIST_MIN = r.getInt("geoSpotBlacklistMin", GEO_SPOT_BLACKLIST_MIN);
+		GEO_DEMOTE_STRIKES = r.getInt("geoDemoteStrikes", GEO_DEMOTE_STRIKES);
+		GEO_STUCK_TTL_MIN = r.getInt("geoStuckTtlMin", GEO_STUCK_TTL_MIN);
+		GEO_DEMOTE_BENCH_MIN = r.getInt("geoDemoteBenchMin", GEO_DEMOTE_BENCH_MIN);
+		ANCHOR_BENCH_RETRY_MIN = r.getInt("anchorBenchRetryMin", ANCHOR_BENCH_RETRY_MIN);
+		GEO_HEALER_TELEPORT = r.getBoolean("geoHealerTeleport", GEO_HEALER_TELEPORT);
+		TRAVEL_GK = r.getBoolean("travelGk", TRAVEL_GK);
 		AMBUSH_COOLDOWN_MIN = r.getInt("ambushCooldownMin", AMBUSH_COOLDOWN_MIN);
 		BAND_PROXIMITY_AMBUSH = r.getInt("bandProximityAmbush", BAND_PROXIMITY_AMBUSH);
 		PK_HUNT_PER_PARTY_PER_HOUR = r.getDouble("pkHuntPerPartyPerHour", PK_HUNT_PER_PARTY_PER_HOUR);
+		PK_HUNT_AGGRESSION_MIN = r.getDouble("pkHuntAggressionMin", PK_HUNT_AGGRESSION_MIN);
+		PK_HUNT_COOLDOWN_MIN = r.getInt("pkHuntCooldownMin", PK_HUNT_COOLDOWN_MIN);
+		PK_HUNT_MAX_PATROLS = r.getInt("pkHuntMaxPatrols", PK_HUNT_MAX_PATROLS);
+		PK_HUNT_WINDOW_MIN = r.getInt("pkHuntWindowMin", PK_HUNT_WINDOW_MIN);
 		PK_KARMA_AWARENESS = r.getBoolean("pkKarmaAwareness", PK_KARMA_AWARENESS);
 		SNOWBALL_TOP_HOURS = r.getInt("snowballTopHours", SNOWBALL_TOP_HOURS);
 
@@ -266,15 +468,9 @@ public class BotAiConfig
 		KPI_BOTS_STABILITY = r.getDouble("kpi.botsStability", KPI_BOTS_STABILITY);
 		KPI_PLAYER_KILL_SHARE_ALERT = r.getDouble("kpi.playerKillShareAlert", KPI_PLAYER_KILL_SHARE_ALERT);
 
-		ZONE_RADIUS = r.getInt("zoneRadius", ZONE_RADIUS);
 		ZONE_CAPACITY = r.getInt("zoneCapacity", ZONE_CAPACITY);
-		PRESENCE_TTL_SEC = r.getInt("presenceTtlSec", PRESENCE_TTL_SEC);
-		INTEL_DELAY_SEC = r.getInt("intelDelaySec", INTEL_DELAY_SEC);
-		PRESENCE_HEARTBEAT_SEC = r.getInt("presenceHeartbeatSec", PRESENCE_HEARTBEAT_SEC);
 		MIN_PARTIES_PER_BAND = r.getInt("minPartiesPerBand", MIN_PARTIES_PER_BAND);
 		LONELY_PARTY_MINUTES = r.getInt("lonelyPartyMinutes", LONELY_PARTY_MINUTES);
-		ASSEMBLY_GRACE_MIN = r.getInt("assemblyGraceMin", ASSEMBLY_GRACE_MIN);
-		BATTLE_START_RADIUS = r.getInt("battleStartRadius", BATTLE_START_RADIUS);
 		PURSUIT_MAX_SEC = r.getInt("pursuitMaxSec", PURSUIT_MAX_SEC);
 		KPI_ENCOUNTER_RATE_PER_BAND = r.getInt("kpi.encounterRatePerBand", KPI_ENCOUNTER_RATE_PER_BAND);
 		KPI_ZONE_PARTY_DENSITY = r.getInt("kpi.zonePartyDensity", KPI_ZONE_PARTY_DENSITY);

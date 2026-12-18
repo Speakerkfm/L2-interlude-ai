@@ -216,6 +216,8 @@ function lpFiltersHtml(){
     '<label>State <select data-lp-f="state">' + opt("all", "All", f.state) + Object.keys(LP_CATS).map(k => opt(k, LP_CATS[k].label, f.state)).join('') + '</select></label>' +
     '<label>Level <input data-lp-f="min" type="number" min="1" max="80" placeholder="1" value="' + escapeHtml(f.min) + '"><span class="muted">to</span>' +
       '<input data-lp-f="max" type="number" min="1" max="80" placeholder="80" value="' + escapeHtml(f.max) + '"></label>' +
+    '<label>PvP \u2265 <input data-lp-f="pvp" type="number" min="0" placeholder="0" value="' + escapeHtml(f.pvp) + '"></label>' +
+    '<label>PK \u2265 <input data-lp-f="pk" type="number" min="0" placeholder="0" value="' + escapeHtml(f.pk) + '"></label>' +
     (races.length ? '<label>Race <select data-lp-f="race">' + opt("all", "All races", f.race) + races.map(r => opt(r, r, f.race)).join('') + '</select></label>' : '') + // a run's export has no race
     '<label>Class <select data-lp-f="cls">' + opt("all", "All classes", f.cls) + classes.map(c => opt(c, lpClassName(c), f.cls)).join('') + '</select></label>' +
     '<button type="button" data-lp-act="clear" class="btn btn-ghost lp-btn">Clear filters</button>' +
@@ -233,6 +235,7 @@ function lpRenderFilters(root){
 function lpFiltered(){
   const f = lpState.f;
   const min = parseInt(f.min, 10), max = parseInt(f.max, 10), name = String(f.name || "").trim().toLowerCase();
+  const pvpMin = parseInt(f.pvp, 10), pkMin = parseInt(f.pk, 10);
   return lpBots().filter(b => {
     if (f.state !== "all" && lpCat(b) !== f.state) return false;
     if (!isNaN(min) && Number(b.level) < min) return false;
@@ -240,6 +243,12 @@ function lpFiltered(){
     if (f.race !== "all" && String(b.race) !== f.race) return false;
     if (f.cls !== "all" && String(b.classId) !== f.cls) return false;
     if (name && String(b.name || "").toLowerCase().indexOf(name) < 0) return false;
+    if (!isNaN(pvpMin) || !isNaN(pkMin)){
+      const st = (typeof baiBotStats === "function") ? baiBotStats(b.id) : null;
+      const pvp = st ? Number(st.pvp || 0) : 0, pk = st ? Number(st.pk || 0) : 0;
+      if (!isNaN(pvpMin) && pvp < pvpMin) return false;
+      if (!isNaN(pkMin) && pk < pkMin) return false;
+    }
     return true;
   });
 }
@@ -548,7 +557,10 @@ function lpBotsTableHtml(){
   const shown = rows.slice(0, LP_TABLE_LIMIT);
   return lpPickBarHtml() +
     '<div class="lp-table-wrap"><table class="lp-table"><thead><tr><th class="lp-c-pick"></th>' +
-      th("name", "Name") + th("level", "Level", "n") + th("cls", "Class") + th("gear", "Gear") + th("adena", "Adena", "n") + th("earned", "Earned", "n") + th("income", "Adena/h", "n") + th("kills", "Kills", "n") + th("where", "Where") +
+      th("name", "Name") + th("level", "Level", "n") + th("cls", "Class") + th("gear", "Gear") + th("adena", "Adena", "n") + th("earned", "Earned", "n") + th("income", "Adena/h", "n") + th("kills", "Kills", "n") +
+      '<th class="n" title="PvP kills from the BotAi event journal (needs the dashboard exporter)">PvP</th>' +
+      '<th class="n" title="Kills of innocent (unflagged) victims — PK">PK</th>' +
+      th("where", "Where") +
     '</tr></thead><tbody>' + shown.map(b => {
       const id = escapeHtml(String(b.id));
       const progress = Math.max(0, Math.min(100, Number(b.levelProgress) || 0));
@@ -564,6 +576,8 @@ function lpBotsTableHtml(){
         '<td class="n">' + lpNum(b.adenaEarned) + '</td>' +
         '<td class="n">' + lpNum(b.incomeRate) + '</td>' +
         '<td class="n">' + lpNum(b.kills) + '</td>' +
+        (function(){ const bs = (typeof baiBotStats === "function") ? baiBotStats(b.id) : null;
+          return '<td class="n">' + (bs ? lpNum(bs.pvp) : "&mdash;") + '</td><td class="n">' + (bs ? lpNum(bs.pk) : "&mdash;") + '</td>'; })() +
         '<td><div class="lp-where">' + escapeHtml(lpWhere(b) || "-") + '<small>' + escapeHtml(lpActivity(b)) + '</small></div></td>' +
       '</tr>';
     }).join('') + '</tbody></table></div>' +
@@ -1187,6 +1201,29 @@ function lpDecisionsHtml(b, max){
     ? '<ol class="lp-log">' + list.map(d => '<li><time>' + escapeHtml(d.sim ? String(d.sim) + ' sim' : new Date(Number(d.t)).toLocaleString()) + '</time>' + escapeHtml(String(d.m)) + '</li>').join('') + '</ol>'
     : '<p class="lp-muted">No decisions recorded yet.</p>') + '</div>';
 }
+/* BotAi combat log for this bot: kills (PvP and PK) and deaths, from the
+ * exporter's kills feed resolved through the same id->name maps. */
+function lpBaiCombatHtml(b){
+  if (typeof baiState === "undefined" || !baiState.data || !Array.isArray(baiState.data.kills)) return "";
+  const me = String(b.name || "").toLowerCase();
+  const rows = [];
+  for (const k of baiState.data.kills){
+    const byName = (typeof baiBot === "function") ? String(baiBot(k.bot)) : String(k.bot);
+    if (k.t === "KILL" && byName.toLowerCase() === me){
+      const tgt = (Number(k.target) > 1e8 && typeof baiBot === "function") ? baiBot(k.target) : "#" + k.target;
+      rows.push('<li><time>' + new Date(Number(k.ts)).toLocaleTimeString() + '</time>killed <b>' + escapeHtml(String(tgt)) + '</b>' + (k.pk ? ' (PK — innocent victim)' : " (PvP)") + '</li>');
+    }
+    else if (k.t === "DEATH" && byName.toLowerCase() === me){
+      rows.push('<li><time>' + new Date(Number(k.ts)).toLocaleTimeString() + '</time>died</li>');
+    }
+    if (rows.length >= 10) break;
+  }
+  const st = (typeof baiBotStats === "function") ? baiBotStats(b.id) : null;
+  const tally = st ? '<p class="lp-muted">BotAi tally: ' + Number(st.pvp || 0) + ' PvP kills · ' + Number(st.pk || 0) + ' PK kills · ' + Number(st.deaths || 0) + ' deaths</p>' : "";
+  return '<div class="lp-section"><h4>BotAi combat</h4>' + (rows.length
+    ? '<ol class="lp-log">' + rows.join('') + '</ol>'
+    : '<p class="lp-muted">No BotAi kills or deaths in the current journal window.</p>') + tally + '</div>';
+}
 function lpGearSectionHtml(b, compact){
   const worn = Array.isArray(b.equipment) ? b.equipment : null;
   return '<div class="lp-section"><h4>Equipment</h4><p class="lp-gear-grade">' + escapeHtml(lpGear(b)) + '</p>' +
@@ -1204,7 +1241,7 @@ function lpSideCardHtml(b){
     '<div class="lp-card-actions">' + (history ? '<button type="button" data-lp-act="why" class="btn btn-primary lp-btn">Why: its decisions</button>' : '<button type="button" data-lp-act="open" class="btn btn-primary lp-btn">Open bot page</button>') +
       (lpState.cluster || lpFiltered().length ? '<button type="button" id="lpBackToRoster" class="btn btn-ghost lp-btn">Back to roster</button>' : '') +
       (history ? '' : lpGiveButtonHtml(b)) + '</div>' + // a replayed bot is a row of a run, not a bot to give to
-    lpBotTilesHtml(b) + lpNowHtml(b) + lpGearSectionHtml(b, true) + lpDecisionsHtml(b, 5) +
+    lpBotTilesHtml(b) + lpNowHtml(b) + lpGearSectionHtml(b, true) + lpDecisionsHtml(b, 5) + lpBaiCombatHtml(b) +
   '</div>';
 }
 // The Bot page: everything the snapshot knows about one bot, laid out like the game's own windows.
@@ -1237,7 +1274,7 @@ function lpBotPageHtml(b){
           ["Clan", b.clan || (Number(b.clanId) > 0 ? ("#" + b.clanId) : "none")],
           ["Clan mood", (b.clanMood == null) ? null : (b.clanMoodWhy ? ("unhappy " + b.clanMood + "/100, " + b.clanMoodWhy) : "content")]
         ]) + lpTraitsHtml(b.traits) + lpPartnersHtml(b.partners) + '</div>' +
-        lpDecisionsHtml(b) +
+        lpDecisionsHtml(b) + lpBaiCombatHtml(b) +
         '<p class="lp-muted lp-pos">Position ' + (b.x != null ? lpNum(b.x) + ", " + lpNum(b.y) + ", " + lpNum(b.z) : "-") + ' &#183; id ' + escapeHtml(String(b.id)) + '</p>' +
       '</div>' +
     '</div>';
