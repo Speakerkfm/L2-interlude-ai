@@ -72,11 +72,25 @@ function baiClan(id){
 
 /* ---- loading ---- */
 async function baiReadLog(name){
-  const root = state.dirHandle;
-  if (!root) throw new Error("no folder");
-  const dir = await subDir(root, "log");
-  const f = await dir.getFileHandle(name);
-  return await (await f.getFile()).text();
+  // state.dirHandle points at the CONFIG directory (resolveConfigDir may
+  // descend into game/config), where log/ is not a child — walk from the
+  // actually picked root with the same candidates living-monitor uses.
+  const roots = [];
+  if (typeof rememberedDir !== "undefined" && rememberedDir) roots.push(rememberedDir);
+  if (state.dirHandle) roots.push(state.dirHandle);
+  const hops = [["log"], ["dist", "game", "log"], ["game", "log"], []];
+  let lastErr = null;
+  for (const root of roots){
+    for (const hop of hops){
+      try{
+        let d = root;
+        for (const h of hop) d = await d.getDirectoryHandle(h);
+        const f = await d.getFileHandle(name);
+        return await (await f.getFile()).text();
+      } catch (e){ lastErr = e; }
+    }
+  }
+  throw lastErr || new Error("no game folder");
 }
 async function baiLoad(){
   let ok = false;
