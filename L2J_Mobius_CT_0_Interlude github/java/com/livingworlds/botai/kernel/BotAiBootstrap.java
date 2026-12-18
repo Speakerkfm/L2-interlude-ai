@@ -3000,7 +3000,9 @@ public final class BotAiBootstrap
 							benchStrike(bad);
 							_stuckStrikes = 0;
 							_lastTravelPos = null;
-							if (repickAnchor(player))
+							// D3: exclude the failed anchor — the relaxation ladder
+							// clears personal bads and hands the same spot back.
+							if (repickAnchor(player, bad))
 							{
 								LOGGER.info("BotAi travel: bot=" + player.getName() + " stuck at " + bad + ", re-picked " + _anchor.name());
 							}
@@ -3069,7 +3071,8 @@ public final class BotAiBootstrap
 						}
 						_badAnchors.add(bad);
 						benchStrike(bad);
-						if (repickAnchor(player))
+						// D3: exclude the failed anchor — same ladder-same-spot trap.
+						if (repickAnchor(player, bad))
 						{
 							LOGGER.info("BotAi travel: bot=" + player.getName() + " cannot path to " + bad + ", re-picked " + _anchor.name());
 						}
@@ -3106,7 +3109,8 @@ public final class BotAiBootstrap
 			{
 				return; // freed by displacement; the MOVE_TO loop retries the same anchor
 			}
-			if (!repickAnchor(player))
+			// D3: never re-pick the anchor we are being nudged off.
+			if (!repickAnchor(player, _anchor != null ? _anchor.name() : null))
 			{
 				farmNearestMonster(player);
 			}
@@ -3213,7 +3217,8 @@ public final class BotAiBootstrap
 			{
 				_badAnchors.add(_anchor.name());
 				LOGGER.info("BotAi anti-camp: bot=" + player.getName() + " migrates off " + _anchor.name() + " (" + BotAiConfig.PVP_VICTIM_MIGRATE_DEATHS + " deaths in " + BotAiConfig.PVP_VICTIM_CAMP_WINDOW_MIN + "min)");
-				repickAnchor(player);
+				// D3: migrate AWAY, not to the nearest (same) anchor.
+				repickAnchor(player, _anchor.name());
 			}
 		}
 
