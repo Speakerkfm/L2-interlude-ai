@@ -22,6 +22,7 @@ PROVIDERS = {
     "groq":       {"base_url": "https://api.groq.com/openai/v1", "default_model": "llama-3.3-70b-versatile", "key_env": "GROQ_API_KEY"},
     "openrouter": {"base_url": "https://openrouter.ai/api/v1",  "default_model": "deepseek/deepseek-chat", "key_env": "OPENROUTER_API_KEY"},
     "mistral":    {"base_url": "https://api.mistral.ai/v1",     "default_model": "mistral-small-latest", "key_env": "MISTRAL_API_KEY"},
+    "bigmodel":   {"base_url": "https://open.bigmodel.cn/api/paas/v4", "default_model": "glm-4.5-flash", "key_env": "BIGMODEL_API_KEY"},
 }
 
 PROVIDER = os.getenv("PROVIDER", "deepseek").strip().lower()

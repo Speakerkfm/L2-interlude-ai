@@ -18,14 +18,23 @@ def call_llm(system, messages, max_tokens=70, temperature=1.0):
     # end before Java's 45s bridge timeout, and cannot hold a private turn lock open indefinitely (see the client
     # setup note above).
     try:
-        resp = client.chat.completions.create(model=config.MODEL, max_tokens=max_tokens, temperature=temperature,
-            messages=[{"role": "system", "content": system}] + messages, timeout=config.LLM_TIMEOUT_SECONDS)
+        # bigmodel (GLM) rejects temperature outside [0, 1] with a 400; other providers accept the clamp too.
+        kwargs = {}
+        if config.PROVIDER == "bigmodel":
+            # glm-4.5-flash is a reasoning model: without this it answers in reasoning_content and content stays empty.
+            kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
+        resp = client.chat.completions.create(model=config.MODEL, max_tokens=max_tokens, temperature=max(0.0, min(temperature, 1.0)),
+            messages=[{"role": "system", "content": system}] + messages, timeout=config.LLM_TIMEOUT_SECONDS, **kwargs)
     except Exception as exc:
         # Record the failure so diagnostics report provider-error rather than misreading it as an empty model reply,
         # then re-raise for the existing /chat handler (which falls back to canned chat / silence).
         diagnostics._diag_record_provider_error(exc)
         raise
-    content = (resp.choices[0].message.content or "").strip()
+    msg = resp.choices[0].message
+    content = (msg.content or "").strip()
+    if not content:
+        # Reasoning models can put the whole answer in reasoning_content (Wi 3.1 lesson from the Java gateway).
+        content = (getattr(msg, "reasoning_content", None) or "").strip()
     diagnostics._diag_record_raw(content)
     return content
 

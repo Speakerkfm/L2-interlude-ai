@@ -18,8 +18,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
 cd "${ROOT_DIR}" || exit 2
 
-# Pick a Python interpreter (prefer python3).
-if command -v python3 >/dev/null 2>&1; then
+# Pick a Python interpreter (prefer the brain venv: it has openai/flask/dotenv installed).
+if [ -x ".venv/bin/python" ]; then
+	PY=".venv/bin/python"
+elif command -v python3 >/dev/null 2>&1; then
 	PY="python3"
 elif command -v python >/dev/null 2>&1; then
 	PY="python"
