@@ -1916,6 +1916,12 @@ public final class BotAiBootstrap
 		private String _travelLegFrom;
 		private long _travelLegStartMs;
 		private boolean _travelLegGk;
+		/** Rotating-killer anti-camp: death streak at one anchor (any killers). */
+		private final com.livingworlds.botai.mind.VictimCamp _victimCamp = new com.livingworlds.botai.mind.VictimCamp(BotAiConfig.PVP_VICTIM_MIGRATE_DEATHS, BotAiConfig.PVP_VICTIM_CAMP_WINDOW_MIN);
+		private boolean _wasDead;
+		/** Solo zerg-evasion: last time >=2 distinct parties were in radius. */
+		private long _soloPressureMs;
+		private long _lastSoloPressureLogMs;
 		/** Wi 5.6 s2: pending micro-escape awaiting its freed-confirmation. */
 		private int[] _lastEscVec;
 		private long _lastEscAt;
@@ -2120,12 +2126,16 @@ public final class BotAiBootstrap
 				return new ArrayList<>();
 			}
 			final List<TargetFacts> candidates = new ArrayList<>();
+			// Solo zerg-evasion: a lone bot surrounded by several distinct
+			// parties holds fire — initiating there just feeds a rotating farm.
+			final java.util.Set<Long> partiesNear = java.util.concurrent.ConcurrentHashMap.newKeySet();
 			World.getInstance().forEachVisibleObjectInRange(player, Player.class, BotAiConfig.ATTENTION_RADIUS, p ->
 			{
 				if ((p == player) || !p.isOnline() || inSameParty(player, p))
 				{
 					return;
 				}
+				partiesNear.add(Long.valueOf(partyKeyOf(p, botIdOf(p))));
 				final boolean contested = (_contestPartyKey != 0) && (System.currentTimeMillis() < _contestUntilMs) && (partyKeyOf(p, botIdOf(p)) == _contestPartyKey);
 				HostilityReason reason = hostilityOf(player, p, contested);
 				if (reason == HostilityReason.NONE)
@@ -2165,6 +2175,16 @@ public final class BotAiBootstrap
 				}
 				candidates.add(new TargetFacts(p.getObjectId(), p.getLevel(), gearTierOf(p), classWeightOf(p), (int) player.calculateDistance2D(p), pct(p.getCurrentHp(), p.getMaxHp()), reason, false, p.getObjectId() == leaderTargetId, false));
 			});
+			if ((player.getParty() == null) && (partiesNear.size() >= BotAiConfig.PVP_SOLO_PRESSURE_PARTIES))
+			{
+				_soloPressureMs = System.currentTimeMillis();
+				candidates.clear();
+				if ((System.currentTimeMillis() - _lastSoloPressureLogMs) > 60_000L)
+				{
+					_lastSoloPressureLogMs = System.currentTimeMillis();
+					LOGGER.info("BotAi zerg-evasion: bot=" + player.getName() + " holds fire (" + partiesNear.size() + " parties in radius)");
+				}
+			}
 			return candidates;
 		}
 
@@ -2564,6 +2584,14 @@ public final class BotAiBootstrap
 			// §9.8: presence is a fact about position, not about mood — update
 			// on every tick (self-throttled), fighting or not.
 			updatePresence(player);
+			// Rotating-killer anti-camp: count MY deaths per anchor; a crowd
+			// taking turns dodges the engine's per-killer camp guard entirely.
+			final boolean deadNow = player.isDead();
+			if (deadNow && !_wasDead)
+			{
+				onMyDeath(player);
+			}
+			_wasDead = deadNow;
 			final boolean peaceful = (t.state() == CombatState.IDLE) || (t.state() == CombatState.PATROL);
 			final long now = System.currentTimeMillis();
 			if (peaceful && com.livingworlds.botai.mind.GoapLite.reevalDue(_goalChangedMs, now))
@@ -3030,6 +3058,21 @@ public final class BotAiBootstrap
 				}
 			}
 			return false;
+		}
+
+		/** N deaths at one anchor in the window (whoever dealt them) — migrate. */
+		private void onMyDeath(Player player)
+		{
+			if (_anchor == null)
+			{
+				return;
+			}
+			if (_victimCamp.strike(_anchor.name(), System.currentTimeMillis()))
+			{
+				_badAnchors.add(_anchor.name());
+				LOGGER.info("BotAi anti-camp: bot=" + player.getName() + " migrates off " + _anchor.name() + " (" + BotAiConfig.PVP_VICTIM_MIGRATE_DEATHS + " deaths in " + BotAiConfig.PVP_VICTIM_CAMP_WINDOW_MIN + "min)");
+				repickAnchor(player);
+			}
 		}
 
 		/** Wi 4.10 GeoHealer TELEPORT_SAFE: jump to a valid cell near the anchor. */

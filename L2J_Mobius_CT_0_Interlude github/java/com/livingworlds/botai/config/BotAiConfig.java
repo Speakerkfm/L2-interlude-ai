@@ -222,6 +222,12 @@ public class BotAiConfig
 	public static int GEO_DEMOTE_STRIKES = 8;
 	/** Wi 5.6 s1: stuck-cell verdicts older than this stop blocking nudge targets. */
 	public static int GEO_STUCK_TTL_MIN = 1440;
+	/** Rotating-killer anti-camp: deaths at one anchor (any killers) before forced migration. */
+	public static int PVP_VICTIM_MIGRATE_DEATHS = 3;
+	/** Rotating-killer anti-camp: the death-count window, minutes. */
+	public static int PVP_VICTIM_CAMP_WINDOW_MIN = 30;
+	/** Solo zerg-evasion: distinct parties in radius that make a lone bot hold fire. */
+	public static int PVP_SOLO_PRESSURE_PARTIES = 2;
 	public static int GEO_DEMOTE_BENCH_MIN = 30;
 	public static int ANCHOR_BENCH_RETRY_MIN = 30;
 	public static boolean GEO_HEALER_TELEPORT = false;
@@ -441,6 +447,9 @@ public class BotAiConfig
 		GEO_SPOT_BLACKLIST_MIN = r.getInt("geoSpotBlacklistMin", GEO_SPOT_BLACKLIST_MIN);
 		GEO_DEMOTE_STRIKES = r.getInt("geoDemoteStrikes", GEO_DEMOTE_STRIKES);
 		GEO_STUCK_TTL_MIN = r.getInt("geoStuckTtlMin", GEO_STUCK_TTL_MIN);
+		PVP_VICTIM_MIGRATE_DEATHS = r.getInt("pvpVictimMigrateDeaths", PVP_VICTIM_MIGRATE_DEATHS);
+		PVP_VICTIM_CAMP_WINDOW_MIN = r.getInt("pvpVictimCampWindowMin", PVP_VICTIM_CAMP_WINDOW_MIN);
+		PVP_SOLO_PRESSURE_PARTIES = r.getInt("pvpSoloPressureParties", PVP_SOLO_PRESSURE_PARTIES);
 		GEO_DEMOTE_BENCH_MIN = r.getInt("geoDemoteBenchMin", GEO_DEMOTE_BENCH_MIN);
 		ANCHOR_BENCH_RETRY_MIN = r.getInt("anchorBenchRetryMin", ANCHOR_BENCH_RETRY_MIN);
 		GEO_HEALER_TELEPORT = r.getBoolean("geoHealerTeleport", GEO_HEALER_TELEPORT);
