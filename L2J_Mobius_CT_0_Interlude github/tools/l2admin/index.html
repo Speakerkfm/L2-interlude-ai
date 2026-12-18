@@ -7508,7 +7508,20 @@ function baiJ(line){ return JSON.parse(String(line).replace(/(\d),(\d)/g, "$1.$2
 function baiNum(v){ return (v == null || v === "") ? "-" : (typeof v === "number" ? v.toLocaleString() : String(v)); }
 function baiTime(ms){ try { return new Date(Number(ms)).toLocaleTimeString(); } catch (_){ return "?"; } }
 function baiStamp(sql){ const m = /(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})/.exec(String(sql || "")); return m ? m[2] : String(sql || ""); }
-function baiSpot(s){ return String(s || "?").replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()); }
+function baiSpot(s){
+  const raw = String(s || "?");
+  // legacy RB/EPIC rows stored the anchor key (rb-25092) — resolve the boss
+  // name from the exporter's map; new rows already carry the boss name
+  const m = raw.match(/^(?:rb|epic)-(\d+)$/);
+  if (m && baiState.data && baiState.data.bossNames && baiState.data.bossNames[m[1]]) return baiState.data.bossNames[m[1]];
+  return raw.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+}
+/* "rb-kill by Seed30_5" -> { phase: "rb-kill", leader: "Seed30_5" } */
+function baiNote(note){
+  const raw = String(note || "");
+  const i = raw.indexOf(" by ");
+  return i < 0 ? { phase: raw, leader: null } : { phase: raw.slice(0, i), leader: raw.slice(i + 4) };
+}
 
 /* Names. A party key is the leader's objectId (huge number); a solo bot's key
  * is its small living id. Show groups as "Group of <leader>". */
@@ -7638,18 +7651,20 @@ function baiPaint(id){
     html += "<h3>Recent war events</h3><table><tr><th>Time</th><th>Event</th><th>Attacker</th><th>Victim</th><th>Won by</th><th>Party size</th><th>Place</th></tr>";
     (d && d.events || []).forEach(e => {
       // clan-vs-clan fields are NULL for party-level events (spot contests,
-      // PK) — the note says what actually happened instead of a bare dash
-      const note = e[6] && e[6] !== "NULL" ? escapeHtml(e[6]) : "—";
-      const clan = v => (v && v !== "NULL") ? escapeHtml(baiClan(v)) : "<span class='bai-dim'>(" + note + ")</span>";
-      html += "<tr><td>" + baiStamp(e[7]) + "</td><td>" + (BAI_WAR[e[0]] || escapeHtml(e[0])) + "</td><td>" + clan(e[1]) + "</td><td>" +
-        clan(e[2]) + "</td><td>" + ((e[3] && e[3] !== "NULL") ? escapeHtml(baiClan(e[3])) : "—") + "</td><td>" + baiNum(e[4]) + "</td><td>" + escapeHtml(baiSpot(e[5])) + "</td></tr>";
+      // PK) — show the group leader the note carries instead of a bare dash
+      const dec = baiNote(e[6] && e[6] !== "NULL" ? e[6] : "");
+      const note = dec.phase ? escapeHtml(dec.phase) : "—";
+      const who = (v, withGroup) => (v && v !== "NULL") ? escapeHtml(baiClan(v)) : (withGroup && dec.leader ? "Group of <b>" + escapeHtml(dec.leader) + "</b>" : (withGroup ? "<span class='bai-dim'>(" + note + ")</span>" : "—"));
+      html += "<tr><td>" + baiStamp(e[7]) + "</td><td>" + (BAI_WAR[e[0]] || escapeHtml(e[0])) + "</td><td>" + who(e[1], true) + "</td><td>" +
+        who(e[2], false) + "</td><td>" + ((e[3] && e[3] !== "NULL") ? escapeHtml(baiClan(e[3])) : "—") + "</td><td>" + baiNum(e[4]) + "</td><td>" + escapeHtml(baiSpot(e[5])) + "</td></tr>";
     });
     html += "</table><p class='bai-note'>Attacker/victim are clans for clan wars; party-level events (spot contests, PK incidents) show their note instead.</p>";
     const PHASE = { "rb-assign": "gathering", "rb-engage": "fight started", "rb-kill": "slew the boss", "rb-wipe": "wiped (party dead)", "epic-assign": "gathering (epic)", "epic-engage": "fight started (epic)", "epic-kill": "slew the epic boss", "epic-wipe": "wiped (epic)" };
-    html += "<h3>Boss hunts</h3><table><tr><th>Time</th><th>Tier</th><th>Phase</th><th>Party size</th><th>Boss / anchor</th></tr>";
+    html += "<h3>Boss hunts</h3><table><tr><th>Time</th><th>Tier</th><th>Phase</th><th>Group</th><th>Party size</th><th>Boss</th></tr>";
     const hunts = (d && d.bossHunts) || [];
     hunts.forEach(b => {
-      html += "<tr><td>" + baiStamp(b[4]) + "</td><td>" + (b[0] === "EPIC" ? "Epic" : "Raid boss") + "</td><td>" + (PHASE[b[1]] || escapeHtml(String(b[1]))) + "</td><td>" + baiNum(b[3]) + "</td><td>" + escapeHtml(baiSpot(b[2])) + "</td></tr>";
+      const dec = baiNote(b[1]);
+      html += "<tr><td>" + baiStamp(b[4]) + "</td><td>" + (b[0] === "EPIC" ? "Epic" : "Raid boss") + "</td><td>" + (PHASE[dec.phase] || escapeHtml(dec.phase)) + "</td><td>" + (dec.leader ? "Group of <b>" + escapeHtml(dec.leader) + "</b>" : "—") + "</td><td>" + baiNum(b[3]) + "</td><td>" + escapeHtml(baiSpot(b[2])) + "</td></tr>";
     });
     html += "</table>";
     if (!hunts.length) html += "<p>No boss hunts recorded yet.</p>";

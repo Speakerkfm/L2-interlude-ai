@@ -272,6 +272,26 @@ def build_payload():
             "degraded": scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND ok=0"),
         },
     }
+    # Legacy rows recorded the anchor key (rb-25092 / epic-29020) as the
+    # spot; resolve those ids to boss names from the game's npc XML stats.
+    boss_names = {}
+    try:
+        import re as _re
+        ids = set()
+        for (spot,) in q("SELECT DISTINCT spot FROM war_event WHERE event_type IN ('RAID_BOSS','EPIC')"):
+            m = _re.match(r"(?:rb|epic)-(\d+)", str(spot or ""))
+            if m:
+                ids.add(int(m.group(1)))
+        npcdir = SERVER / "dist" / "game" / "data" / "stats" / "npcs"
+        for bid in ids:
+            fx = npcdir / ("%d-%d.xml" % (bid // 100 * 100, bid // 100 * 100 + 99))
+            if fx.exists():
+                m = _re.search(r'<npc id="%d"[^>]* name="([^"]+)"' % bid, fx.read_text(errors="ignore"))
+                if m:
+                    boss_names[str(bid)] = m.group(1)
+    except Exception:
+        pass
+    payload["bossNames"] = boss_names
     kills = []
     ev = SERVER / "dist" / "game" / "log" / "BotAi-events.jsonl"
     if ev.exists():

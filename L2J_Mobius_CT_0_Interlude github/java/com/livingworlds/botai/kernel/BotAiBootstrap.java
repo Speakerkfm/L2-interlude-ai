@@ -597,6 +597,21 @@ public final class BotAiBootstrap
 	 * global concurrent cap), records RAID_BOSS war_events on kills and
 	 * benches bosses that wiped their hunters. Deterministic, no LLM (§7.6).
 	 */
+	/** Wi 5.7 monitoring: display name of a hot party's leader (party key is
+	 * the leader's own key — a solo bot is its own leader). */
+	private static String partyLeaderOf(long partyKey)
+	{
+		for (Map.Entry<Long, Player> e : hotBots().entrySet())
+		{
+			final Player p = e.getValue();
+			if ((p != null) && (LivingBotAdapter.partyKeyOf(p, e.getKey()) == partyKey))
+			{
+				return p.getName();
+			}
+		}
+		return null;
+	}
+
 	/** Wi 5.7 monitoring: live member count of a hot party (for event participants). */
 	private static Integer partySizeOf(long partyKey)
 	{
@@ -655,7 +670,8 @@ public final class BotAiBootstrap
 							if ((tb == hunt.bossId()) && (LivingBotAdapter.partyKeyOf(hp, he.getKey()) == pk))
 							{
 								_rbEngaged.add(pk);
-								_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.anchorKey(), hunt.epic() ? "epic-engage" : "rb-engage");
+								final String engLeader = partyLeaderOf(pk);
+								_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-engage" : "rb-engage") + (engLeader == null ? "" : " by " + engLeader));
 								LOGGER.info("BotAi " + (hunt.epic() ? "epic-engage" : "rb-engage") + ": party=" + pk + " fights " + hunt.name());
 								break;
 							}
@@ -667,7 +683,8 @@ public final class BotAiBootstrap
 				{
 					if (_warEvents != null)
 					{
-						_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 3, hunt.anchorKey(), hunt.epic() ? "epic-kill" : "rb-kill");
+						final String killLeader = partyLeaderOf(a.getKey());
+						_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 3, hunt.name(), (hunt.epic() ? "epic-kill" : "rb-kill") + (killLeader == null ? "" : " by " + killLeader));
 					}
 					LOGGER.info("BotAi " + (hunt.epic() ? "epic-kill" : "rb-kill") + ": party=" + a.getKey() + " slew " + hunt.name() + " (" + hunt.anchorKey() + ")");
 					_rbLastEnd.put(a.getKey(), now);
@@ -677,7 +694,8 @@ public final class BotAiBootstrap
 				{
 					if (_warEvents != null)
 					{
-						_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.anchorKey(), hunt.epic() ? "epic-wipe" : "rb-wipe");
+						final String wipeLeader = partyLeaderOf(a.getKey());
+						_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-wipe" : "rb-wipe") + (wipeLeader == null ? "" : " by " + wipeLeader));
 					}
 					_rbBenched.put(hunt.anchorKey(), now + 3_600_000L);
 					_rbLastEnd.put(a.getKey(), now);
@@ -800,8 +818,11 @@ public final class BotAiBootstrap
 					{
 						// Wi 5.7 monitoring: full boss lifecycle in war_event
 						// (assign -> engage -> kill/wipe), not just the kill.
+						// spot = boss NAME (anchor keys like rb-25092 read as ids
+						// on the dashboard); note carries the party leader.
 						final Integer size = partySizeOf(pk);
-						_warEvents.record(epic ? "EPIC" : "RAID_BOSS", null, null, null, null, size == null ? 2 : size, key, epic ? "epic-assign" : "rb-assign");
+						final String leader = partyLeaderOf(pk);
+						_warEvents.record(epic ? "EPIC" : "RAID_BOSS", null, null, null, null, size == null ? 2 : size, name, (epic ? "epic-assign" : "rb-assign") + (leader == null ? "" : " by " + leader));
 					}
 					LOGGER.info("BotAi rb-hunt: party=" + pk + " assigned " + key + " (" + name + ", lv" + level + ")" + (assignedHere == 1 ? " single" : " contested"));
 				}
@@ -3265,7 +3286,7 @@ public final class BotAiBootstrap
 						if ((_warEvents != null) && pkHuntActive() && (target.getPvpFlag() == 0) && (target.getKarma() == 0))
 						{
 							final Party minePK = player.getParty();
-							_warEvents.record("PK", null, player.getClanId() > 0 ? player.getClanId() : null, target.getClanId() > 0 ? target.getClanId() : null, null, (minePK != null ? minePK.getMemberCount() : 1) + 1, _pkPatrolAnchor == null ? "field" : _pkPatrolAnchor, "pk-patrol");
+							_warEvents.record("PK", null, player.getClanId() > 0 ? player.getClanId() : null, target.getClanId() > 0 ? target.getClanId() : null, null, (minePK != null ? minePK.getMemberCount() : 1) + 1, _pkPatrolAnchor == null ? "field" : _pkPatrolAnchor, "pk-patrol by " + String.valueOf(partyLeaderOf(partyKeyOf(player, _id))));
 						}
 						// Wi 4.1 (§9.1): a kill inside an honored ultimatum is a
 						// spot contest outcome — war_event row, winner = killer side.
@@ -3273,7 +3294,7 @@ public final class BotAiBootstrap
 						{
 							final Party mineK = player.getParty();
 							final int participants = (mineK != null ? mineK.getMemberCount() : 1) + 2;
-							_warEvents.record("SPOT_CONTEST", null, player.getClanId() > 0 ? player.getClanId() : null, target.getClanId() > 0 ? target.getClanId() : null, player.getClanId() > 0 ? player.getClanId() : null, participants, _anchor == null ? "field" : _anchor.name(), "contest-kill");
+							_warEvents.record("SPOT_CONTEST", null, player.getClanId() > 0 ? player.getClanId() : null, target.getClanId() > 0 ? target.getClanId() : null, player.getClanId() > 0 ? player.getClanId() : null, participants, _anchor == null ? "field" : _anchor.name(), "contest-kill by " + String.valueOf(partyLeaderOf(partyKeyOf(player, _id))));
 						}
 					}
 					_fightStartMs = 0;
