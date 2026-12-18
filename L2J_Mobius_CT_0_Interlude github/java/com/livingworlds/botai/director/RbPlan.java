@@ -62,6 +62,40 @@ public final class RbPlan
 	}
 
 	/**
+	 * M5 (movement stability, 2026-12-18): the engine reshuffles organic
+	 * parties wholesale every few minutes — the hunt keyed to a dead party
+	 * died with it (6 melts in 13 min on the live stand, 0 hunts finished).
+	 * Re-key the hunt to the live party that retained the most original
+	 * members; below the raid minimum overlap the hunt stays dead.
+	 */
+	public static Long migrateHuntTarget(long oldKey, java.util.Set<Long> snapshot, int minOverlap, java.util.Map<Long, java.util.Set<Long>> livePartyMembers, java.util.Set<Long> busyKeys)
+	{
+		Long best = null;
+		int bestOverlap = 0;
+		for (java.util.Map.Entry<Long, java.util.Set<Long>> e : livePartyMembers.entrySet())
+		{
+			if ((e.getKey().longValue() == oldKey) || busyKeys.contains(e.getKey()))
+			{
+				continue;
+			}
+			int overlap = 0;
+			for (Long id : e.getValue())
+			{
+				if (snapshot.contains(id))
+				{
+					overlap++;
+				}
+			}
+			if ((overlap > bestOverlap) && (overlap >= minOverlap))
+			{
+				bestOverlap = overlap;
+				best = e.getKey();
+			}
+		}
+		return best;
+	}
+
+	/**
 	 * D4 (2026-12-18, 0-rb-kill root): the engine phantom AI never casts on
 	 * raid bosses (0 skill uses journal-wide), and physical swings alone do
 	 * not out-damage boss regen. The hunt branch casts on its own cadence;

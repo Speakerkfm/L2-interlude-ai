@@ -107,6 +107,21 @@ public class RbPlanTest
 		check("cast-busy", !com.livingworlds.botai.director.RbPlan.bossCastDue(true, 10_000L, 0L, 3_000L), "mid-cast -> never interrupt");
 		check("cast-first", com.livingworlds.botai.director.RbPlan.bossCastDue(false, 10_000L, 0L, 3_000L), "first cast is always due");
 
+		// M5 (movement stability): the engine reshuffles organic parties every
+		// few minutes — a hunt keyed to a dead party died with it (6 melts in
+		// 13 min, 0 finishes). Re-key to the live party retaining the most
+		// original members.
+		final java.util.Set<Long> snap = new java.util.HashSet<>(java.util.List.of(1L, 2L, 3L, 4L));
+		final java.util.Map<Long, java.util.Set<Long>> live = new java.util.HashMap<>();
+		live.put(100L, new java.util.HashSet<>(java.util.List.of(1L, 2L, 3L, 9L))); // 3 overlap
+		live.put(200L, new java.util.HashSet<>(java.util.List.of(1L, 2L, 8L, 9L))); // 2 overlap
+		live.put(300L, new java.util.HashSet<>(java.util.List.of(7L, 8L, 9L))); // 0 overlap
+		live.put(400L, new java.util.HashSet<>(java.util.List.of(1L, 2L, 3L, 4L))); // full but busy
+		check("m5-picks-best-overlap", com.livingworlds.botai.director.RbPlan.migrateHuntTarget(50L, snap, 3, live, java.util.Set.of(400L)) == 100L, "the 3-overlap party inherits the hunt");
+		check("m5-skips-busy", com.livingworlds.botai.director.RbPlan.migrateHuntTarget(50L, snap, 3, live, java.util.Set.of(100L, 400L)) == null, "the best party is busy -> no migration");
+		check("m5-below-min", com.livingworlds.botai.director.RbPlan.migrateHuntTarget(50L, snap, 3, java.util.Map.of(200L, new java.util.HashSet<>(java.util.List.of(1L, 2L, 8L))), java.util.Set.of()) == null, "2 overlap < raid minimum -> hunt stays dead");
+		check("m5-old-key-excluded", com.livingworlds.botai.director.RbPlan.migrateHuntTarget(100L, snap, 3, live, java.util.Set.of()) == null, "the old key itself is skipped even with full overlap");
+
 		System.out.println(_failures == 0 ? "RbPlanTest OK (0 failures)" : "RbPlanTest FAILED (" + _failures + ")");
 		if (_failures > 0)
 		{

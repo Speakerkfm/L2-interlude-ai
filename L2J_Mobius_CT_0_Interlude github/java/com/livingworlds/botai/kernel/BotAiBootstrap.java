@@ -64,8 +64,10 @@ public final class BotAiBootstrap
 	private static com.livingworlds.botai.director.PresenceRegistry _presence;
 	private static com.livingworlds.botai.social.SpotClaims _claims;
 	private static com.livingworlds.botai.persistence.WarEventDao _warEvents;
-	/** Wi 4.2/4.3 (§9.2): unified hunts (raid bosses + epics). */
-	private record Hunt(int bossId, String anchorKey, String name, int level, int x, int y, int z, boolean epic)
+	/** Wi 4.2/4.3 (§9.2): unified hunts (raid bosses + epics). M5: member
+	 * objectIds snapshotted at assign — the engine reshuffles organic parties
+	 * wholesale, and the hunt migrates to whichever live party kept the core. */
+	private record Hunt(int bossId, String anchorKey, String name, int level, int x, int y, int z, boolean epic, java.util.Set<Long> members)
 	{
 	}
 	private static final java.util.Map<Long, Hunt> _hunts = new java.util.concurrent.ConcurrentHashMap<>();
@@ -638,6 +640,9 @@ public final class BotAiBootstrap
 			final long now = System.currentTimeMillis();
 			// party snapshots from hot bots (leader view)
 			final Map<Long, com.livingworlds.botai.director.RbPlan.PartyRef> refs = new java.util.HashMap<>();
+			// M5: party key -> member objectIds, for hunt migration when the
+			// engine reshuffles organic parties under a live hunt.
+			final Map<Long, java.util.Set<Long>> liveMembers = new java.util.HashMap<>();
 			for (Map.Entry<Long, Player> e : hotBots().entrySet())
 			{
 				final Player p = e.getValue();
@@ -647,8 +652,17 @@ public final class BotAiBootstrap
 				}
 				final long pk = LivingBotAdapter.partyKeyOf(p, e.getKey());
 				refs.putIfAbsent(pk, new com.livingworlds.botai.director.RbPlan.PartyRef(pk, p.getLevel(), p.getX(), p.getY(), p.getZ(), true, p.getParty() != null ? p.getParty().getMemberCount() : 1));
+				if (p.getParty() != null)
+				{
+					final java.util.Set<Long> ids = liveMembers.computeIfAbsent(Long.valueOf(pk), k -> new java.util.HashSet<>());
+					for (Player m : p.getParty().getMembers())
+					{
+						ids.add(Long.valueOf(m.getObjectId()));
+					}
+				}
 			}
-			// finish/wipe pass
+			// finish/wipe pass; M5 migrations apply after the loop (no CME)
+			final java.util.List<Object[]> huntMigrations = new java.util.ArrayList<>();
 			for (var it = _hunts.entrySet().iterator(); it.hasNext();)
 			{
 				final var a = it.next();
@@ -685,9 +699,23 @@ public final class BotAiBootstrap
 				switch (com.livingworlds.botai.director.RbPlan.finish(seen, bossDead, seen && partyAllDead(a.getKey()), _rbEngaged.contains(a.getKey())))
 				{
 					case DROP_ORPHAN:
-						it.remove();
-						_rbEngaged.remove(a.getKey());
-						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " dissolved, hunt dropped (" + hunt.anchorKey() + ")");
+						// M5: the engine reshuffles organic parties wholesale —
+						// hand the hunt to the live party that kept the core
+						// instead of killing a 10-minute march with a 2-minute
+						// party key.
+						final Long mig = com.livingworlds.botai.director.RbPlan.migrateHuntTarget(a.getKey(), hunt.members(), com.livingworlds.botai.config.BotAiConfig.RB_HUNT_MIN_MEMBERS, liveMembers, _hunts.keySet());
+						if (mig != null)
+						{
+							huntMigrations.add(new Object[] { mig, hunt });
+							_rbEngaged.remove(a.getKey());
+							LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " dissolved, hunt migrated to party=" + mig + " (" + hunt.anchorKey() + ")");
+						}
+						else
+						{
+							it.remove();
+							_rbEngaged.remove(a.getKey());
+							LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " dissolved, hunt dropped (" + hunt.anchorKey() + ")");
+						}
 						break;
 					case CLOSE_NO_CREDIT:
 						it.remove();
@@ -736,7 +764,7 @@ public final class BotAiBootstrap
 					{
 						if ((wo instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss gb) && (gb.getId() == h.bossId()) && !gb.isDead())
 						{
-							hEntry.setValue(new Hunt(h.bossId(), h.anchorKey(), gb.getName(), h.level(), gb.getX(), gb.getY(), gb.getZ(), true));
+							hEntry.setValue(new Hunt(h.bossId(), h.anchorKey(), gb.getName(), h.level(), gb.getX(), gb.getY(), gb.getZ(), true, h.members()));
 							break;
 						}
 					}
@@ -747,9 +775,14 @@ public final class BotAiBootstrap
 					final var n = (sp != null) ? sp.getLastSpawn() : null;
 					if ((n != null) && !n.isDead())
 					{
-						hEntry.setValue(new Hunt(h.bossId(), h.anchorKey(), n.getName(), h.level(), n.getX(), n.getY(), n.getZ(), false));
+						hEntry.setValue(new Hunt(h.bossId(), h.anchorKey(), n.getName(), h.level(), n.getX(), n.getY(), n.getZ(), false, h.members()));
 					}
 				}
+			}
+			// M5: apply hunt migrations collected by the finish pass.
+			for (Object[] mv : huntMigrations)
+			{
+				_hunts.put((Long) mv[0], (Hunt) mv[1]);
 			}
 			// assignment pass: grand bosses from the world (Wi 4.3)
 			if (BotAiConfig.EPIC_HUNT_ENABLED)
@@ -828,7 +861,10 @@ public final class BotAiBootstrap
 				final var picked = com.livingworlds.botai.director.RbPlan.pickParties(target, free, cap - (int) assignedHere, radius, 7);
 				for (Long pk : picked)
 				{
-					_hunts.put(pk, new Hunt(bossId, key, name, level, target.x(), target.y(), target.z(), epic));
+					// M5: snapshot the member ids — parties reshuffle, the hunt
+					// must survive by identity, not by key.
+					final java.util.Set<Long> snapshot = liveMembers.get(pk);
+					_hunts.put(pk, new Hunt(bossId, key, name, level, target.x(), target.y(), target.z(), epic, snapshot == null ? java.util.Set.of() : java.util.Set.copyOf(snapshot)));
 					concurrent++;
 					assignedHere++;
 					if (_warEvents != null)
@@ -2684,11 +2720,19 @@ public final class BotAiBootstrap
 			final int members = (player.getParty() != null) && (player.getParty().getLeader() != null) ? player.getParty().getMemberCount() : 1;
 			if (!com.livingworlds.botai.director.RbPlan.carryHunt(members))
 			{
-				if (_hunts.remove(key) != null)
+				if (hunt.members().isEmpty())
 				{
-					_rbEngaged.remove(key);
-					LOGGER.info("BotAi rb-hunt: party of " + player.getName() + " broke below raid minimum (" + members + " members) — hunt abandoned");
+					// No member snapshot (legacy entry): abandon as before.
+					if (_hunts.remove(key) != null)
+					{
+						_rbEngaged.remove(key);
+						LOGGER.info("BotAi rb-hunt: party of " + player.getName() + " broke below raid minimum (" + members + " members) — hunt abandoned");
+					}
 				}
+				// M5: with a snapshot, a thinned shell keeps the entry alive —
+				// the tick migrates the hunt to whichever live party kept the
+				// core once this key dissolves; the shell itself stops marching
+				// (no suicide solo raids) and stops here silently.
 				return null;
 			}
 			return hunt;
