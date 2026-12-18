@@ -279,6 +279,13 @@ public final class BotAiBootstrap
 			{
 				LOGGER.warning("BotAi: tick export failed: " + e.getMessage());
 			}
+			// 48h-soak lesson: one OOME anywhere below suppressed this task
+			// forever (scheduleWithFixedDelay semantics — Error escapes) and
+			// the whole periodic layer (events line, director, wars, healer
+			// stats) died at hour 3.7 while shards kept running. Skip the
+			// cycle, log, survive.
+			try
+			{
 			if (_presence != null)
 			{
 				final var snap = _presence.snapshot(System.currentTimeMillis());
@@ -346,6 +353,11 @@ public final class BotAiBootstrap
 					_geoLearned.expireBlocked(30 * 60_000L);
 					_geoLearned.save(_geoLearnedFile);
 				}
+			}
+			}
+			catch (Throwable th)
+			{
+				LOGGER.warning("BotAi periodic: cycle skipped: " + th);
 			}
 		}, 60, 60, TimeUnit.SECONDS);
 		if (BotAiConfig.GEO_HEALER_ENABLED)
@@ -1766,6 +1778,12 @@ public final class BotAiBootstrap
 		/** Wi 4.10: last GK-jump (anti-cycle cooldown). */
 		private long _lastGkMs;
 		private final java.util.Set<String> _badAnchors = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+		/** 48h-soak fix: the ambush roll is deterministic inside its minute
+		 * window, so the §9.7 event used to republish on every 500 ms scoring
+		 * pass — 1.08M publications and 60% of the event journal in 5 h.
+		 * Latch per (other bot, window): publish once, stay hostile all window. */
+		private final java.util.Map<Integer, Long> _ambushLatch = new java.util.concurrent.ConcurrentHashMap<>();
 		/** Wi 2.7: the anchor the party currently occupies (null = off-grid). */
 		private String _presenceAnchor;
 		private long _lastAnchorCheckMs;
@@ -2022,9 +2040,17 @@ public final class BotAiBootstrap
 			final long window = System.currentTimeMillis() / 60_000L;
 			if (com.livingworlds.botai.mind.AmbushRoll.triggers(aggression, advantage, risk, grudge, myLevel, theirLevel, tierGap, window + (_id & 0xFFFF)))
 			{
-				// P4: the stdout roll line fired 12k+/15min; conversions are
-				// already visible as attack lines with best=AMBUSH. Event only.
-				event(com.livingworlds.botai.events.BotEventType.AMBUSH_STARTED, other.getObjectId());
+				final Integer otherKey = Integer.valueOf(other.getObjectId());
+				final Long seenWindow = _ambushLatch.get(otherKey);
+				if ((seenWindow == null) || (seenWindow.longValue() != window))
+				{
+					if (_ambushLatch.size() > 64)
+					{
+						_ambushLatch.clear();
+					}
+					_ambushLatch.put(otherKey, Long.valueOf(window));
+					event(com.livingworlds.botai.events.BotEventType.AMBUSH_STARTED, other.getObjectId());
+				}
 				return HostilityReason.AMBUSH;
 			}
 			return HostilityReason.NONE;
@@ -2394,7 +2420,22 @@ public final class BotAiBootstrap
 				{
 					// §9.8: occupancy-aware re-choice; own party excluded
 					final var occ = _presence == null ? java.util.Map.<String, Integer>of() : _presence.snapshot(now).occupancyExcept(partyKeyOf(player, _id));
-					final var candidate = com.livingworlds.botai.mind.SpotPicker.pick(_anchors, player.getLevel(), occ, player.getX(), player.getY(), player.getZ());
+					// 48h-soak fix: this layer ignored the travel layer's
+					// bad/benched anchors and re-picked the unreachable spot
+					// on every reeval — a pathfinding loop (GeoNode churn).
+					java.util.List<com.livingworlds.botai.mind.Anchor> usable = _anchors;
+					if (!_badAnchors.isEmpty() || !ANCHOR_STRIKES.isEmpty())
+					{
+						usable = new java.util.ArrayList<>();
+						for (com.livingworlds.botai.mind.Anchor a : _anchors)
+						{
+							if (!_badAnchors.contains(a.name()) && !isBenched(a.name()))
+							{
+								usable.add(a);
+							}
+						}
+					}
+					final var candidate = usable.isEmpty() ? null : com.livingworlds.botai.mind.SpotPicker.pick(usable, player.getLevel(), occ, player.getX(), player.getY(), player.getZ());
 					if ((candidate != null) && (_anchor == null || !candidate.name().equals(_anchor.name())))
 					{
 						_anchor = candidate;

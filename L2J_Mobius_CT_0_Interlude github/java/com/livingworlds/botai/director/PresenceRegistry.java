@@ -31,24 +31,42 @@ public final class PresenceRegistry
 	private final List<Event> _events = new CopyOnWriteArrayList<>();
 	private final Map<Long, String> _lastAnchorByParty = new ConcurrentHashMap<>();
 
+	/** 48h-soak fix: the event list used to grow forever (748k live Events,
+	 * replayed in full by every snapshot call — per bot, per reeval) until the
+	 * 4g heap died at hour 3.7. Events older than TTL + intelDelay + slack can
+	 * no longer change any snapshot, so they are trimmed in batches. */
+	private static final int TRIM_EVERY = 1024;
+	private volatile int _lastTrimSize;
+
+	private void append(Event e)
+	{
+		_events.add(e);
+		if ((_events.size() - _lastTrimSize) >= TRIM_EVERY)
+		{
+			final long horizon = e.atMs() - ((BotAiConfig.PRESENCE_TTL_SEC + BotAiConfig.INTEL_DELAY_SEC + 60) * 1000L);
+			_events.removeIf(ev -> ev.atMs() < horizon);
+			_lastTrimSize = _events.size();
+		}
+	}
+
 	/** A party (leader key) arrived at an anchor. */
 	public void onZoneEnter(long partyKey, String anchor, int clanId, long nowMs)
 	{
-		_events.add(new Event(partyKey, anchor, clanId, 1, nowMs, true));
+		append(new Event(partyKey, anchor, clanId, 1, nowMs, true));
 		_lastAnchorByParty.put(partyKey, anchor);
 	}
 
 	/** A party left an anchor (migration, disband, death). */
 	public void onZoneLeave(long partyKey, String anchor, long nowMs)
 	{
-		_events.add(new Event(partyKey, anchor, 0, 1, nowMs, false));
+		append(new Event(partyKey, anchor, 0, 1, nowMs, false));
 		_lastAnchorByParty.remove(partyKey);
 	}
 
 	/** Long transitions refresh liveness without a new enter. */
 	public void onHeartbeat(long partyKey, String anchor, long nowMs)
 	{
-		_events.add(new Event(partyKey, anchor, 0, 1, nowMs, true));
+		append(new Event(partyKey, anchor, 0, 1, nowMs, true));
 		_lastAnchorByParty.put(partyKey, anchor);
 	}
 
@@ -63,9 +81,9 @@ public final class PresenceRegistry
 	 * {@code nowMs - intelDelaySec}, drops records older than
 	 * {@code presenceTtlSec}. Cheap enough to build per spot re-choice.
 	 */
-	public Snapshot snapshot(long nowMs)
-	{
-		final long visibleUntil = nowMs - (BotAiConfig.INTEL_DELAY_SEC * 1000L);
+		public Snapshot snapshot(long nowMs)
+		{
+			final long visibleUntil = nowMs - (BotAiConfig.INTEL_DELAY_SEC * 1000L);
 		final long minFreshMs = BotAiConfig.PRESENCE_TTL_SEC * 1000L;
 		final Map<Long, String> anchorByParty = new HashMap<>();
 		final Map<Long, Long> lastSeen = new HashMap<>();
