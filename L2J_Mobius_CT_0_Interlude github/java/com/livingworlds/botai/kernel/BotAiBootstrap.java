@@ -1928,6 +1928,8 @@ public final class BotAiBootstrap
 		private int _lastEscX;
 		private int _lastEscY;
 		private final java.util.Set<String> _badAnchors = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	/** Owner 2026-12-18: next allowed eviction from a globally benched anchor (cooldown). */
+	private long _evictNextMs;
 
 		/** 48h-soak fix: the ambush roll is deterministic inside its minute
 		 * window, so the §9.7 event used to republish on every 500 ms scoring
@@ -2605,6 +2607,17 @@ public final class BotAiBootstrap
 			_wasDead = deadNow;
 			final boolean peaceful = (t.state() == CombatState.IDLE) || (t.state() == CombatState.PATROL);
 			final long now = System.currentTimeMillis();
+			// Owner 2026-12-18: a globally benched anchor disperses its crowd —
+			// standing on it forever is how the benched spot kept its queue.
+			if (peaceful && (_anchor != null) && isBenched(_anchor.name()) && (now >= _evictNextMs))
+			{
+				_evictNextMs = now + 60_000L;
+				final String benchedName = _anchor.name();
+				if (repickAnchor(player))
+				{
+					LOGGER.info("BotAi travel: bot=" + player.getName() + " evicted from benched " + benchedName + ", re-picked " + _anchor.name());
+				}
+			}
 			if (peaceful && com.livingworlds.botai.mind.GoapLite.reevalDue(_goalChangedMs, now))
 			{
 				final com.livingworlds.botai.mind.Goal next = com.livingworlds.botai.mind.GoapLite.pickGoal(new com.livingworlds.botai.mind.GoalFacts(1.0, 0, 0, 0, pct(player.getCurrentHp(), player.getMaxHp()), 0, _profile == null ? 0.5 : _profile.aggression(), (_bestTarget != null) ? 1.0 : 0.0, anchorDistance(player) / 10));
@@ -2871,8 +2884,10 @@ public final class BotAiBootstrap
 							benchStrike(bad);
 							_stuckStrikes = 0;
 							_lastTravelPos = null;
-							repickAnchor(player);
-							LOGGER.info("BotAi travel: bot=" + player.getName() + " stuck at " + bad + ", re-picked " + _anchor.name());
+							if (repickAnchor(player))
+							{
+								LOGGER.info("BotAi travel: bot=" + player.getName() + " stuck at " + bad + ", re-picked " + _anchor.name());
+							}
 							return;
 						}
 					}
@@ -3130,6 +3145,34 @@ public final class BotAiBootstrap
 					continue;
 				}
 				pool.add(a);
+			}
+			if (pool.isEmpty())
+			{
+				// Owner 2026-12-18: a standing crowd is worse than a contested anchor —
+				// relax the personal bads first (they are hints, not law).
+				_badAnchors.clear();
+				for (com.livingworlds.botai.mind.Anchor a : _anchors)
+				{
+					if ((level >= a.minLevel()) && (level <= a.maxLevel()) && !isBenched(a.name()))
+					{
+						pool.add(a);
+					}
+				}
+			}
+			if (pool.isEmpty())
+			{
+				// Global bench next: contesting a busy anchor still beats farming nothing.
+				for (com.livingworlds.botai.mind.Anchor a : _anchors)
+				{
+					if ((level >= a.minLevel()) && (level <= a.maxLevel()))
+					{
+						pool.add(a);
+					}
+				}
+			}
+			if (pool.isEmpty())
+			{
+				pool.addAll(_anchors); // any anchor at all beats standing forever
 			}
 			if (pool.isEmpty())
 			{
