@@ -2237,6 +2237,15 @@ public final class BotAiBootstrap
 				partiesNear.add(Long.valueOf(partyKeyOf(p, botIdOf(p))));
 				final boolean contested = (_contestPartyKey != 0) && (System.currentTimeMillis() < _contestUntilMs) && (partyKeyOf(p, botIdOf(p)) == _contestPartyKey);
 				HostilityReason reason = hostilityOf(player, p, contested);
+				// M6: hunt march = opportunistic aggression off; someone already
+				// aiming at us stays a target (self-defense).
+				if ((reason != HostilityReason.NONE) && (p.getTarget() != player) && huntMarchActive(player))
+				{
+					if (com.livingworlds.botai.director.RbPlan.huntGateSuppresses(reason))
+					{
+						reason = HostilityReason.NONE;
+					}
+				}
 				if (reason == HostilityReason.NONE)
 				{
 					// Wi 4.6 (§9.4): Ketra/Varka axis — opposing factions on
@@ -2700,6 +2709,13 @@ public final class BotAiBootstrap
 		 * dissolved the party mid-march. A live party thinned below the raid
 		 * minimum abandons the hunt instead of raiding solo.
 		 */
+		/** M6: does this bot's party carry a live hunt right now? */
+		private boolean huntMarchActive(Player player)
+		{
+			final long pk = partyKeyOf(player, _id);
+			return _hunts.containsKey(Long.valueOf(pk)) || _hunts.containsKey(Long.valueOf(player.getObjectId()));
+		}
+
 		private Hunt huntFor(Player player)
 		{
 			// Remove under the key the hunt was FOUND under: a plain member
@@ -3489,6 +3505,12 @@ public final class BotAiBootstrap
 			if (claim.partyKey() == myParty)
 			{
 				return; // we hold this anchor
+			}
+			// M6: a party marching on a boss doesn't demand farm anchors —
+			// the contest dragged hunting parties into 4-minute spot wars.
+			if (huntMarchActive(player))
+			{
+				return;
 			}
 			final int partiesHere = _presence.snapshot(now).occupancyByParty().getOrDefault(anchorKey, 0);
 			final int strangers = Math.max(0, partiesHere - 1); // owner excluded, challenger (we) included

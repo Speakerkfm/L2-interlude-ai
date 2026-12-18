@@ -122,6 +122,13 @@ public class RbPlanTest
 		check("m5-below-min", com.livingworlds.botai.director.RbPlan.migrateHuntTarget(50L, snap, 3, java.util.Map.of(200L, new java.util.HashSet<>(java.util.List.of(1L, 2L, 8L))), java.util.Set.of()) == null, "2 overlap < raid minimum -> hunt stays dead");
 		check("m5-old-key-excluded", com.livingworlds.botai.director.RbPlan.migrateHuntTarget(100L, snap, 3, live, java.util.Set.of()) == null, "the old key itself is skipped even with full overlap");
 
+		// M6: hunt march suppresses opportunistic aggression only.
+		check("m6-ambush-off", com.livingworlds.botai.director.RbPlan.huntGateSuppresses(com.livingworlds.botai.layers.HostilityReason.AMBUSH), "ambush rolls off during a hunt march");
+		check("m6-contest-off", com.livingworlds.botai.director.RbPlan.huntGateSuppresses(com.livingworlds.botai.layers.HostilityReason.SPOT_CONTEST), "spot-contest initiation off during a hunt march");
+		check("m6-war-on", !com.livingworlds.botai.director.RbPlan.huntGateSuppresses(com.livingworlds.botai.layers.HostilityReason.CLAN_WAR), "clan war stays live");
+		check("m6-pk-on", !com.livingworlds.botai.director.RbPlan.huntGateSuppresses(com.livingworlds.botai.layers.HostilityReason.PK_HUNT), "PK purge stays live");
+		check("m6-grudge-on", !com.livingworlds.botai.director.RbPlan.huntGateSuppresses(com.livingworlds.botai.layers.HostilityReason.GRUDGE), "grudge vendetta stays live");
+
 		System.out.println(_failures == 0 ? "RbPlanTest OK (0 failures)" : "RbPlanTest FAILED (" + _failures + ")");
 		if (_failures > 0)
 		{
