@@ -71,6 +71,7 @@ public final class BotAiBootstrap
 	private static final java.util.Map<Long, Hunt> _hunts = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final java.util.Map<Long, Long> _rbLastEnd = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final java.util.Map<String, Long> _rbBenched = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final java.util.Set<Long> _rbEngaged = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
 	private static final java.util.Set<Integer> _epicIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private static final java.util.Map<Long, Long> _pkPatrols = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final java.util.Map<Long, Long> _pkPatrolEnd = new java.util.concurrent.ConcurrentHashMap<>();
@@ -596,6 +597,21 @@ public final class BotAiBootstrap
 	 * global concurrent cap), records RAID_BOSS war_events on kills and
 	 * benches bosses that wiped their hunters. Deterministic, no LLM (§7.6).
 	 */
+	/** Wi 5.7 monitoring: live member count of a hot party (for event participants). */
+	private static Integer partySizeOf(long partyKey)
+	{
+		int n = 0;
+		for (Map.Entry<Long, Player> e : hotBots().entrySet())
+		{
+			final Player p = e.getValue();
+			if ((p != null) && (LivingBotAdapter.partyKeyOf(p, e.getKey()) == partyKey))
+			{
+				n++;
+			}
+		}
+		return n == 0 ? null : n;
+	}
+
 	private static void rbHuntTick()
 	{
 		if (!BotAiConfig.RB_HUNT_ENABLED && !BotAiConfig.EPIC_HUNT_ENABLED)
@@ -622,6 +638,30 @@ public final class BotAiBootstrap
 			{
 				final var a = it.next();
 				final Hunt hunt = a.getValue();
+				// Wi 5.7 monitoring: first contact with the boss = engage.
+				if (_warEvents != null)
+				{
+					final Long pk = a.getKey();
+					if (!_rbEngaged.contains(pk))
+					{
+						for (Map.Entry<Long, Player> he : hotBots().entrySet())
+						{
+							final Player hp = he.getValue();
+							if ((hp == null) || (hp.getTarget() == null))
+							{
+								continue;
+							}
+							final int tb = hp.getTarget().getId();
+							if ((tb == hunt.bossId()) && (LivingBotAdapter.partyKeyOf(hp, he.getKey()) == pk))
+							{
+								_rbEngaged.add(pk);
+								_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.anchorKey(), hunt.epic() ? "epic-engage" : "rb-engage");
+								LOGGER.info("BotAi " + (hunt.epic() ? "epic-engage" : "rb-engage") + ": party=" + pk + " fights " + hunt.name());
+								break;
+							}
+						}
+					}
+				}
 				final boolean bossDead = hunt.epic() ? !epicAliveCheck(hunt) : !rbAliveCheck(hunt);
 				if (bossDead)
 				{
@@ -635,9 +675,14 @@ public final class BotAiBootstrap
 				}
 				else if (partyAllDead(a.getKey()))
 				{
+					if (_warEvents != null)
+					{
+						_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.anchorKey(), hunt.epic() ? "epic-wipe" : "rb-wipe");
+					}
 					_rbBenched.put(hunt.anchorKey(), now + 3_600_000L);
 					_rbLastEnd.put(a.getKey(), now);
 					it.remove();
+					_rbEngaged.remove(a.getKey());
 					LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " wiped on " + hunt.anchorKey() + ", benched 1h");
 				}
 			}
@@ -751,6 +796,13 @@ public final class BotAiBootstrap
 					_hunts.put(pk, new Hunt(bossId, key, name, level, target.x(), target.y(), target.z(), epic));
 					concurrent++;
 					assignedHere++;
+					if (_warEvents != null)
+					{
+						// Wi 5.7 monitoring: full boss lifecycle in war_event
+						// (assign -> engage -> kill/wipe), not just the kill.
+						final Integer size = partySizeOf(pk);
+						_warEvents.record(epic ? "EPIC" : "RAID_BOSS", null, null, null, null, size == null ? 2 : size, key, epic ? "epic-assign" : "rb-assign");
+					}
 					LOGGER.info("BotAi rb-hunt: party=" + pk + " assigned " + key + " (" + name + ", lv" + level + ")" + (assignedHere == 1 ? " single" : " contested"));
 				}
 			}
