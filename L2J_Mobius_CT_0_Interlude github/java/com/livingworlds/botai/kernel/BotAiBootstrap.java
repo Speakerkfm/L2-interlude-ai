@@ -2619,7 +2619,7 @@ public final class BotAiBootstrap
 			{
 				_evictNextMs = now + 60_000L;
 				final String benchedName = _anchor.name();
-				if (repickAnchor(player))
+				if (repickAnchor(player, benchedName))
 				{
 					LOGGER.info("BotAi travel: bot=" + player.getName() + " evicted from benched " + benchedName + ", re-picked " + _anchor.name());
 				}
@@ -3142,11 +3142,18 @@ public final class BotAiBootstrap
 
 		private boolean repickAnchor(Player player)
 		{
+			return repickAnchor(player, null);
+		}
+
+		/** Owner 2026-12-18: eviction passes the benched anchor so the relaxation
+		 * ladder can never hand the same spot back (evict -> re-pick -> evict loop). */
+		private boolean repickAnchor(Player player, String exclude)
+		{
 			final java.util.List<com.livingworlds.botai.mind.Anchor> pool = new java.util.ArrayList<>();
 			final int level = player.getLevel();
 			for (com.livingworlds.botai.mind.Anchor a : _anchors)
 			{
-				if ((level < a.minLevel()) || (level > a.maxLevel()) || _badAnchors.contains(a.name()) || isBenched(a.name()))
+				if ((level < a.minLevel()) || (level > a.maxLevel()) || _badAnchors.contains(a.name()) || isBenched(a.name()) || a.name().equals(exclude))
 				{
 					continue;
 				}
@@ -3159,7 +3166,7 @@ public final class BotAiBootstrap
 				_badAnchors.clear();
 				for (com.livingworlds.botai.mind.Anchor a : _anchors)
 				{
-					if ((level >= a.minLevel()) && (level <= a.maxLevel()) && !isBenched(a.name()))
+					if ((level >= a.minLevel()) && (level <= a.maxLevel()) && !isBenched(a.name()) && !a.name().equals(exclude))
 					{
 						pool.add(a);
 					}
@@ -3170,7 +3177,7 @@ public final class BotAiBootstrap
 				// Global bench next: contesting a busy anchor still beats farming nothing.
 				for (com.livingworlds.botai.mind.Anchor a : _anchors)
 				{
-					if ((level >= a.minLevel()) && (level <= a.maxLevel()))
+					if ((level >= a.minLevel()) && (level <= a.maxLevel()) && !a.name().equals(exclude))
 					{
 						pool.add(a);
 					}
@@ -3178,7 +3185,13 @@ public final class BotAiBootstrap
 			}
 			if (pool.isEmpty())
 			{
-				pool.addAll(_anchors); // any anchor at all beats standing forever
+				for (com.livingworlds.botai.mind.Anchor a : _anchors)
+				{
+					if (!a.name().equals(exclude))
+					{
+						pool.add(a); // any other anchor at all beats standing forever
+					}
+				}
 			}
 			if (pool.isEmpty())
 			{
