@@ -2745,10 +2745,35 @@ public final class BotAiBootstrap
 						LOGGER.info("BotAi rb-hunt: party of " + player.getName() + " broke below raid minimum (" + members + " members) — hunt abandoned");
 					}
 				}
-				// M5: with a snapshot, a thinned shell keeps the entry alive —
-				// the tick migrates the hunt to whichever live party kept the
-				// core once this key dissolves; the shell itself stops marching
-				// (no suicide solo raids) and stops here silently.
+				else
+				{
+					// M9 (eager migration): waiting for the key to die costs a
+					// full assign-scan cycle — meanwhile the splinter party
+					// thinks the hunt is gone and GK-jumps off to farm anchors
+					// (Tordoth: +75k units away from the boss in 135s). Migrate
+					// NOW to the live party that kept the core.
+					final java.util.Map<Long, java.util.Set<Long>> live = new java.util.HashMap<>();
+					for (Map.Entry<Long, Player> he : hotBots().entrySet())
+					{
+						final Player hp = he.getValue();
+						if ((hp != null) && hp.isOnline() && (hp.getParty() != null))
+						{
+							final java.util.Set<Long> ids = live.computeIfAbsent(Long.valueOf(LivingBotAdapter.partyKeyOf(hp, he.getKey())), k -> new java.util.HashSet<>());
+							for (Player m : hp.getParty().getMembers())
+							{
+								ids.add(Long.valueOf(m.getObjectId()));
+							}
+						}
+					}
+					final Long mig = com.livingworlds.botai.director.RbPlan.migrateHuntTarget(key, hunt.members(), com.livingworlds.botai.config.BotAiConfig.RB_HUNT_MIN_MEMBERS, live, _hunts.keySet());
+					if ((mig != null) && (_hunts.remove(key) != null))
+					{
+						_rbEngaged.remove(key);
+						_hunts.put(mig, hunt);
+						LOGGER.info("BotAi rb-hunt: party=" + key + " thinned, hunt eagerly migrated to party=" + mig + " (" + hunt.anchorKey() + ")");
+					}
+				}
+				// The shell itself stops marching (no suicide solo raids).
 				return null;
 			}
 			return hunt;
