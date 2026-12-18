@@ -948,3 +948,4 @@ input:focus,select:focus{box-shadow:0 0 0 3px #d6b86e22}
 .bai-body th{color:var(--ink-soft);font-weight:600}
 .bai-body td,.bai-body th{border:1px solid var(--line-solid);padding:.25rem .55rem;font-size:.88rem;text-align:left}
 .bai-body h3{color:var(--ink);font-size:1rem;margin:1rem 0 .3rem}
+.bai-dim{color:var(--stone);font-style:italic}

@@ -362,7 +362,7 @@ public final class BotAiBootstrap
 		}, 60, 60, TimeUnit.SECONDS);
 		if (BotAiConfig.GEO_HEALER_ENABLED)
 		{
-			_geoHealer = new com.livingworlds.botai.director.GeoHealer(BotAiConfig.GEO_STUCK_WINDOW_SEC, BotAiConfig.GEO_STUCK_MIN_DELTA, BotAiConfig.GEO_SPOT_BLACKLIST_MIN, BotAiConfig.ANCHOR_BENCH_RETRY_MIN);
+			_geoHealer = new com.livingworlds.botai.director.GeoHealer(BotAiConfig.GEO_STUCK_WINDOW_SEC, BotAiConfig.GEO_STUCK_MIN_DELTA, BotAiConfig.GEO_SPOT_BLACKLIST_MIN, BotAiConfig.ANCHOR_BENCH_RETRY_MIN, BotAiConfig.GEO_DEMOTE_STRIKES);
 			_exporter.scheduleWithFixedDelay(GeoHealerPass.INSTANCE, BotAiConfig.GEO_HEALER_PERIOD_SEC, BotAiConfig.GEO_HEALER_PERIOD_SEC, TimeUnit.SECONDS);
 			LOGGER.info("BotAi geo: healer on (period " + BotAiConfig.GEO_HEALER_PERIOD_SEC + "s, window " + BotAiConfig.GEO_STUCK_WINDOW_SEC + "s)");
 		}
@@ -913,6 +913,11 @@ public final class BotAiBootstrap
 	private static final java.util.concurrent.ConcurrentHashMap<String, Long> ANCHOR_BENCH_AT = new java.util.concurrent.ConcurrentHashMap<>();
 	/** Wi 4.10: async geo healer core + fix queue + adapter registry. */
 	private static com.livingworlds.botai.director.GeoHealer _geoHealer;
+
+	/** 48h-soak fix: a demoted bot is benched from keep-warm for a while —
+	 * re-heating it in the same minute recreated the churn war (25 heat/min
+	 * vs 25 demote/min) that parked ~800 phantoms in engine memory. */
+	private static final java.util.concurrent.ConcurrentHashMap<Integer, Long> _botDemoteAt = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final java.util.concurrent.ConcurrentLinkedQueue<long[]> _geoFixQueue = new java.util.concurrent.ConcurrentLinkedQueue<>();
 	private static final java.util.concurrent.ConcurrentHashMap<Integer, LivingBotAdapter> _geoAdapters = new java.util.concurrent.ConcurrentHashMap<>();
 	private static long _geoSeen;
@@ -1203,6 +1208,7 @@ public final class BotAiBootstrap
 				{
 					a.geoDemote();
 					_geoFixed++;
+					_botDemoteAt.put((int) a.botId(), System.currentTimeMillis());
 				}
 			}
 			catch (Throwable t)
@@ -1241,6 +1247,8 @@ public final class BotAiBootstrap
 			}
 			final java.util.Set<Long> hot = hotBots().keySet();
 			int rehot = 0;
+			final long benchFloor = System.currentTimeMillis() - (BotAiConfig.GEO_DEMOTE_BENCH_MIN * 60_000L);
+			_botDemoteAt.values().removeIf(at -> at < benchFloor);
 			try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
 				java.sql.Statement st = c.createStatement();
 				java.sql.ResultSet rs = st.executeQuery("SELECT id, name FROM living_population_bots WHERE activity='hunting' AND zone IS NOT NULL AND level>=17 ORDER BY id"))
@@ -1248,12 +1256,13 @@ public final class BotAiBootstrap
 				while ((rehot < 25) && rs.next())
 				{
 					final long id = rs.getLong(1);
-					if (!hot.contains(id))
+					if (hot.contains(id) || (_botDemoteAt.get((int) id) != null))
 					{
-						final String name = rs.getString(2);
-						org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().setBotHot(name, true, msg -> LOGGER.warning("BotAi keep-warm: " + msg));
-						rehot++;
+						continue; // already live, or benched after a geo demote
 					}
+					final String name = rs.getString(2);
+					org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().setBotHot(name, true, msg -> LOGGER.warning("BotAi keep-warm: " + msg));
+					rehot++;
 				}
 			}
 			if (rehot > 0)
@@ -1665,8 +1674,16 @@ public final class BotAiBootstrap
 				}
 			}
 			// WAR_REVIEW per §7.2: grudge over threshold, no active war
+			// 48h-soak: stagger the pass — a t=0 burst across every clan hit
+			// the provider with parallel calls (one 429) and burned each
+			// clan's cadence, silencing the council for the whole cooldown.
+			final long senseSlot = (System.currentTimeMillis() / 60_000L) % 3;
 			for (com.livingworlds.botai.social.ClanBrief.ClanFacts self : facts.values())
 			{
+				if ((self.clanId() % 3) != senseSlot)
+				{
+					continue;
+				}
 				for (Map.Entry<Integer, Integer> g : self.grudges().entrySet())
 				{
 					final int enemyId = g.getKey();
@@ -2127,6 +2144,16 @@ public final class BotAiBootstrap
 			if (type != null)
 			{
 				_events.publish(new com.livingworlds.botai.events.BotEvent(type, _id, targetId, 0));
+			}
+		}
+
+		/** 48h-soak dashboard counters: meta carries the victim's flag state
+		 * (1 = innocent victim, a PK; 0 = flagged/karma fight). */
+		private void event(com.livingworlds.botai.events.BotEventType type, long targetId, double meta)
+		{
+			if (type != null)
+			{
+				_events.publish(new com.livingworlds.botai.events.BotEvent(type, _id, targetId, meta));
 			}
 		}
 
@@ -2886,13 +2913,13 @@ public final class BotAiBootstrap
 			if (_presenceAnchor != null)
 			{
 				_presence.onZoneLeave(pk, _presenceAnchor, now);
-				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.ZONE_LEAVE, _id, 0, 0));
+				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.ZONE_LEAVE, _id, 0, 0, _presenceAnchor));
 			}
 			_presenceAnchor = at;
 			if (at != null)
 			{
 				_presence.onZoneEnter(pk, at, 0, now);
-				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.ZONE_ENTER, _id, 0, 0));
+				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.ZONE_ENTER, _id, 0, 0, at));
 				LOGGER.info("BotAi zone: bot=" + player.getName() + " anchor=" + at + " dist=" + bestDist);
 			}
 		}
@@ -3143,7 +3170,9 @@ public final class BotAiBootstrap
 						final Party vp = target.getParty();
 						LOGGER.info("BotAi kill: bot=" + player.getName() + " (id=" + _id + ", party=" + ((kp != null) && (kp.getLeader() != null) ? kp.getLeader().getObjectId() : 0) + ", at=" + player.getX() + "," + player.getY() + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((vp != null) && (vp.getLeader() != null) ? vp.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", victimFlag=" + target.getPvpFlag() + ", victimKarma=" + target.getKarma() + ", killerKarma=" + player.getKarma() + ")");
 					}
-						event(com.livingworlds.botai.events.BotEventType.KILL, target.getObjectId());
+						// meta carries the victim's flag state for the kill
+						// counters: 1 = innocent victim (a PK), 0 = flagged/karma fight
+						event(com.livingworlds.botai.events.BotEventType.KILL, target.getObjectId(), (target.getPvpFlag() == 0 && target.getKarma() <= 0) ? 1 : 0);
 						// Wi 3.4: write the grudge HERE — the FSM DEATH events
 						// carry targetId=0 and GrudgeService rightly drops them,
 						// so the runtime pipeline never recorded anything.

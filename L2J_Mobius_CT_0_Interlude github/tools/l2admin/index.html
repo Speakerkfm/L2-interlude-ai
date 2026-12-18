@@ -960,6 +960,7 @@ input:focus,select:focus{box-shadow:0 0 0 3px #d6b86e22}
 .bai-body th{color:var(--ink-soft);font-weight:600}
 .bai-body td,.bai-body th{border:1px solid var(--line-solid);padding:.25rem .55rem;font-size:.88rem;text-align:left}
 .bai-body h3{color:var(--ink);font-size:1rem;margin:1rem 0 .3rem}
+.bai-dim{color:var(--stone);font-style:italic}
 </style>
 </head>
 <body>
@@ -4468,7 +4469,10 @@ function lpBotsTableHtml(){
   const shown = rows.slice(0, LP_TABLE_LIMIT);
   return lpPickBarHtml() +
     '<div class="lp-table-wrap"><table class="lp-table"><thead><tr><th class="lp-c-pick"></th>' +
-      th("name", "Name") + th("level", "Level", "n") + th("cls", "Class") + th("gear", "Gear") + th("adena", "Adena", "n") + th("earned", "Earned", "n") + th("income", "Adena/h", "n") + th("kills", "Kills", "n") + th("where", "Where") +
+      th("name", "Name") + th("level", "Level", "n") + th("cls", "Class") + th("gear", "Gear") + th("adena", "Adena", "n") + th("earned", "Earned", "n") + th("income", "Adena/h", "n") + th("kills", "Kills", "n") +
+      '<th class="n" title="PvP kills from the BotAi event journal (needs the dashboard exporter)">PvP</th>' +
+      '<th class="n" title="Kills of innocent (unflagged) victims — PK">PK</th>' +
+      th("where", "Where") +
     '</tr></thead><tbody>' + shown.map(b => {
       const id = escapeHtml(String(b.id));
       const progress = Math.max(0, Math.min(100, Number(b.levelProgress) || 0));
@@ -4484,6 +4488,8 @@ function lpBotsTableHtml(){
         '<td class="n">' + lpNum(b.adenaEarned) + '</td>' +
         '<td class="n">' + lpNum(b.incomeRate) + '</td>' +
         '<td class="n">' + lpNum(b.kills) + '</td>' +
+        (function(){ const bs = (typeof baiBotStats === "function") ? baiBotStats(b.id) : null;
+          return '<td class="n">' + (bs ? lpNum(bs.pvp) : "&mdash;") + '</td><td class="n">' + (bs ? lpNum(bs.pk) : "&mdash;") + '</td>'; })() +
         '<td><div class="lp-where">' + escapeHtml(lpWhere(b) || "-") + '<small>' + escapeHtml(lpActivity(b)) + '</small></div></td>' +
       '</tr>';
     }).join('') + '</tbody></table></div>' +
@@ -7442,10 +7448,12 @@ function baiActivePage(){ return baiIsPage(state.activeTab) ? state.activeTab : 
 const BAI_EV = {
   KILL: "killed", ATTACK: "attacked", DEATH: "died", RETREAT: "retreated",
   REGROUP: "fell back to regroup", PURSUE_START: "started a pursuit", PURSUE_BREAK: "broke off the chase",
-  TARGET_SWITCH: "switched target", POTION: "drank a potion", AMBUSH_STARTED: "set up an ambush",
+  TARGET_SWITCH: "switched target", AMBUSH_STARTED: "set up an ambush",
   GOAL_CHANGE: "changed goal", ZONE_ENTER: "arrived at", ZONE_LEAVE: "left",
   MASS_CALL: "called a mass battle", SPOT_CONTEST: "contested a spot"
 };
+/* Owner feedback: potion lines carry no information — never rendered. */
+const BAI_EV_DROP = { POTION: 1 };
 const BAI_EV_CLASS = {
   KILL: "combat", ATTACK: "combat", AMBUSH_STARTED: "combat", RETREAT: "combat", REGROUP: "combat",
   PURSUE_START: "combat", PURSUE_BREAK: "combat", DEATH: "combat", TARGET_SWITCH: "combat",
@@ -7456,6 +7464,12 @@ const BAI_EV_CLASS = {
 const BAI_WAR = { SKIRMISH: "Skirmish", MASS_BATTLE: "Mass battle", SPOT_CONTEST: "Spot contest", PK: "PK hunt", AMBUSH: "Ambush" };
 const BAI_POINT = { WAR_REVIEW: "war review", FALLBACK: "fallback (no LLM)", BUDGET_ALLOC: "budget allocation" };
 const BAI_VERDICT = { APPLIED: "applied", REJECTED: "rejected", FALLBACK: "fell back" };
+/* What the verdict actually means, shown next to it. */
+const BAI_VERDICT_HINT = {
+  APPLIED: "the council's decision is being executed",
+  REJECTED: "vetoed by guardrails — see the reason",
+  FALLBACK: "LLM was unavailable; the deterministic backup policy decided"
+};
 const BAI_ACT = { revenge_focus: "revenge focus", hold_ground: "hold ground", escalate: "escalate", deescalate: "de-escalate", withdraw: "withdraw" };
 
 function baiJ(line){ return JSON.parse(String(line).replace(/(\d),(\d)/g, "$1.$2")); } // locale-float tolerance
@@ -7483,6 +7497,12 @@ function baiParty(key){
   if (obj) return "Group of " + obj;
   if (Number(k) > 1e8) return "Group #" + k;
   return baiBot(k) + " (solo)";
+}
+/* Per-bot PvP/PK tallies for the Living Population Bots table (owner
+ * request): null when the dashboard export has not run. */
+function baiBotStats(id){
+  const s = baiState.data && baiState.data.botStats;
+  return s ? s[String(id)] || null : null;
 }
 function baiClan(id){
   const k = String(id == null ? "" : id);
@@ -7556,6 +7576,8 @@ function baiPaint(id){
     const dir = (d && d.director) || {};
     const gini = dir.gini != null ? dir.gini : "?";
     html = baiKpiCard("PvP incidents / 24h", d && d.kpi.incidents24) +
+      baiKpiCard("PvP kills / 24h", d && d.pvpKills24) +
+      baiKpiCard("PK kills / 24h (innocent victims)", d && d.pkKills24) +
       baiKpiCard("PK hunts / 24h", d && d.kpi.pk24) +
       baiKpiCard("Mass battles / 24h", d && d.kpi.mass24) +
       baiKpiCard("Active wars", d && d.kpi.wars) +
@@ -7581,10 +7603,14 @@ function baiPaint(id){
     html += "</table>";
     html += "<h3>Recent war events</h3><table><tr><th>Time</th><th>Event</th><th>Attacker</th><th>Victim</th><th>Won by</th><th>Party size</th><th>Place</th></tr>";
     (d && d.events || []).forEach(e => {
-      html += "<tr><td>" + baiStamp(e[7]) + "</td><td>" + (BAI_WAR[e[0]] || escapeHtml(e[0])) + "</td><td>" + escapeHtml(baiClan(e[1])) + "</td><td>" +
-        escapeHtml(baiClan(e[2])) + "</td><td>" + escapeHtml(baiClan(e[3])) + "</td><td>" + baiNum(e[4]) + "</td><td>" + escapeHtml(baiSpot(e[5])) + "</td></tr>";
+      // clan-vs-clan fields are NULL for party-level events (spot contests,
+      // PK) — the note says what actually happened instead of a bare dash
+      const note = e[6] && e[6] !== "NULL" ? escapeHtml(e[6]) : "—";
+      const clan = v => (v && v !== "NULL") ? escapeHtml(baiClan(v)) : "<span class='bai-dim'>(" + note + ")</span>";
+      html += "<tr><td>" + baiStamp(e[7]) + "</td><td>" + (BAI_WAR[e[0]] || escapeHtml(e[0])) + "</td><td>" + clan(e[1]) + "</td><td>" +
+        clan(e[2]) + "</td><td>" + ((e[3] && e[3] !== "NULL") ? escapeHtml(baiClan(e[3])) : "—") + "</td><td>" + baiNum(e[4]) + "</td><td>" + escapeHtml(baiSpot(e[5])) + "</td></tr>";
     });
-    html += "</table>";
+    html += "</table><p class='bai-note'>Attacker/victim are clans for clan wars; party-level events (spot contests, PK incidents) show their note instead.</p>";
   }
   else if (id === "__bai_feed"){
     const cls = ["all", "combat", "rallies", "spots", "economy"];
@@ -7593,10 +7619,12 @@ function baiPaint(id){
     const feed = baiState.feed || [];
     if (!feed.length) html += "<p>No events in the journal yet.</p>";
     feed.forEach(e => {
+      if (BAI_EV_DROP[e.type]) return;
       const c = BAI_EV_CLASS[e.type] || "other";
       if (baiState.filter !== "all" && c !== baiState.filter) return;
       const who = "<b>" + escapeHtml(e.bot || baiBot(e.botId)) + "</b>";
-      const what = BAI_EV[e.type] || escapeHtml(String(e.type)).toLowerCase();
+      let what = BAI_EV[e.type] || escapeHtml(String(e.type)).toLowerCase();
+      if (e.note) what += " " + escapeHtml(String(e.note).replace(/-/g, " ").replace(/\b\w/g, ch => ch.toUpperCase()));
       const tgt = e.targetId != null && Number(e.targetId) > 1e8 ? " \u2192 " + escapeHtml(baiBot(e.targetId)) : "";
       html += '<div class="bai-line" data-c="' + c + '"><span class="meta">' + baiTime(e.ts) + "</span> " + who + " " + what + tgt + "</div>";
     });
@@ -7604,10 +7632,13 @@ function baiPaint(id){
     if (baiState.feed) html += '<p class="bai-note">Last ' + baiState.feed.length + " journal lines, newest first. Unnamed targets are monsters.</p>";
   }
   else if (id === "__bai_council"){
-    html = "<h3>Council decisions</h3><table><tr><th>Time</th><th>Clan</th><th>Point</th><th>Action</th><th>Verdict</th><th>Rationale</th></tr>";
+    html = "<h3>Council decisions</h3><table><tr><th>Time</th><th>Clan</th><th>Point</th><th>Action</th><th>Verdict</th><th>Reason</th><th>Rationale</th></tr>";
     (d && d.council || []).forEach(r => {
-      html += "<tr><td>" + baiStamp(r[6]) + "</td><td>" + escapeHtml(baiClan(r[0])) + "</td><td>" + (BAI_POINT[r[1]] || escapeHtml(r[1])) + "</td><td>" +
-        (BAI_ACT[r[2]] || escapeHtml(r[2])) + "</td><td>" + (BAI_VERDICT[r[3]] || escapeHtml(r[3])) + "</td><td>" + escapeHtml(r[5] || "") + "</td></tr>";
+      const verdict = BAI_VERDICT[r[3]] || escapeHtml(r[3]);
+      const hint = BAI_VERDICT_HINT[r[3]];
+      const reason = (r[6] && r[6] !== "NULL") ? escapeHtml(r[6]) : "";
+      html += "<tr><td>" + baiStamp(r[7]) + "</td><td>" + escapeHtml(baiClan(r[0])) + "</td><td>" + (BAI_POINT[r[1]] || escapeHtml(r[1])) + "</td><td>" +
+        (BAI_ACT[r[2]] || escapeHtml(r[2])) + "</td><td>" + verdict + (hint ? ' <span class="bai-dim" title="' + hint + '">(?)</span>' : "") + "</td><td>" + reason + "</td><td>" + escapeHtml(r[5] || "") + "</td></tr>";
     });
     html += "</table>";
     if (!d || !d.council || !d.council.length) html += "<p>No council decisions recorded yet.</p>";

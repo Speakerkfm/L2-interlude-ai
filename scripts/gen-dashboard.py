@@ -8,7 +8,7 @@ import html
 import json
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -176,6 +176,42 @@ def _director_last():
     return {}
 
 
+def _kill_stats():
+    """PvP/PK counters from the event journal: a KILL row's meta is 1 when the
+    victim was innocent (a PK), 0 for a flagged/karma fight; DEATH rows carry
+    the victim as botId. Totals over 24h, per-bot tallies over the file."""
+    ev = SERVER / "dist" / "game" / "log" / "BotAi-events.jsonl"
+    per = {}
+    pvp24 = pk24 = 0
+    floor24 = (datetime.now() - timedelta(hours=24)).timestamp() * 1000
+    try:
+        with ev.open(errors="ignore") as fh:
+            for line in fh:
+                try:
+                    e = json.loads(line)
+                except Exception:
+                    continue
+                if e.get("type") == "KILL":
+                    b = str(e.get("botId", ""))
+                    pk = float(e.get("meta", 0) or 0) >= 1
+                    d = per.setdefault(b, {"pvp": 0, "pk": 0, "deaths": 0})
+                    if pk:
+                        d["pk"] += 1
+                    else:
+                        d["pvp"] += 1
+                    if e.get("ts", 0) >= floor24:
+                        if pk:
+                            pk24 += 1
+                        else:
+                            pvp24 += 1
+                elif e.get("type") == "DEATH":
+                    d = per.setdefault(str(e.get("botId", "")), {"pvp": 0, "pk": 0, "deaths": 0})
+                    d["deaths"] += 1
+    except Exception:
+        pass
+    return pvp24, pk24, per
+
+
 def build_payload():
     """One JSON file the l2admin BotAi section reads (log/BotAi-dashboard.json).
     Ids stay raw here; the page decodes labels — the decode maps live in one
@@ -194,6 +230,7 @@ def build_payload():
         clans.update(json.loads((SERVER / "dist" / "game" / "log" / "BotAi-clans.json").read_text(errors="ignore")))
     except Exception:
         pass
+    pvp24, pk24, bot_stats = _kill_stats()
     d = _director_last()
     p95 = "?"
     tj = SERVER / "dist" / "game" / "log" / "BotAi-ticks.txt"
@@ -212,6 +249,9 @@ def build_payload():
         "clans": clans,
         "director": d,
         "p95": p95,
+        "pvpKills24": pvp24,
+        "pkKills24": pk24,
+        "botStats": bot_stats,
         "kpi": {
             "incidents24": scalar("SELECT COUNT(*) FROM war_event WHERE event_type IN ('SKIRMISH','AMBUSH') AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
             "pk24": scalar("SELECT COUNT(*) FROM war_event WHERE event_type='PK' AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
@@ -222,7 +262,7 @@ def build_payload():
         },
         "wars": q("SELECT clan1, clan2, wantspeace1, wantspeace2 FROM clan_wars ORDER BY clan1 LIMIT 30"),
         "events": q("SELECT event_type, attacker_clan, victim_clan, winner_clan, participants, spot, note, created_at FROM war_event ORDER BY id DESC LIMIT 30"),
-        "council": q("SELECT clan_id, decision_point, action, verdict, confidence, rationale, created_at FROM council_decision ORDER BY id DESC LIMIT 15"),
+        "council": q("SELECT clan_id, decision_point, action, verdict, confidence, rationale, reject_reason, created_at FROM council_decision ORDER BY id DESC LIMIT 15"),
         "zones": q("SELECT COALESCE(spot,'?'), COUNT(*) FROM war_event WHERE created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR) GROUP BY spot ORDER BY 2 DESC LIMIT 15"),
         "grudgeTop": q("SELECT victim_id, killer_id, spot, severity FROM bot_grudge WHERE settled=0 ORDER BY severity DESC, id DESC LIMIT 10"),
         "tokens": {

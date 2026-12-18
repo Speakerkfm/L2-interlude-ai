@@ -23,6 +23,7 @@ public class GeoHealer
 	private final int _minDelta;
 	private final long _spotTtlMs;
 	private final long _benchRetryMs;
+	private final int _demoteStrikes;
 
 	private static final class Obs
 	{
@@ -43,12 +44,13 @@ public class GeoHealer
 	private final Map<Integer, Obs> _obs = new ConcurrentHashMap<>();
 	private final Map<Long, Cell> _cells = new ConcurrentHashMap<>();
 
-	public GeoHealer(int stuckWindowSec, int minDelta, int spotBlacklistMin, int anchorBenchRetryMin)
+	public GeoHealer(int stuckWindowSec, int minDelta, int spotBlacklistMin, int anchorBenchRetryMin, int demoteStrikes)
 	{
 		_windowMs = stuckWindowSec * 1000L;
 		_minDelta = minDelta;
 		_spotTtlMs = spotBlacklistMin * 60_000L;
 		_benchRetryMs = anchorBenchRetryMin * 60_000L;
+		_demoteStrikes = Math.max(3, demoteStrikes);
 	}
 
 	/** Фидер позиций из тика ядра. */
@@ -84,7 +86,11 @@ public class GeoHealer
 		}
 		o.strikes++;
 		o.sinceMs = nowMs; // окно перезаряжается — следующий страйк не раньше нового окна
-		if (o.strikes >= 5)
+		// 48h-soak: a hardcoded 5 made the healer demote 25 bots/min while
+		// keep-warm re-heated 25/min — a churn war that parked ~800 phantom
+		// Players in engine memory (heap 3.1g/4g at hour 1.25). Configurable,
+		// default 8: only the truly hopeless cool.
+		if (o.strikes >= _demoteStrikes)
 		{
 			return GeoAction.DEMOTE;
 		}

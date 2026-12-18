@@ -548,7 +548,10 @@ function lpBotsTableHtml(){
   const shown = rows.slice(0, LP_TABLE_LIMIT);
   return lpPickBarHtml() +
     '<div class="lp-table-wrap"><table class="lp-table"><thead><tr><th class="lp-c-pick"></th>' +
-      th("name", "Name") + th("level", "Level", "n") + th("cls", "Class") + th("gear", "Gear") + th("adena", "Adena", "n") + th("earned", "Earned", "n") + th("income", "Adena/h", "n") + th("kills", "Kills", "n") + th("where", "Where") +
+      th("name", "Name") + th("level", "Level", "n") + th("cls", "Class") + th("gear", "Gear") + th("adena", "Adena", "n") + th("earned", "Earned", "n") + th("income", "Adena/h", "n") + th("kills", "Kills", "n") +
+      '<th class="n" title="PvP kills from the BotAi event journal (needs the dashboard exporter)">PvP</th>' +
+      '<th class="n" title="Kills of innocent (unflagged) victims — PK">PK</th>' +
+      th("where", "Where") +
     '</tr></thead><tbody>' + shown.map(b => {
       const id = escapeHtml(String(b.id));
       const progress = Math.max(0, Math.min(100, Number(b.levelProgress) || 0));
@@ -564,6 +567,8 @@ function lpBotsTableHtml(){
         '<td class="n">' + lpNum(b.adenaEarned) + '</td>' +
         '<td class="n">' + lpNum(b.incomeRate) + '</td>' +
         '<td class="n">' + lpNum(b.kills) + '</td>' +
+        (function(){ const bs = (typeof baiBotStats === "function") ? baiBotStats(b.id) : null;
+          return '<td class="n">' + (bs ? lpNum(bs.pvp) : "&mdash;") + '</td><td class="n">' + (bs ? lpNum(bs.pk) : "&mdash;") + '</td>'; })() +
         '<td><div class="lp-where">' + escapeHtml(lpWhere(b) || "-") + '<small>' + escapeHtml(lpActivity(b)) + '</small></div></td>' +
       '</tr>';
     }).join('') + '</tbody></table></div>' +

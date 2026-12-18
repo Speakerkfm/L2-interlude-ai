@@ -214,6 +214,13 @@ public class BotAiConfig
 	public static int GEO_STUCK_WINDOW_SEC = 45;
 	public static int GEO_STUCK_MIN_DELTA = 150;
 	public static int GEO_SPOT_BLACKLIST_MIN = 30;
+
+	/** 48h-soak: demote only the truly stuck (was a hardcoded 5 — the healer
+	 * cooled 25 bots/min against keep-warm's 25 heats/min and the churn parked
+	 * ~800 phantom Players in engine memory) and bench a demoted bot from
+	 * keep-warm so the pair cannot loop. */
+	public static int GEO_DEMOTE_STRIKES = 8;
+	public static int GEO_DEMOTE_BENCH_MIN = 30;
 	public static int ANCHOR_BENCH_RETRY_MIN = 30;
 	public static boolean GEO_HEALER_TELEPORT = false;
 	/** Wi 4.10: GK-jump long travels the foot path cannot serve (dungeons, cross-map). */
@@ -430,6 +437,8 @@ public class BotAiConfig
 		GEO_STUCK_WINDOW_SEC = r.getInt("geoStuckWindowSec", GEO_STUCK_WINDOW_SEC);
 		GEO_STUCK_MIN_DELTA = r.getInt("geoStuckMinDelta", GEO_STUCK_MIN_DELTA);
 		GEO_SPOT_BLACKLIST_MIN = r.getInt("geoSpotBlacklistMin", GEO_SPOT_BLACKLIST_MIN);
+		GEO_DEMOTE_STRIKES = r.getInt("geoDemoteStrikes", GEO_DEMOTE_STRIKES);
+		GEO_DEMOTE_BENCH_MIN = r.getInt("geoDemoteBenchMin", GEO_DEMOTE_BENCH_MIN);
 		ANCHOR_BENCH_RETRY_MIN = r.getInt("anchorBenchRetryMin", ANCHOR_BENCH_RETRY_MIN);
 		GEO_HEALER_TELEPORT = r.getBoolean("geoHealerTeleport", GEO_HEALER_TELEPORT);
 		TRAVEL_GK = r.getBoolean("travelGk", TRAVEL_GK);
