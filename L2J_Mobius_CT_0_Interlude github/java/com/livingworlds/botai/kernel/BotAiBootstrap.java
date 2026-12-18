@@ -2006,6 +2006,11 @@ public final class BotAiBootstrap
 		private final java.util.Map<String, Long> _badAnchorsUntil = new java.util.concurrent.ConcurrentHashMap<>();
 		/** D5: fail-repick cooldown — a fresh repick gets its walk window. */
 		private long _failRepickMs;
+		/** M10: hunt-travel watchdog — check cadence, last pos, stall strikes, GK cooldown. */
+		private long _huntTravelCheckMs;
+		private int[] _lastHuntTravelPos;
+		private int _huntStallStrikes;
+		private long _lastHuntGkMs;
 
 		private boolean anchorBad(String anchor, long nowMs)
 		{
@@ -2677,6 +2682,14 @@ public final class BotAiBootstrap
 		{
 			return true;
 		}
+		// M11: persistent dead anchor — a self-edge with fails and no passes
+		// survives restarts in geo-learned.json; the in-memory 3-strike bench
+		// resets every boot and 100+ bots re-burn the journey (wastelands-1:
+		// 118 cannot-path fails per 10 min). Any walked arrival clears it.
+		if ((_geoLearned != null) && _geoLearned.edgeBlocked(anchorName, anchorName, 5))
+		{
+			return true;
+		}
 		if (ANCHOR_STRIKES.getOrDefault(anchorName, 0) < 3)
 		{
 			return false;
@@ -2870,6 +2883,41 @@ public final class BotAiBootstrap
 					{
 						_travelLoggedMs = now;
 						LOGGER.info("BotAi goal: bot=" + player.getName() + " travels to " + hunt.anchorKey() + " (" + hunt.name() + ", " + rbDist + " units)");
+					}
+					// M10 (Belaryr trio): straight-line chunked travel walks into
+					// water/cliffs and the bot stands for good (8 min at 79k).
+					// Reachability pre-check + progress watchdog; on a dead path
+					// GK-jump into the boss's neighbourhood (not onto its face).
+					if ((now - _huntTravelCheckMs) >= 3_000L)
+					{
+						_huntTravelCheckMs = now;
+						final boolean pathable = org.l2jmobius.gameserver.geoengine.GeoEngine.getInstance().canMoveToTarget(player, new Location(hunt.x(), hunt.y(), hunt.z()));
+						final boolean stalled = (_lastHuntTravelPos != null) && (Math.abs(player.getX() - _lastHuntTravelPos[0]) + Math.abs(player.getY() - _lastHuntTravelPos[1]) < 150);
+						_lastHuntTravelPos = new int[]
+						{
+							player.getX(), player.getY()
+						};
+						if (stalled)
+						{
+							_huntStallStrikes++;
+						}
+						else
+						{
+							_huntStallStrikes = 0;
+						}
+						if ((!pathable || (_huntStallStrikes >= 2)) && ((now - _lastHuntGkMs) > 60_000L))
+						{
+							_lastHuntGkMs = now;
+							_huntStallStrikes = 0;
+							_lastHuntTravelPos = null;
+							// land ~1800 units short, from our own side
+							final double back = 1800.0 / Math.max(1, rbDist);
+							final int lx = hunt.x() - (int) ((hunt.x() - player.getX()) * back);
+							final int ly = hunt.y() - (int) ((hunt.y() - player.getY()) * back);
+							player.teleToLocation(new Location(lx, ly, hunt.z()), false);
+							LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps toward " + hunt.anchorKey() + " (" + rbDist + " units, " + (pathable ? "stalled" : "no foot path") + ")");
+							return;
+						}
 					}
 					// Chunked travel: a single MOVE_TO over 20-90k units is not
 					// pathed by the engine (Valakas runs stood still for 5 min);
