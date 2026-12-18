@@ -25,29 +25,36 @@ public class RbPlanTest
 		final var rb = new com.livingworlds.botai.director.RbPlan.RbTarget(25001, "Batur", 35, -54416, 146480, -3752);
 		final java.util.List<com.livingworlds.botai.director.RbPlan.PartyRef> parties = new java.util.ArrayList<>();
 		// in band, near, idle
-		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(1, 33, -54000, 146000, -3700, true));
-		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(2, 38, -55000, 147000, -3700, true));
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(1, 33, -54000, 146000, -3700, true, 6));
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(2, 38, -55000, 147000, -3700, true, 6));
 		// in band, near, BUSY (fighting)
-		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(3, 36, -54500, 146500, -3700, false));
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(3, 36, -54500, 146500, -3700, false, 6));
 		// in band, too far
-		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(4, 34, 100000, -100000, -3000, true));
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(4, 34, 100000, -100000, -3000, true, 6));
 		// near, out of band (2 tiers up)
-		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(5, 60, -54400, 146400, -3700, true));
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(5, 60, -54400, 146400, -3700, true, 6));
 		// near, below min PvP level
-		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(6, 12, -54400, 146460, -3700, true));
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(6, 12, -54400, 146460, -3700, true, 6));
+		// near, in band, but SOLO and a DUO — raid bosses are not for them (owner 2026-12-18)
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(7, 33, -54300, 146300, -3700, true, 1));
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(8, 33, -54300, 146300, -3700, true, 2));
+		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(9, 33, -54300, 146300, -3700, true, 3));
 
 		final var picked = com.livingworlds.botai.director.RbPlan.pickParties(rb, parties, 2, 30000, 7);
-		check("band-and-radius", picked.contains(1L) && picked.contains(2L), "level 33/38 idle parties near the boss must be picked, got " + picked);
+		check("band-and-radius", picked.contains(1L) && picked.contains(9L), "nearest eligible parties must fill the cap, got " + picked);
 		check("busy-excluded", !picked.contains(3L), "a busy party must not be assigned");
 		check("far-excluded", !picked.contains(4L), "a party beyond the hunt radius must not be assigned");
 		check("band-excluded", !picked.contains(5L), "level 60 vs a 35 boss is out of band");
 		check("min-level", !picked.contains(6L), "level 12 party is below minPvpLevel");
+		check("solo-excluded", !picked.contains(7L), "a solo bot must not be assigned to a raid boss");
+		check("duo-excluded", !picked.contains(8L), "a duo must not be assigned to a raid boss");
+		check("trio-eligible", picked.contains(9L) || picked.size() >= 2, "a trio in band near the boss is eligible");
 
 		// cap: at most maxParties per boss window
 		final java.util.List<com.livingworlds.botai.director.RbPlan.PartyRef> many = new java.util.ArrayList<>();
 		for (long k = 10; k < 20; k++)
 		{
-			many.add(new com.livingworlds.botai.director.RbPlan.PartyRef(k, 35, -54000, 146000, -3700, true));
+			many.add(new com.livingworlds.botai.director.RbPlan.PartyRef(k, 35, -54000, 146000, -3700, true, 6));
 		}
 		check("cap-two", com.livingworlds.botai.director.RbPlan.pickParties(rb, many, 2, 30000, 7).size() == 2, "max 2 parties per boss window");
 		check("cap-config", com.livingworlds.botai.director.RbPlan.pickParties(rb, many, 1, 30000, 7).size() == 1, "cap honours the config");

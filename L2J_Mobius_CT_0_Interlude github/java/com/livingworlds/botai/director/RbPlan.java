@@ -21,7 +21,7 @@ public final class RbPlan
 		}
 	}
 
-	public record PartyRef(long partyKey, int level, int x, int y, int z, boolean idle)
+	public record PartyRef(long partyKey, int level, int x, int y, int z, boolean idle, int members)
 	{
 	}
 
@@ -52,6 +52,12 @@ public final class RbPlan
 			if (p.level() < 20)
 			{
 				continue; // mass PvP starts at 20 (§9.1)
+			}
+			// Owner 2026-12-18: a raid boss is not a solo/duo errand — Orinlin
+			// (solo, lv20) was assigned a lv25 RB and walked 35 min to a guaranteed wipe.
+			if (p.members() < BotAiConfig.RB_HUNT_MIN_MEMBERS)
+			{
+				continue;
 			}
 			final long dx = p.x() - rb.x();
 			final long dy = p.y() - rb.y();

@@ -190,6 +190,7 @@ public class BotAiConfig
 	public static int CONTEST_WITHDRAW_BENCH_STRIKES = 3;
 	public static boolean RB_HUNT_ENABLED = true;
 	public static int RB_ANCHOR_RADIUS = 2000;
+	public static int RB_HUNT_MIN_MEMBERS = 3;
 	public static int RB_HUNT_RADIUS = 30000;
 	public static int RB_HUNT_MAX_PARTIES = 2;
 	public static int RB_HUNT_COOLDOWN_MIN = 90;
@@ -428,6 +429,7 @@ public class BotAiConfig
 		CONTEST_WITHDRAW_BENCH_STRIKES = r.getInt("contestWithdrawBenchStrikes", CONTEST_WITHDRAW_BENCH_STRIKES);
 		RB_HUNT_ENABLED = r.getBoolean("rbHuntEnabled", RB_HUNT_ENABLED);
 		RB_ANCHOR_RADIUS = r.getInt("rbAnchorRadius", RB_ANCHOR_RADIUS);
+		RB_HUNT_MIN_MEMBERS = r.getInt("rbHuntMinMembers", RB_HUNT_MIN_MEMBERS);
 		RB_HUNT_RADIUS = r.getInt("rbHuntRadius", RB_HUNT_RADIUS);
 		RB_HUNT_MAX_PARTIES = r.getInt("rbHuntMaxParties", RB_HUNT_MAX_PARTIES);
 		RB_HUNT_COOLDOWN_MIN = r.getInt("rbHuntCooldownMin", RB_HUNT_COOLDOWN_MIN);

@@ -646,7 +646,7 @@ public final class BotAiBootstrap
 					continue;
 				}
 				final long pk = LivingBotAdapter.partyKeyOf(p, e.getKey());
-				refs.putIfAbsent(pk, new com.livingworlds.botai.director.RbPlan.PartyRef(pk, p.getLevel(), p.getX(), p.getY(), p.getZ(), true));
+				refs.putIfAbsent(pk, new com.livingworlds.botai.director.RbPlan.PartyRef(pk, p.getLevel(), p.getX(), p.getY(), p.getZ(), true, p.getParty() != null ? p.getParty().getMemberCount() : 1));
 			}
 			// finish/wipe pass
 			for (var it = _hunts.entrySet().iterator(); it.hasNext();)
@@ -2619,7 +2619,7 @@ public final class BotAiBootstrap
 			{
 				_evictNextMs = now + 60_000L;
 				final String benchedName = _anchor.name();
-				if (repickAnchor(player, benchedName))
+				if (repickAnchor(player, benchedName, false))
 				{
 					LOGGER.info("BotAi travel: bot=" + player.getName() + " evicted from benched " + benchedName + ", re-picked " + _anchor.name());
 				}
@@ -3142,12 +3142,23 @@ public final class BotAiBootstrap
 
 		private boolean repickAnchor(Player player)
 		{
-			return repickAnchor(player, null);
+			return repickAnchor(player, null, true);
 		}
 
 		/** Owner 2026-12-18: eviction passes the benched anchor so the relaxation
 		 * ladder can never hand the same spot back (evict -> re-pick -> evict loop). */
 		private boolean repickAnchor(Player player, String exclude)
+		{
+			return repickAnchor(player, exclude, true);
+		}
+
+		/**
+		 * Owner 2026-12-18: strict mode (allowBenched=false) never relaxes into
+		 * benched anchors — eviction with both agony spots benched flipped the
+		 * bot between them every 60s and stalled a 35-minute raid march. When
+		 * nothing unbenched exists the bot simply stays until a bench expires.
+		 */
+		private boolean repickAnchor(Player player, String exclude, boolean allowBenched)
 		{
 			final java.util.List<com.livingworlds.botai.mind.Anchor> pool = new java.util.ArrayList<>();
 			final int level = player.getLevel();
@@ -3172,7 +3183,7 @@ public final class BotAiBootstrap
 					}
 				}
 			}
-			if (pool.isEmpty())
+			if (allowBenched && pool.isEmpty())
 			{
 				// Global bench next: contesting a busy anchor still beats farming nothing.
 				for (com.livingworlds.botai.mind.Anchor a : _anchors)
@@ -3183,7 +3194,7 @@ public final class BotAiBootstrap
 					}
 				}
 			}
-			if (pool.isEmpty())
+			if (allowBenched && pool.isEmpty())
 			{
 				for (com.livingworlds.botai.mind.Anchor a : _anchors)
 				{
