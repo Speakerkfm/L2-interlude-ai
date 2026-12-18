@@ -201,6 +201,21 @@ function baiPaint(id){
         who(e[2], false) + "</td><td>" + ((e[3] && e[3] !== "NULL") ? escapeHtml(baiClan(e[3])) : "—") + "</td><td>" + baiNum(e[4]) + "</td><td>" + escapeHtml(baiSpot(e[5])) + "</td></tr>";
     });
     html += "</table><p class='bai-note'>Attacker/victim are clans for clan wars; party-level events (spot contests, PK incidents) show their note instead.</p>";
+    // Live boss-fight pulse (owner request): who is casting on a raid boss
+    // right now — from the exporter's 3-minute window over the combat journal.
+    const lb = (d && d.liveBoss) || [];
+    html += "<h3>Live boss fights</h3>";
+    if (lb.length) {
+      html += "<table><tr><th></th><th>Boss</th><th>Attackers (casts in 3 min)</th></tr>";
+      lb.forEach(f => {
+        const hot = f.lastAgeS < 60;
+        html += "<tr><td><span class='bai-dot" + (hot ? " bai-dot-hot" : "") + "'></span></td><td><b>" + escapeHtml(f.boss) + "</b></td><td>" +
+          f.attackers.map(a => escapeHtml(a.bot) + " <span class='bai-dim'>&times;" + a.casts + (a.ageS < 60 ? ", " + a.ageS + "s" : "") + "</span>").join(", ") + "</td></tr>";
+      });
+      html += "</table><p class='bai-note'>Red pulse = a cast within the last minute. Updates every 5s with Live.</p>";
+    } else {
+      html += "<p class='bai-note'>No boss under attack in the last 3 minutes.</p>";
+    }
     const PHASE = { "rb-assign": "gathering", "rb-engage": "fight started", "rb-kill": "slew the boss", "rb-wipe": "wiped (party dead)", "epic-assign": "gathering (epic)", "epic-engage": "fight started (epic)", "epic-kill": "slew the epic boss", "epic-wipe": "wiped (epic)" };
     html += "<h3>Boss hunts</h3><table><tr><th>Time</th><th>Tier</th><th>Phase</th><th>Group</th><th>Party size</th><th>Boss</th></tr>";
     const hunts = (d && d.bossHunts) || [];

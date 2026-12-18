@@ -300,6 +300,7 @@ def build_payload():
         win = 2 * 3600 * 1000
         # combat journal: pvp skill uses carry party + attacker coords
         combat = []
+        bossrows = []
         cj = SERVER / "dist" / "game" / "log" / "BotAi-combat.jsonl"
         if cj.exists():
             for ln in cj.read_text(errors="ignore").strip().splitlines()[-200000:]:
@@ -307,9 +308,28 @@ def build_payload():
                     e = json.loads(ln)
                 except Exception:
                     continue
-                if e.get("type") == "SKILL_USE" and e.get("pvp"):
+                if e.get("type") != "SKILL_USE":
+                    continue
+                if e.get("pvp"):
                     combat.append(e)
+                elif e.get("target") in boss_names:
+                    bossrows.append(e)
         combat = [e for e in combat if now_ms - e.get("ts", 0) < win]
+        # live boss-fight pulse (owner request): who is casting on a raid
+        # boss right now — from the last 3 minutes of the combat journal.
+        live = {}
+        for e in bossrows:
+            if now_ms - e.get("ts", 0) > 180000:
+                continue
+            a = live.setdefault(e["target"], {}).setdefault(e.get("bot", "?"), {"casts": 0, "lastMs": 0})
+            a["casts"] += 1
+            a["lastMs"] = max(a["lastMs"], e.get("ts", 0))
+        live_boss = []
+        for boss, att in live.items():
+            attackers = sorted(({"bot": b, "casts": v["casts"], "ageS": int((now_ms - v["lastMs"]) / 1000)} for b, v in att.items()), key=lambda x: x["casts"], reverse=True)
+            live_boss.append({"boss": boss, "attackers": attackers, "lastAgeS": min(x["ageS"] for x in attackers)})
+        live_boss.sort(key=lambda x: x["lastAgeS"])
+        payload["liveBoss"] = live_boss
         # 1) population rhythm: share of bots with pvp combat per 5-min bucket
         buckets = {}
         for e in combat:
