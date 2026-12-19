@@ -15,6 +15,7 @@ Deviations vs the §9.1 table (tier/level mismatches, name substitutions) are
 recorded per anchor in the "note" field and summarized in docs/codebase-map.md.
 Run:  python3 scripts/extract-anchors.py
 """
+import csv
 import json
 import math
 import re
@@ -272,6 +273,19 @@ def main():
         "spec": "docs/specs/phase-0/zone-anchors.md",
         "tdd": "l2-livingworlds-pvp-ai-bots-tdd.md §9.1/§9.8",
     }
+    # M22b: deep waypoint inside Queen Ant's lair — her home cell straight
+    # from dist/game/data/scripts/ai/bosses/QueenAnt/QueenAnt.java. The
+    # generated nest anchors stop at the upper level and epic crawlers
+    # stalled at ~7k out (Belras, 0 u/s for 4 min).
+    anchors.append({
+        "id": "ant-nest-4", "name": "Ant Nest [4] (Queen Ant lair)",
+        "source": "scripts/ai/bosses/QueenAnt/QueenAnt.java",
+        "zone": "Ant Nest", "zones": [],
+        "levels": [36, 44], "tier": "40+", "tierTdd": "40+",
+        "weight": 0.35, "x": -19480, "y": 187344, "z": -5600,
+        "radius": 1500, "capacity": 2, "spotCount": 0,
+        "note": "M22b deep waypoint at the Queen Ant home cell",
+    })
     (OUT_DIR / "zone-anchors.json").write_text(
         json.dumps({"meta": meta, "anchors": anchors}, ensure_ascii=False, indent=2) + "\n")
     (OUT_DIR / "zone-corridors.json").write_text(
