@@ -2344,7 +2344,10 @@ public final class BotAiBootstrap
 				// ambush slew the hunt leader two minutes into the Karuta
 				// fight and the hunt dissolved without ever wiping. Meaningful
 				// reasons (grudge/war) still apply.
-				if (((reason == HostilityReason.AMBUSH) || (reason == HostilityReason.SPOT_CONTEST) || (reason == HostilityReason.PK_HUNT)) && _rbEngaged.contains(Long.valueOf(partyKeyOf(p, botIdOf(p)))))
+				// M20: the whole MARCH is protected, not just the engaged tick —
+				// the Queen Ant approach corridor (ant-nest zerg) ambushed
+				// marchers at ~7k out until the crawl died (Joraeltha).
+				if (((reason == HostilityReason.AMBUSH) || (reason == HostilityReason.SPOT_CONTEST) || (reason == HostilityReason.PK_HUNT)) && (huntMarchActive(p) || _rbEngaged.contains(Long.valueOf(partyKeyOf(p, botIdOf(p))))))
 				{
 					reason = HostilityReason.NONE;
 				}
@@ -3552,6 +3555,13 @@ public final class BotAiBootstrap
 		{
 			final Player player = hotBots().get(_id);
 			if (player == null)
+			{
+				return;
+			}
+			// M19b: a bot on a live hunt is pinned engine-hot for the march —
+			// the demoter here silently un-pinned marchers mid-journey
+			// (Joraeltha, demoted 6.4k from Queen Ant).
+			if (huntMarchActive(player))
 			{
 				return;
 			}
