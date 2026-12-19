@@ -858,6 +858,11 @@ public final class BotAiBootstrap
 				{
 					if (wo instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss gb)
 					{
+						// M21: scripted-entrance epics are unreachable on foot.
+						if (com.livingworlds.botai.config.BotAiConfig.EPIC_UNREACHABLE.contains(Integer.valueOf(gb.getId())))
+						{
+							continue;
+						}
 						_epicIds.add(gb.getId());
 						if (!gb.isDead())
 						{
@@ -2099,6 +2104,8 @@ public final class BotAiBootstrap
 		private int[] _lastHuntTravelPos;
 		private int _huntStallStrikes;
 		private long _lastHuntGkMs;
+		/** M21: hunt cell the engine's full-leg MOVE_TO was last issued for. */
+		private int[] _lastFullLeg;
 
 		private boolean anchorBad(String anchor, long nowMs)
 		{
@@ -3007,7 +3014,11 @@ public final class BotAiBootstrap
 						{
 							_huntStallStrikes = 0;
 						}
-						if ((!pathable || (_huntStallStrikes >= 2)) && ((now - _lastHuntGkMs) > 60_000L))
+						// M21: within the last-10k A* zone the straight-line
+						// canMoveToTarget check lies (tunnels) — trust only the
+						// real no-progress watchdog there; far range keeps the
+						// pre-check.
+						if (((_huntStallStrikes >= 2) || (!pathable && (rbDist > 10_000))) && ((now - _lastHuntGkMs) > 60_000L))
 						{
 							_lastHuntGkMs = now;
 							_huntStallStrikes = 0;
@@ -3047,6 +3058,24 @@ public final class BotAiBootstrap
 							LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps onto " + hunt.anchorKey() + " (" + rbDist + " units, " + (pathable ? "stalled" : "no foot path") + ")");
 							return;
 						}
+					}
+					// M21 (Queen Ant lesson): the last 10k go to the engine's
+					// A* as ONE full-leg MOVE_TO — straight 1500-chunks cut
+					// through rock and dungeon crawlers died at ~7k forever.
+					// Re-issue only when the boss moved or the bot stopped;
+					// the M10 stall watchdog still guards this mode.
+					if (rbDist <= 10_000)
+					{
+						final boolean sameLeg = (_lastFullLeg != null) && (Math.abs(_lastFullLeg[0] - hunt.x()) + Math.abs(_lastFullLeg[1] - hunt.y()) < 500);
+						if (!sameLeg || !player.isMoving())
+						{
+							_lastFullLeg = new int[]
+							{
+								hunt.x(), hunt.y(), hunt.z()
+							};
+							player.getAI().setIntention(Intention.MOVE_TO, new Location(hunt.x(), hunt.y(), hunt.z()));
+						}
+						return;
 					}
 					// Chunked travel: a single MOVE_TO over 20-90k units is not
 					// pathed by the engine (Valakas runs stood still for 5 min);

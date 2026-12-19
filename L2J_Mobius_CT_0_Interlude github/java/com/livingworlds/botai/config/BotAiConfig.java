@@ -198,6 +198,11 @@ public class BotAiConfig
 	public static int RB_HUNT_SCAN_SEC = 60;
 	public static int RB_HUNT_MAX_CONCURRENT = 8;
 	public static boolean EPIC_HUNT_ENABLED = true;
+
+	/** M21: grand bosses behind scripted/instance entrances — unreachable on
+	 * foot no matter the pathfinder; never assigned as epic hunt targets.
+	 * Antharas 29019, Baium 29020, Valakas 29026, Frintezza 29045. */
+	public static final java.util.Set<Integer> EPIC_UNREACHABLE = java.util.Set.of(29019, 29020, 29026, 29045);
 	public static int EPIC_MAX_PARTIES = 2;
 	public static int EPIC_HUNT_RADIUS = 60000;
 	public static boolean EPIC_STAND_SPAWN = false;
