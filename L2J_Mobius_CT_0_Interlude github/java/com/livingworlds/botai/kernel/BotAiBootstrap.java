@@ -3452,6 +3452,13 @@ public final class BotAiBootstrap
 			{
 				return;
 			}
+			// M16 (Belelin, 14:01:37): deaths taken while the party hunts are
+			// war casualties, not victim camping — don't accumulate strikes
+			// and don't drag the bot off the boss to a farm anchor.
+			if (huntMarchActive(player))
+			{
+				return;
+			}
 			if (_victimCamp.strike(_anchor.name(), System.currentTimeMillis()))
 			{
 				markAnchorBad(_anchor.name(), System.currentTimeMillis());
