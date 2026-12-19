@@ -290,10 +290,15 @@ def build_payload():
     try:
         import re as _re
         ids = set()
+        direct_names = set()
         for (spot,) in q("SELECT DISTINCT spot FROM war_event WHERE event_type IN ('RAID_BOSS','EPIC')"):
             m = _re.match(r"(?:rb|epic)-(\d+)", str(spot or ""))
             if m:
                 ids.add(int(m.group(1)))
+            elif spot:
+                # the chronicle writes boss names directly — only legacy rows
+                # carry rb-/epic- keys
+                direct_names.add(str(spot))
         npcdir = SERVER / "dist" / "game" / "data" / "stats" / "npcs"
         for bid in ids:
             fx = npcdir / ("%d-%d.xml" % (bid // 100 * 100, bid // 100 * 100 + 99))
@@ -311,7 +316,7 @@ def build_payload():
         now_ms = int(datetime.now().timestamp() * 1000)
         win = 2 * 3600 * 1000
         # combat journal: pvp skill uses carry party + attacker coords
-        boss_name_set = set(boss_names.values())
+        boss_name_set = set(boss_names.values()) | direct_names
         combat = []
         bossrows = []
         cj = SERVER / "dist" / "game" / "log" / "BotAi-combat.jsonl"
