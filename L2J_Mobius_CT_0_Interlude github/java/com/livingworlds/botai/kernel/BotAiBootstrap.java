@@ -770,12 +770,16 @@ public final class BotAiBootstrap
 						{
 							it.remove();
 							_rbEngaged.remove(a.getKey());
+							// M19: hunt over — members may go engine-cold again.
+							pinHuntMembers(hunt.members(), false);
 							LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " dissolved, hunt dropped (" + hunt.anchorKey() + ")");
 						}
 						break;
 					case CLOSE_NO_CREDIT:
 						it.remove();
 						_rbEngaged.remove(a.getKey());
+						// M19: hunt over — members may go engine-cold again.
+						pinHuntMembers(hunt.members(), false);
 						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " closed, boss slain elsewhere (" + hunt.anchorKey() + ")");
 						break;
 					case CREDIT_KILL:
@@ -788,6 +792,8 @@ public final class BotAiBootstrap
 						_rbLastEnd.put(a.getKey(), now);
 						it.remove();
 						_rbEngaged.remove(a.getKey());
+						// M19: hunt over — members may go engine-cold again.
+						pinHuntMembers(hunt.members(), false);
 						break;
 					case WIPE_BENCH:
 						if (_warEvents != null)
@@ -799,6 +805,8 @@ public final class BotAiBootstrap
 						_rbLastEnd.put(a.getKey(), now);
 						it.remove();
 						_rbEngaged.remove(a.getKey());
+						// M19: hunt over — members may go engine-cold again.
+						pinHuntMembers(hunt.members(), false);
 						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " wiped on " + hunt.anchorKey() + ", benched 1h");
 						break;
 					default:
@@ -839,6 +847,8 @@ public final class BotAiBootstrap
 			for (Object[] mv : huntMigrations)
 			{
 				_hunts.put((Long) mv[0], (Hunt) mv[1]);
+				// M19: the new carrier's members are pinned too.
+				pinHuntMembers(((Hunt) mv[1]).members(), true);
 			}
 			// assignment pass: grand bosses from the world (Wi 4.3)
 			if (BotAiConfig.EPIC_HUNT_ENABLED)
@@ -921,6 +931,8 @@ public final class BotAiBootstrap
 					// must survive by identity, not by key.
 					final java.util.Set<Long> snapshot = liveMembers.get(pk);
 					_hunts.put(pk, new Hunt(bossId, key, name, level, target.x(), target.y(), target.z(), epic, snapshot == null ? java.util.Set.of() : java.util.Set.copyOf(snapshot)));
+					// M19: marchers stay engine-hot for the whole hunt.
+					pinHuntMembers(snapshot, true);
 					concurrent++;
 					assignedHere++;
 					if (_warEvents != null)
@@ -1912,6 +1924,26 @@ public final class BotAiBootstrap
 		}
 	}
 
+	/** M19 (Lyrithrok lesson): the engine's phantom rotation cools hunt
+	 * marchers mid-journey (a bot 2.5k from Core read hot=false in the
+	 * dump) while the BotAi tick keeps driving a phantom the engine no
+	 * longer simulates — the march silently stalls. Pin the snapshot
+	 * members ENGINE-hot for the whole hunt; release at its end. */
+	private static void pinHuntMembers(java.util.Set<Long> objectIds, boolean hot)
+	{
+		if ((objectIds == null) || objectIds.isEmpty())
+		{
+			return;
+		}
+		for (Player p : hotBots().values())
+		{
+			if ((p != null) && p.isOnline() && objectIds.contains(Long.valueOf(p.getObjectId())))
+			{
+				org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().setBotHot(p.getName(), hot, msg -> LOGGER.warning("BotAi hunt-pin: " + msg));
+			}
+		}
+	}
+
 	private static long botIdOf(Player p)
 	{
 		for (Map.Entry<Long, Player> e : hotBots().entrySet())
@@ -2844,12 +2876,14 @@ public final class BotAiBootstrap
 						}
 					}
 					final Long mig = com.livingworlds.botai.director.RbPlan.migrateHuntTarget(key, hunt.members(), com.livingworlds.botai.config.BotAiConfig.RB_HUNT_MIN_MEMBERS, live, _hunts.keySet());
-					if ((mig != null) && (_hunts.remove(key) != null))
-					{
-						_rbEngaged.remove(key);
-						_hunts.put(mig, hunt);
-						LOGGER.info("BotAi rb-hunt: party=" + key + " thinned, hunt eagerly migrated to party=" + mig + " (" + hunt.anchorKey() + ")");
-					}
+				if ((mig != null) && (_hunts.remove(key) != null))
+				{
+					_rbEngaged.remove(key);
+					_hunts.put(mig, hunt);
+					// M19: the new carrier's members stay engine-hot.
+					pinHuntMembers(hunt.members(), true);
+					LOGGER.info("BotAi rb-hunt: party=" + key + " thinned, hunt eagerly migrated to party=" + mig + " (" + hunt.anchorKey() + ")");
+				}
 				}
 				// The shell itself stops marching (no suicide solo raids).
 				return null;
