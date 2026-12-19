@@ -7553,8 +7553,15 @@ function baiParty(key){
   return baiBot(k) + " (solo)";
 }
 /* Per-bot PvP/PK tallies for the Living Population Bots table (owner
- * request): null when the dashboard export has not run. */
+ * request): null when the dashboard export has not run. The Bots tab does
+ * not go through baiRender, so a fresh reload landing straight on it had
+ * baiState.data null and every cell read "-" — load once on demand and
+ * repaint the LP view when the dashboard JSON arrives. */
 function baiBotStats(id){
+  if (!baiState.data && !baiState._lpLoad){
+    baiState._lpLoad = true;
+    baiLoad().then(() => { baiState._lpLoad = false; if (typeof lpRenderView === "function") lpRenderView(); }).catch(() => { baiState._lpLoad = false; });
+  }
   const s = baiState.data && baiState.data.botStats;
   return s ? s[String(id)] || null : null;
 }
