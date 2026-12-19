@@ -2307,6 +2307,16 @@ public final class BotAiBootstrap
 				return; // selftest owns the FSM evidence; Wi 1.1 proved scheduling alone
 			}
 			final long now = System.currentTimeMillis();
+			// M35b: the engine's own PK verdict is karma > 0 — poll it instead
+			// of sampling at kill-scan time (a victim that fought back flips
+			// print-time flags; Dûnumir read 2 white-looking kills, 1 PK).
+			if (BotAiConfig.MURDERER_ENABLED && !_murderer && !player.isDead() && (player.getKarma() > 0))
+			{
+				_murderer = true;
+				_murderAscendMs = now;
+				_murderKills = 0;
+				LOGGER.info("BotAi murderer: bot=" + player.getName() + " ASCENDS (karma=" + player.getKarma() + ") — rampage until death");
+			}
 			if (now - _l1LastMs >= BotAiConfig.L1_PERIOD_MS)
 			{
 				_l1LastMs = now;
@@ -4242,17 +4252,9 @@ public final class BotAiBootstrap
 						LOGGER.info("BotAi kill: bot=" + player.getName() + " (id=" + _id + ", party=" + ((kp != null) && (kp.getLeader() != null) ? kp.getLeader().getObjectId() : 0) + ", at=" + player.getX() + "," + player.getY() + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((vp != null) && (vp.getLeader() != null) ? vp.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", victimFlag=" + target.getPvpFlag() + ", victimKarma=" + target.getKarma() + ", killerKarma=" + player.getKarma() + ")");
 						// M34: a slain victim closes every punitive hunt on it.
 						com.livingworlds.botai.social.ContestPunish.onKill(target.getObjectId());
-						// M35: karma from this PK ascends the killer into a
-						// murderer — logged as a world event; the l2admin card
-						// picks the status up through the dashboard exporter.
-						if (BotAiConfig.MURDERER_ENABLED && !_murderer && !player.isDead() && (player.getKarma() > 0))
-						{
-							_murderer = true;
-							_murderAscendMs = System.currentTimeMillis();
-							_murderKills = 0;
-							LOGGER.info("BotAi murderer: bot=" + player.getName() + " ASCENDS (karma=" + player.getKarma() + " after PK on " + target.getName() + ") — rampage until death");
-						}
-						else if (_murderer)
+						// M35: a murderer's kill while rampaging counts as a claim
+						// (the ascent itself is karma-driven, see the tick poll).
+						if (_murderer)
 						{
 							_murderKills++;
 							LOGGER.info("BotAi murderer: bot=" + player.getName() + " claims " + target.getName() + " (karma=" + player.getKarma() + ", kills=" + _murderKills + ")");
