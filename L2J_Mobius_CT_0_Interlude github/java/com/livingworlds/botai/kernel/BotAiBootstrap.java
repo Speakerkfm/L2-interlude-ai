@@ -3347,6 +3347,21 @@ public final class BotAiBootstrap
 							}
 							_failRepickMs = now;
 							final String bad = _anchor.name();
+							// M26c: the stalled destination is LOCAL (a walk-range
+							// target whose A* went silent) — arrive by GK instead
+							// of repicking across the map; locality beats churn.
+							final double sdist = java.lang.Math.hypot(_anchor.x() - player.getX(), _anchor.y() - player.getY());
+							if (BotAiConfig.TRAVEL_GK && (sdist > 1200) && (sdist <= BotAiConfig.TRAVEL_WALK_MAX) && ((now - _lastGkMs) > 60_000L))
+							{
+								_lastGkMs = now;
+								_travelLegGk = true;
+								_stuckStrikes = 0;
+								_lastTravelPos = null;
+								final int j = ((int) (_id % 5) - 2) * 120;
+								player.teleToLocation(new Location(_anchor.x() + j, _anchor.y() - j, _anchor.z()), false);
+								LOGGER.info("BotAi travel: bot=" + player.getName() + " walk to " + bad + " stalled, GK to it (" + (long) sdist + " units)");
+								return;
+							}
 							markAnchorBad(bad, now);
 							benchStrike(bad);
 							_stuckStrikes = 0;
