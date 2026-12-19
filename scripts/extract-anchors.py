@@ -282,9 +282,9 @@ def main():
         "source": "scripts/ai/bosses/QueenAnt/QueenAnt.java",
         "zone": "Ant Nest", "zones": [],
         "levels": [36, 44], "tier": "40+", "tierTdd": "40+",
-        "weight": 0.35, "x": -19480, "y": 187344, "z": -5600,
+         "weight": 0.35, "x": -21610, "y": 181594, "z": -5734,
         "radius": 1500, "capacity": 2, "spotCount": 0,
-        "note": "M22b deep waypoint at the Queen Ant home cell",
+         "note": "M23: QUEEN_NEST cell — TELEPORT_LOCATION_ONE sat 6.2k off her live spawn",
     })
     (OUT_DIR / "zone-anchors.json").write_text(
         json.dumps({"meta": meta, "anchors": anchors}, ensure_ascii=False, indent=2) + "\n")

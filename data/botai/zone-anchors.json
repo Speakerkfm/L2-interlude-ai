@@ -64,11 +64,11 @@
       "zone": "Wastelands: Area 1",
       "zones": [
         "Wastelands: Area 1",
-        "Wastelands: Area 5",
+        "Wastelands: Area 4",
         "Wastelands: Area 3",
         "Wastelands: Area 7",
-        "Wastelands: Area 4",
-        "Wastelands: Area 9"
+        "Wastelands: Area 9",
+        "Wastelands: Area 6"
       ],
       "levels": [
         23,
@@ -93,8 +93,8 @@
       "zones": [
         "Wastelands, Western Region: Area 1",
         "Wastelands, Western Region: Area 2",
-        "Wastelands, Western Region: Area 3",
-        "Wastelands, Western Region: Area 4"
+        "Wastelands, Western Region: Area 4",
+        "Wastelands, Western Region: Area 3"
       ],
       "levels": [
         27,
@@ -118,8 +118,8 @@
       "zone": "Wastelands, Western Region: Area 3",
       "zones": [
         "Wastelands, Western Region: Area 3",
-        "Wastelands, Western Region: Area 2",
-        "Wastelands, Western Region: Area 5"
+        "Wastelands, Western Region: Area 5",
+        "Wastelands, Western Region: Area 2"
       ],
       "levels": [
         29,
@@ -164,11 +164,11 @@
       "id": "wastelands-5",
       "name": "Wastelands [5]",
       "source": "Wastelands",
-      "zone": "Wastelands: Area 1",
+      "zone": "Wastelands: Area 8",
       "zones": [
-        "Wastelands: Area 1",
         "Wastelands: Area 8",
         "Wastelands: Area 10",
+        "Wastelands: Area 1",
         "Wastelands: Area 5"
       ],
       "levels": [
@@ -290,10 +290,10 @@
       "zones": [
         "Cruma Tower: Area 10",
         "Cruma Tower (Upper Floors): Area 6",
+        "Cruma Tower (Lower Floors): Area 4",
         "Cruma Tower (Upper Floors): Area 3",
-        "Cruma Tower: Area 5",
-        "Cruma Tower: Area 7",
-        "Cruma Tower (Lower Floors): Area 4"
+        "Cruma Tower (Lower Floors): Area 6",
+        "Cruma Tower: Area 5"
       ],
       "levels": [
         29,
@@ -345,8 +345,8 @@
       "zones": [
         "Cruma Tower (Upper Floors): Area 5",
         "Cruma Tower: Area 8",
-        "Cruma Tower (Lower Floors): Area 7",
-        "Cruma Tower (Lower Floors): Area 5"
+        "Cruma Tower (Lower Floors): Area 5",
+        "Cruma Tower (Lower Floors): Area 7"
       ],
       "levels": [
         32,
@@ -655,11 +655,11 @@
       "id": "ant-nest-3",
       "name": "Ant Nest [3]",
       "source": "Ant Nest",
-      "zone": "The Ant Nest: Area 3",
+      "zone": "The Ant Nest: Area 4",
       "zones": [
-        "The Ant Nest: Area 3",
+        "The Ant Nest: Area 4",
         "The Ant Nest: Area 2",
-        "The Ant Nest: Area 4"
+        "The Ant Nest: Area 3"
       ],
       "levels": [
         28,
@@ -995,10 +995,10 @@
       "id": "tower-of-insolence-8",
       "name": "Tower of Insolence [8]",
       "source": "Tower of Insolence",
-      "zone": "Tower of Insolence (Upper Floors): Area 4",
+      "zone": "Tower of Insolence: Area 12",
       "zones": [
-        "Tower of Insolence (Upper Floors): Area 4",
-        "Tower of Insolence: Area 12"
+        "Tower of Insolence: Area 12",
+        "Tower of Insolence (Upper Floors): Area 4"
       ],
       "levels": [
         71,
@@ -1582,14 +1582,14 @@
       "id": "valley-of-saints",
       "name": "Valley of Saints",
       "source": "Valley of Saints",
-      "zone": "Valley of Saints, Center: Area 1",
+      "zone": "Valley of Saints: Area 1",
       "zones": [
-        "Valley of Saints, Center: Area 1",
         "Valley of Saints: Area 1",
+        "Valley of Saints, Center: Area 1",
         "Valley of Saints, Center: Area 3",
         "Valley of Saints, Center: Area 2",
-        "Valley of Saints: Area 2",
-        "Valley of Saints, Center: Area 4"
+        "Valley of Saints, Center: Area 5",
+        "Valley of Saints: Area 2"
       ],
       "levels": [
         60,
@@ -1615,8 +1615,8 @@
         "Imperial Tomb (Outer Part): Area 1",
         "Imperial Tomb (Outer Part): Area 2",
         "Imperial Tomb (Outer Part): Area 3",
-        "Imperial Tomb (Outer Part): Area 7",
         "Imperial Tomb (Outer Part): Area 6",
+        "Imperial Tomb (Outer Part): Area 7",
         "Imperial Tomb (Outer Part): Area 5"
       ],
       "levels": [
@@ -1638,14 +1638,14 @@
       "id": "imperial-tomb-2",
       "name": "Imperial Tomb [2]",
       "source": "Imperial Tomb",
-      "zone": "Imperial Tomb (Outer Part): Area 4",
+      "zone": "Imperial Tomb: Area 2",
       "zones": [
-        "Imperial Tomb (Outer Part): Area 4",
         "Imperial Tomb: Area 2",
-        "Imperial Tomb: Area 1",
-        "Imperial Tomb: Area 5",
         "Imperial Tomb: Area 6",
-        "Imperial Tomb: Area 3"
+        "Imperial Tomb (Outer Part): Area 4",
+        "Imperial Tomb: Area 5",
+        "Imperial Tomb: Area 3",
+        "Imperial Tomb: Area 4"
       ],
       "levels": [
         76,
@@ -1670,8 +1670,8 @@
       "zones": [
         "Forge of the Gods, Top Level: Area 9",
         "Forge of the Gods: Area 9",
-        "Forge of the Gods, Top Level: Area 6",
-        "Forge of the Gods: Area 6"
+        "Forge of the Gods: Area 6",
+        "Forge of the Gods, Top Level: Area 6"
       ],
       "levels": [
         76,
@@ -1692,14 +1692,14 @@
       "id": "forge-of-the-gods-2",
       "name": "Forge of the Gods [2]",
       "source": "Forge of the Gods",
-      "zone": "Forge of the Gods, Top Level: Area 6",
+      "zone": "Forge of the Gods: Area 6",
       "zones": [
-        "Forge of the Gods, Top Level: Area 6",
-        "Forge of the Gods: Area 1",
         "Forge of the Gods: Area 6",
-        "Forge of the Gods, Top Level: Area 1",
+        "Forge of the Gods: Area 1",
+        "Forge of the Gods, Top Level: Area 6",
         "Forge of the Gods: Area 4",
-        "Forge of the Gods, Top Level: Area 5"
+        "Forge of the Gods, Top Level: Area 1",
+        "Forge of the Gods, Top Level: Area 3"
       ],
       "levels": [
         76,
@@ -1720,14 +1720,14 @@
       "id": "forge-of-the-gods-3",
       "name": "Forge of the Gods [3]",
       "source": "Forge of the Gods",
-      "zone": "Forge of the Gods: Area 3",
+      "zone": "Forge of the Gods, Top Level: Area 4",
       "zones": [
-        "Forge of the Gods: Area 3",
         "Forge of the Gods, Top Level: Area 4",
+        "Forge of the Gods: Area 3",
         "Forge of the Gods: Area 4",
-        "Forge of the Gods: Area 9",
+        "Forge of the Gods, Top Level: Area 3",
         "Forge of the Gods, Top Level: Area 8",
-        "Forge of the Gods: Area 8"
+        "Forge of the Gods, Top Level: Area 9"
       ],
       "levels": [
         76,
@@ -1777,8 +1777,8 @@
       "zone": "Forge of the Gods, Top Level: Area 5",
       "zones": [
         "Forge of the Gods, Top Level: Area 5",
-        "Forge of the Gods: Area 7",
         "Forge of the Gods: Area 5",
+        "Forge of the Gods: Area 7",
         "Forge of the Gods, Top Level: Area 7"
       ],
       "levels": [
@@ -1851,11 +1851,11 @@
       "zone": "Blazing Swamp: Area 3",
       "zones": [
         "Blazing Swamp: Area 3",
-        "Blazing Swamp: Area 4",
-        "Blazing Swamp: Area 5",
         "Blazing Swamp: Area 1",
+        "Blazing Swamp: Area 5",
         "Blazing Swamp: Area 6",
-        "Blazing Swamp: Area 2"
+        "Blazing Swamp: Area 2",
+        "Blazing Swamp: Area 4"
       ],
       "levels": [
         70,
@@ -1879,8 +1879,8 @@
       "zone": "Hot Springs: Area 1",
       "zones": [
         "Hot Springs: Area 1",
-        "Hot Springs, Center: Area 2",
         "Hot Springs: Area 2",
+        "Hot Springs, Center: Area 2",
         "Hot Springs, Center: Area 1"
       ],
       "levels": [
@@ -1958,13 +1958,13 @@
       "tier": "40+",
       "tierTdd": "40+",
       "weight": 0.35,
-      "x": -19480,
-      "y": 187344,
-      "z": -5600,
+      "x": -21610,
+      "y": 181594,
+      "z": -5734,
       "radius": 1500,
       "capacity": 2,
       "spotCount": 0,
-      "note": "M22b deep waypoint at the Queen Ant home cell"
+      "note": "M23: QUEEN_NEST cell — TELEPORT_LOCATION_ONE sat 6.2k off her live spawn"
     }
   ]
 }
