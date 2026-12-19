@@ -2333,6 +2333,10 @@ public final class BotAiBootstrap
 				{
 					_murderer = false;
 					player.setKarma(0);
+					// M35c: persist the zero at once — the periodic character
+					// save lags minutes, and a restart before it would resurrect
+					// the rampage from the stale DB karma.
+					player.storeMe();
 					LOGGER.info("BotAi murderer: bot=" + player.getName() + " FELL after " + ((System.currentTimeMillis() - _murderAscendMs) / 1000L) + "s and " + _murderKills + " kill(s) — karma cleared, normal rotation");
 					_murderKills = 0;
 				}
