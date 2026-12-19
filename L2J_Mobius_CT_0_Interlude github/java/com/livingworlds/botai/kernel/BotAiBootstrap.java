@@ -643,6 +643,8 @@ public final class BotAiBootstrap
 
 	private static void rbHuntTick()
 	{
+		// M31: one-shot crest assignment once the clan table is up.
+		com.livingworlds.botai.social.ClanCrests.assignAllOnce();
 		if (!BotAiConfig.RB_HUNT_ENABLED && !BotAiConfig.EPIC_HUNT_ENABLED)
 		{
 			return;
@@ -2116,6 +2118,15 @@ public final class BotAiBootstrap
 		 * gets its turn instead of an endless chase chain (Ithor: 13 pursuits,
 		 * zero farm goals in 9 minutes). */
 		private long _pursuitCooldownUntilMs;
+		/** M30: visibility flicker keeps refreshing _lastSeenAtMs so the
+		 * per-sighting cap never trips (Quoran: 49 pursuits, 0 farm; 90
+		 * pursue-lines in 15 min). The chain gets a hard total budget. */
+		private long _pursuitChainTargetId;
+		private long _pursuitChainStartMs;
+		/** M30: three stuck-repicks within 10 minutes escalate to a direct
+		 * arrival instead of feeding the ladder (Broilyr: 6 repicks / 15 min). */
+		private long _stuckStormStartMs;
+		private int _stuckStormCount;
 		/** M10: hunt-travel watchdog — check cadence, last pos, stall strikes, GK cooldown. */
 		private long _huntTravelCheckMs;
 		private int[] _lastHuntTravelPos;
@@ -2510,10 +2521,38 @@ public final class BotAiBootstrap
 
 		private void updatePursuit(Player player, TargetFacts best)
 		{
+			final long nowMs = System.currentTimeMillis();
 			final boolean visible = (best != null) && (best.targetId() == _intendedTargetId);
+			// M30: a flickering target refreshes the sighting clock forever —
+			// budget the whole chain and force the break-off path (with its
+			// M28 cooldown) when it runs out.
+			if (_intendedTargetId != 0)
+			{
+				if (_intendedTargetId != _pursuitChainTargetId)
+				{
+					_pursuitChainTargetId = _intendedTargetId;
+					_pursuitChainStartMs = nowMs;
+				}
+				else if ((nowMs - _pursuitChainStartMs) > BotAiConfig.PURSUIT_CHAIN_MAX_MS)
+				{
+					_pursuing = false;
+					_pursuitLogged = false;
+					_pursuitCooldownUntilMs = nowMs + BotAiConfig.PURSUIT_COOLDOWN_MS;
+					LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " broke off (chain cap " + (BotAiConfig.PURSUIT_CHAIN_MAX_MS / 1000) + "s, cooldown " + (BotAiConfig.PURSUIT_COOLDOWN_MS / 1000) + "s)");
+					event(com.livingworlds.botai.events.BotEventType.PURSUE_BREAK, _intendedTargetId);
+					_intendedTargetId = 0;
+					_attackedTargetId = 0;
+					_pursuitChainTargetId = 0;
+					return;
+				}
+			}
+			else
+			{
+				_pursuitChainTargetId = 0L;
+			}
 			if (visible)
 			{
-				_lastSeenAtMs = System.currentTimeMillis();
+				_lastSeenAtMs = nowMs;
 				_lastSeenPos = (_lastHostilePos != null) ? _lastHostilePos : new int[]
 				{
 					player.getX() + 400, player.getY(), player.getZ()
@@ -3407,6 +3446,22 @@ public final class BotAiBootstrap
 							if (repickAnchor(player, bad))
 							{
 								LOGGER.info("BotAi travel: bot=" + player.getName() + " stuck at " + bad + ", re-picked " + _anchor.name());
+								// M30: a third stuck-repick inside 10 minutes means
+								// the ladder is feeding on itself — arrive directly.
+								if ((now - _stuckStormStartMs) > 600_000L)
+								{
+									_stuckStormStartMs = now;
+									_stuckStormCount = 1;
+								}
+								else if (++_stuckStormCount >= 3)
+								{
+									_stuckStormCount = 0;
+									_stuckStormStartMs = 0L;
+									final int j = ((int) (_id % 5) - 2) * 120;
+									player.teleToLocation(new Location(_anchor.x() + j, _anchor.y() - j, _anchor.z()), false);
+									_travelLegGk = true;
+									LOGGER.info("BotAi travel: bot=" + player.getName() + " stuck storm — direct arrival at " + _anchor.name());
+								}
 							}
 							return;
 						}

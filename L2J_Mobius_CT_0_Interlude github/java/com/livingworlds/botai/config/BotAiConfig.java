@@ -92,6 +92,10 @@ public class BotAiConfig
 	 * goal layer gets its turn (Ithor livelock: chase chains starved farming). */
 	public static long PURSUIT_COOLDOWN_MS = 12_000L;
 
+	/** M30: hard total budget for one pursuit chain — visibility flicker must
+	 * not refresh the per-sighting cap forever (Quoran/Ithrimzar). */
+	public static long PURSUIT_CHAIN_MAX_MS = 45_000L;
+
 	// E.1 Ticks and performance (§5)
 	public static int SHARD_COUNT = 8;
 	public static int L0_PERIOD_MS = 250;
@@ -345,6 +349,7 @@ public class BotAiConfig
 		SPOT_DISTANCE_WEIGHT = r.getDouble("spotDistanceWeight", SPOT_DISTANCE_WEIGHT);
 		TRAVEL_WALK_MAX = r.getInt("travelWalkMax", TRAVEL_WALK_MAX);
 		PURSUIT_COOLDOWN_MS = r.getLong("pursuitCooldownMs", PURSUIT_COOLDOWN_MS);
+		PURSUIT_CHAIN_MAX_MS = r.getLong("pursuitChainMaxMs", PURSUIT_CHAIN_MAX_MS);
 		ZONE_RADIUS = r.getInt("zoneRadius", ZONE_RADIUS);
 		PRESENCE_TTL_SEC = r.getInt("presenceTtlSec", PRESENCE_TTL_SEC);
 		INTEL_DELAY_SEC = r.getInt("intelDelaySec", INTEL_DELAY_SEC);
