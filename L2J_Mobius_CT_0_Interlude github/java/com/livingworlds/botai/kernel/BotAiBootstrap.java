@@ -2099,6 +2099,11 @@ public final class BotAiBootstrap
 		private final java.util.Map<String, Long> _badAnchorsUntil = new java.util.concurrent.ConcurrentHashMap<>();
 		/** D5: fail-repick cooldown — a fresh repick gets its walk window. */
 		private long _failRepickMs;
+		/** M28: no new hostile acquisition right after a pursuit break-off —
+		 * the FSM must fall back to IDLE/PATROL so the goal layer (farming)
+		 * gets its turn instead of an endless chase chain (Ithor: 13 pursuits,
+		 * zero farm goals in 9 minutes). */
+		private long _pursuitCooldownUntilMs;
 		/** M10: hunt-travel watchdog — check cadence, last pos, stall strikes, GK cooldown. */
 		private long _huntTravelCheckMs;
 		private int[] _lastHuntTravelPos;
@@ -2533,7 +2538,8 @@ public final class BotAiBootstrap
 			{
 				_pursuing = false;
 				_pursuitLogged = false;
-				LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " broke off (pursuitMaxSec=" + pursuitCap + ")");
+				_pursuitCooldownUntilMs = System.currentTimeMillis() + BotAiConfig.PURSUIT_COOLDOWN_MS;
+				LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " broke off (pursuitMaxSec=" + pursuitCap + ", cooldown " + (BotAiConfig.PURSUIT_COOLDOWN_MS / 1000) + "s)");
 				event(com.livingworlds.botai.events.BotEventType.PURSUE_BREAK, _intendedTargetId);
 			}
 		}
@@ -2541,7 +2547,9 @@ public final class BotAiBootstrap
 		private void applyFocusProtocol(Player player, TargetFacts ownBest)
 		{
 			_focusAdopted = false;
-			_intendedTargetId = (ownBest != null) ? ownBest.targetId() : 0;
+			// M28: during the post-break cooldown the bot acquires no new
+			// hostile — the goal layer finally gets a turn (farming, travel).
+			_intendedTargetId = ((ownBest != null) && (System.currentTimeMillis() >= _pursuitCooldownUntilMs)) ? ownBest.targetId() : 0;
 			final long partyKey = partyKeyOf(player, _id);
 			if (partyKey == 0)
 			{
@@ -3647,7 +3655,7 @@ public final class BotAiBootstrap
 			player.teleToLocation(valid, false);
 			_stuckStrikes = 0;
 			_lastTravelPos = null;
-			LOGGER.info("BotAi geo: teleported bot=" + player.getName() + " to a valid cell");
+			LOGGER.info("BotAi geo: teleported bot=" + player.getName() + " from " + player.getX() + "," + player.getY() + " to a valid cell " + valid.getX() + "," + valid.getY());
 		}
 
 		/** Wi 4.10 GeoHealer DEMOTE: hand the hopeless bot back to the engine's cold side. */
@@ -3893,6 +3901,10 @@ public final class BotAiBootstrap
 					_withdrawCount = 0;
 					LOGGER.info("BotAi travel: bot=" + player.getName() + " is a chronic withdrawer of " + anchorKey + " — migrating");
 				}
+				// M28b: position forensics — Fenormir read 266624 units to a Cruma
+				// anchor right after a withdraw repick; the corruption source is
+				// invisible without knowing where the bot stood at the divert.
+				LOGGER.info("BotAi withdraw-divert: bot=" + player.getName() + " at=" + player.getX() + "," + player.getY() + "," + player.getZ() + " leaves " + anchorKey + " (ratio=" + String.format("%.2f", strengthRatio) + ")");
 				repickAnchor(player);
 				// Owner 2026-12-18: the holder may answer a weak demand with a punitive PK hunt.
 				if (com.livingworlds.botai.social.ContestPunish.shouldPunish(strengthRatio, Math::random))

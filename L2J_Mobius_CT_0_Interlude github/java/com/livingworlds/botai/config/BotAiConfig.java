@@ -88,6 +88,10 @@ public class BotAiConfig
 	 * no straight line; only longer relocations may GK. */
 	public static int TRAVEL_WALK_MAX = 25000;
 
+	/** M28: after a pursuit breaks off, no new hostile for this long — the
+	 * goal layer gets its turn (Ithor livelock: chase chains starved farming). */
+	public static long PURSUIT_COOLDOWN_MS = 12_000L;
+
 	// E.1 Ticks and performance (§5)
 	public static int SHARD_COUNT = 8;
 	public static int L0_PERIOD_MS = 250;
@@ -340,6 +344,7 @@ public class BotAiConfig
 		SPOT_COMPETITION_WEIGHT = r.getDouble("spotCompetitionWeight", SPOT_COMPETITION_WEIGHT);
 		SPOT_DISTANCE_WEIGHT = r.getDouble("spotDistanceWeight", SPOT_DISTANCE_WEIGHT);
 		TRAVEL_WALK_MAX = r.getInt("travelWalkMax", TRAVEL_WALK_MAX);
+		PURSUIT_COOLDOWN_MS = r.getLong("pursuitCooldownMs", PURSUIT_COOLDOWN_MS);
 		ZONE_RADIUS = r.getInt("zoneRadius", ZONE_RADIUS);
 		PRESENCE_TTL_SEC = r.getInt("presenceTtlSec", PRESENCE_TTL_SEC);
 		INTEL_DELAY_SEC = r.getInt("intelDelaySec", INTEL_DELAY_SEC);
