@@ -692,6 +692,62 @@ public final class BotAiBootstrap
 						}
 					}
 				}
+				// M13: keep the hunting party alive — the engine's errand
+				// planner pulls members out one by one and the quorum dies at
+				// the boss's door. Re-join online snapshot members who are not
+				// held by another party (max 2 per pass, no stampede).
+				if (!hunt.members().isEmpty())
+				{
+					Party carry = null;
+					for (Map.Entry<Long, Player> ce : hotBots().entrySet())
+					{
+						final Player cp = ce.getValue();
+						if ((cp != null) && (LivingBotAdapter.partyKeyOf(cp, ce.getKey()) == a.getKey()) && (cp.getParty() != null))
+						{
+							carry = cp.getParty();
+							break;
+						}
+					}
+					if (carry != null)
+					{
+						final java.util.Set<Long> current = new java.util.HashSet<>();
+						for (Player m : carry.getMembers())
+						{
+							current.add(Long.valueOf(m.getObjectId()));
+						}
+						if (current.size() < hunt.members().size())
+						{
+							final java.util.Set<Long> online = new java.util.HashSet<>();
+							final java.util.Set<Long> elsewhere = new java.util.HashSet<>();
+							for (Map.Entry<Long, Player> oe : hotBots().entrySet())
+							{
+								final Player op = oe.getValue();
+								if ((op == null) || !op.isOnline() || op.isDead())
+								{
+									continue;
+								}
+								online.add(Long.valueOf(op.getObjectId()));
+								if ((op.getParty() != null) && (op.getParty() != carry))
+								{
+									elsewhere.add(Long.valueOf(op.getObjectId()));
+								}
+							}
+							for (Long rid : com.livingworlds.botai.director.RbPlan.stabilizeRecruits(hunt.members(), current, online, elsewhere, 2))
+							{
+								for (Map.Entry<Long, Player> re : hotBots().entrySet())
+								{
+									final Player rp = re.getValue();
+									if ((rp != null) && (rp.getObjectId() == rid.longValue()) && (rp.getParty() == null))
+									{
+										rp.joinParty(carry);
+										LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " re-joins " + rp.getName() + " for " + hunt.anchorKey());
+										break;
+									}
+								}
+							}
+						}
+					}
+				}
 				// F2 (Coreus episode, 2026-12-18): a dissolved party drops its
 				// hunt quietly; a boss slain by others closes it WITHOUT credit.
 				final boolean bossDead = hunt.epic() ? !epicAliveCheck(hunt) : !rbAliveCheck(hunt);

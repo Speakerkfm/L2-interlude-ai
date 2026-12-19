@@ -125,6 +125,17 @@ public class RbPlanTest
 		// M6/M7 live in the scan wiring (engine-typed): a hunt march allows
 		// self-defense only — see realCandidates in BotAiBootstrap.
 
+		// M13: the engine's errand planner pulls hunting-party members out one
+		// by one and the quorum dies — re-form from the assign-time snapshot.
+		final java.util.Set<Long> snap13 = new java.util.HashSet<>(java.util.List.of(1L, 2L, 3L, 4L, 5L));
+		final java.util.Set<Long> online = new java.util.HashSet<>(java.util.List.of(1L, 2L, 3L, 4L, 5L, 6L));
+		final java.util.Set<Long> current = new java.util.HashSet<>(java.util.List.of(1L, 2L, 3L));
+		final java.util.Set<Long> busyElsewhere = new java.util.HashSet<>(java.util.List.of(5L)); // 5 joined another party
+		final java.util.List<Long> rec = com.livingworlds.botai.director.RbPlan.stabilizeRecruits(snap13, current, online, busyElsewhere, 2);
+		check("m13-recruits-missing-online-free", rec.equals(java.util.List.of(4L)), "only the online, party-less, missing snapshot member returns");
+		check("m13-cap", com.livingworlds.botai.director.RbPlan.stabilizeRecruits(snap13, new java.util.HashSet<>(), online, busyElsewhere, 2).size() == 2, "the recruit cap holds");
+		check("m13-none", com.livingworlds.botai.director.RbPlan.stabilizeRecruits(snap13, snap13, online, busyElsewhere, 2).isEmpty(), "a full party recruits nobody");
+
 		System.out.println(_failures == 0 ? "RbPlanTest OK (0 failures)" : "RbPlanTest FAILED (" + _failures + ")");
 		if (_failures > 0)
 		{

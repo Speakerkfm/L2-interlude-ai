@@ -96,6 +96,31 @@ public final class RbPlan
 	}
 
 	/**
+	 * M13 (2026-12-19): the engine's errand planner pulls hunting-party
+	 * members out one by one and the quorum dies at the boss's door
+	 * (Halendil: hunt assigned 10:17, melted 10:32, a minute from the boss).
+	 * Re-form the party from its assign-time snapshot: only online members
+	 * who left (or never joined) and are not held by another party return,
+	 * capped per tick to avoid a stampede.
+	 */
+	public static java.util.List<Long> stabilizeRecruits(java.util.Set<Long> snapshot, java.util.Set<Long> currentMembers, java.util.Set<Long> onlineIds, java.util.Set<Long> inAnotherParty, int cap)
+	{
+		final java.util.List<Long> recruits = new java.util.ArrayList<>();
+		for (Long id : snapshot)
+		{
+			if ((id == null) || currentMembers.contains(id) || !onlineIds.contains(id) || inAnotherParty.contains(id))
+			{
+				continue;
+			}
+			recruits.add(id);
+			if (recruits.size() >= cap)
+			{
+				break;
+			}
+		}
+		return recruits;
+	}
+	/**
 	 * D4 (2026-12-18, 0-rb-kill root): the engine phantom AI never casts on
 	 * raid bosses (0 skill uses journal-wide), and physical swings alone do
 	 * not out-damage boss regen. The hunt branch casts on its own cadence;
