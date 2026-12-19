@@ -177,9 +177,12 @@ def _director_last():
 
 
 def _kill_stats():
-    """PvP/PK counters from the event journal: a KILL row's meta is 1 when the
-    victim was innocent (a PK), 0 for a flagged/karma fight; DEATH rows carry
-    the victim as botId. Totals over 24h, per-bot tallies over the file."""
+    """Header totals (24h) come from the event journal; per-bot pvp/pk are
+    LIFETIME counters from the engine DB (owner request 2026-12-19): the
+    journal rotates by size and its per-bot slice showed 3-4 for killers
+    with 34 lifetime kills. Deaths stay journal-based (rolling window).
+    A KILL row's meta is 1 when the victim was innocent (a PK); DEATH rows
+    carry the victim as botId."""
     ev = SERVER / "dist" / "game" / "log" / "BotAi-events.jsonl"
     per = {}
     pvp24 = pk24 = 0
@@ -192,21 +195,30 @@ def _kill_stats():
                 except Exception:
                     continue
                 if e.get("type") == "KILL":
-                    b = str(e.get("botId", ""))
                     pk = float(e.get("meta", 0) or 0) >= 1
-                    d = per.setdefault(b, {"pvp": 0, "pk": 0, "deaths": 0})
-                    if pk:
-                        d["pk"] += 1
-                    else:
-                        d["pvp"] += 1
                     if e.get("ts", 0) >= floor24:
                         if pk:
                             pk24 += 1
                         else:
                             pvp24 += 1
                 elif e.get("type") == "DEATH":
-                    d = per.setdefault(str(e.get("botId", "")), {"pvp": 0, "pk": 0, "deaths": 0})
-                    d["deaths"] += 1
+                    per.setdefault(str(e.get("botId", "")), {"pvp": 0, "pk": 0, "deaths": 0})["deaths"] += 1
+    except Exception:
+        pass
+    # lifetime overlay: journal id -> LivingPopulation name -> characters row
+    try:
+        names = {}
+        lp = SERVER / "dist" / "game" / "log" / "LivingPopulation.json"
+        for b in json.loads(lp.read_text(errors="ignore")).get("bots", []):
+            if isinstance(b, dict) and (b.get("id") is not None):
+                names[str(b["id"])] = b.get("name")
+        db = {}
+        for row in q("SELECT char_name, pvpkills, pkkills FROM characters WHERE charId IN (SELECT char_id FROM living_population_bots)"):
+            db[row[0]] = (int(row[1] or 0), int(row[2] or 0))
+        for bid, name in names.items():
+            if name in db:
+                d = per.setdefault(bid, {"pvp": 0, "pk": 0, "deaths": 0})
+                d["pvp"], d["pk"] = db[name]
     except Exception:
         pass
     return pvp24, pk24, per
