@@ -160,8 +160,14 @@ public final class RbPlan
 	 */
 	public static List<Long> pickParties(RbTarget rb, List<PartyRef> parties, int maxParties, int radius, int band)
 	{
-		record Cand(long key, long dist, int level)
+		// M18: a bigger party survives phantom cooling mid-fight and holds
+		// DPS on the boss — every extra member is worth 2k of distance.
+		record Cand(long key, long dist, int level, int members)
 		{
+			long value()
+			{
+				return dist - (members * 2000L);
+			}
 		}
 		final List<Cand> cands = new ArrayList<>();
 		for (PartyRef p : parties)
@@ -191,9 +197,9 @@ public final class RbPlan
 			{
 				continue;
 			}
-			cands.add(new Cand(p.partyKey(), dist, p.level()));
+			cands.add(new Cand(p.partyKey(), dist, p.level(), p.members()));
 		}
-		cands.sort((a, b) -> Long.compare(a.dist(), b.dist()));
+		cands.sort((a, b) -> Long.compare(a.value(), b.value()));
 		final List<Long> out = new ArrayList<>();
 		for (Cand c : cands)
 		{

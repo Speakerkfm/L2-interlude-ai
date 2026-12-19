@@ -59,6 +59,14 @@ public class RbPlanTest
 		check("cap-two", com.livingworlds.botai.director.RbPlan.pickParties(rb, many, 2, 30000, 7).size() == 2, "max 2 parties per boss window");
 		check("cap-config", com.livingworlds.botai.director.RbPlan.pickParties(rb, many, 1, 30000, 7).size() == 1, "cap honours the config");
 
+		// M18: a bigger party is worth 2k of distance per extra member — it
+		// survives phantom cooling mid-fight and holds DPS on the boss.
+		final java.util.List<com.livingworlds.botai.director.RbPlan.PartyRef> sized = new java.util.ArrayList<>();
+		sized.add(new com.livingworlds.botai.director.RbPlan.PartyRef(21, 35, -54100, 146100, -3700, true, 3)); // 1200 away
+		sized.add(new com.livingworlds.botai.director.RbPlan.PartyRef(22, 35, -57000, 149000, -3700, true, 9)); // ~4900 away
+		final var sizedPick = com.livingworlds.botai.director.RbPlan.pickParties(rb, sized, 1, 30000, 7);
+		check("m18-big-party-preferred", sizedPick.size() == 1 && sizedPick.get(0) == 22L, "9 members at 4.9k beat 3 members at 1.2k (value = dist - 2k*members), got " + sizedPick);
+
 		// cooldown: a party finishing a hunt must wait rbHuntCooldownMin
 		final java.util.Map<Long, Long> lastEnd = new java.util.HashMap<>();
 		lastEnd.put(1L, 1_000_000L);
