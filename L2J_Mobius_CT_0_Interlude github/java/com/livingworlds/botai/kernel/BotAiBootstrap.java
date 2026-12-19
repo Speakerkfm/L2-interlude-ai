@@ -2966,12 +2966,14 @@ public final class BotAiBootstrap
 							_lastHuntGkMs = now;
 							_huntStallStrikes = 0;
 							_lastHuntTravelPos = null;
-							// land ~1800 units short, from our own side
-							final double back = 1800.0 / Math.max(1, rbDist);
-							final int lx = hunt.x() - (int) ((hunt.x() - player.getX()) * back);
-							final int ly = hunt.y() - (int) ((hunt.y() - player.getY()) * back);
-							player.teleToLocation(new Location(lx, ly, hunt.z()), false);
-							LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps toward " + hunt.anchorKey() + " (" + rbDist + " units, " + (pathable ? "stalled" : "no foot path") + ")");
+							// M14 (Aelvenvyn cycle): an 1800-short landing with the
+							// boss's Z is an invalid cell for isolated bosses — the
+							// engine relocated him 26k away and the GK looped. The
+							// boss's own live cell is valid by definition; land on
+							// it with the travel-layer jitter pattern.
+							final int j = ((int) (_id % 5) - 2) * 120;
+							player.teleToLocation(new Location(hunt.x() + j, hunt.y() - j, hunt.z()), false);
+							LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps onto " + hunt.anchorKey() + " (" + rbDist + " units, " + (pathable ? "stalled" : "no foot path") + ")");
 							return;
 						}
 					}
