@@ -3170,6 +3170,11 @@ public final class BotAiBootstrap
 				final org.l2jmobius.gameserver.model.actor.instance.Monster boss = (player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.Monster) ? (org.l2jmobius.gameserver.model.actor.instance.Monster) player.getTarget() : null;
 				if ((boss != null) && (boss.getId() == hunt.bossId()) && !boss.isDead() && com.livingworlds.botai.director.RbPlan.bossCastDue(player.isCastingNow(), now, _lastBossCastMs, 3_000L))
 				{
+					// M27 (Ashor on Zyrnna): the first viable ONE-skill can be a
+					// debuff ("Slow") — raid bosses resist them by level, so the
+					// GCD burned for nothing every 6s. Damage skills win; any
+					// viable skill stays the fallback.
+					org.l2jmobius.gameserver.model.skill.Skill chosen = null;
 					for (org.l2jmobius.gameserver.model.skill.Skill sk : player.getSkills().values())
 					{
 						if ((sk == null) || sk.isPassive() || sk.isToggle() || !sk.isActive() || (sk.getTargetType() != org.l2jmobius.gameserver.model.skill.targets.TargetType.ONE))
@@ -3180,9 +3185,20 @@ public final class BotAiBootstrap
 						{
 							continue;
 						}
-						player.doCast(sk, boss, null);
+						if (sk.isDamage())
+						{
+							chosen = sk;
+							break;
+						}
+						if (chosen == null)
+						{
+							chosen = sk;
+						}
+					}
+					if (chosen != null)
+					{
+						player.doCast(chosen, boss, null);
 						_lastBossCastMs = now;
-						break;
 					}
 				}
 				return;
