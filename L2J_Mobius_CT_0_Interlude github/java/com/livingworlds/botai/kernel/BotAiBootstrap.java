@@ -2980,7 +2980,32 @@ public final class BotAiBootstrap
 							// engine relocated him 26k away and the GK looped. The
 							// boss's own live cell is valid by definition; land on
 							// it with the travel-layer jitter pattern.
+							// M17 (Draais/Core bounce): an EPIC's cell sits inside an
+							// instance-zone room — the engine silently bounces the
+							// teleport and the bot re-GKs every tick. Epics land on
+							// the nearest farm anchor (tower interiors are walkable
+							// — bots farm them) and chunk-walk the remainder.
 							final int j = ((int) (_id % 5) - 2) * 120;
+							if (hunt.epic() && (_anchors != null) && !_anchors.isEmpty())
+							{
+								com.livingworlds.botai.mind.Anchor near = null;
+								int best = Integer.MAX_VALUE;
+								for (com.livingworlds.botai.mind.Anchor a : _anchors)
+								{
+									final int dd = Math.abs(a.x() - hunt.x()) + Math.abs(a.y() - hunt.y());
+									if (dd < best)
+									{
+										best = dd;
+										near = a;
+									}
+								}
+								if (near != null)
+								{
+									player.teleToLocation(new Location(near.x() + j, near.y() - j, near.z()), false);
+									LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps near " + hunt.anchorKey() + " via " + near.name() + " (epic approach)");
+									return;
+								}
+							}
 							player.teleToLocation(new Location(hunt.x() + j, hunt.y() - j, hunt.z()), false);
 							LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps onto " + hunt.anchorKey() + " (" + rbDist + " units, " + (pathable ? "stalled" : "no foot path") + ")");
 							return;
