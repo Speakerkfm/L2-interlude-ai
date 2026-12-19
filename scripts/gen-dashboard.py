@@ -311,6 +311,7 @@ def build_payload():
         now_ms = int(datetime.now().timestamp() * 1000)
         win = 2 * 3600 * 1000
         # combat journal: pvp skill uses carry party + attacker coords
+        boss_name_set = set(boss_names.values())
         combat = []
         bossrows = []
         cj = SERVER / "dist" / "game" / "log" / "BotAi-combat.jsonl"
@@ -324,7 +325,7 @@ def build_payload():
                     continue
                 if e.get("pvp"):
                     combat.append(e)
-                elif e.get("target") in boss_names:
+                elif e.get("target") in boss_name_set:
                     bossrows.append(e)
         combat = [e for e in combat if now_ms - e.get("ts", 0) < win]
         # live boss-fight pulse (owner request): who is casting on a raid
