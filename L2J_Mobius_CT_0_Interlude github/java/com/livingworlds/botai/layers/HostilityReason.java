@@ -15,5 +15,8 @@ public enum HostilityReason
 	FACTION_ENEMY,
 	GRUDGE,
 	FLAGGED_PK,
-	AMBUSH
+	AMBUSH,
+	/** M35 (owner request): the murderer rampage — a karma-stained bot whose
+	 * only goal is clearing the location of foreign players until death. */
+	MURDER
 }

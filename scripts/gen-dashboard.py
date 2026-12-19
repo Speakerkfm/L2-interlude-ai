@@ -31,6 +31,39 @@ def scalar(sql, default="0"):
     return rows[0][0] if rows else default
 
 
+def murderers_from_log():
+    """M35 (owner request): active murderers from the current game log.
+
+    Event lines ( BotAi murderer: ... ) form a state machine: ASCENDS opens a
+    rampage, claims count victims, FELL closes it. The log rotates on restart
+    together with the in-memory flags, so the parsed set IS the live set."""
+    out = {}
+    lg = ROOT / "logs" / "dev-stand" / "game-stdout.log"
+    try:
+        for ln in lg.read_text(errors="ignore").splitlines():
+            if "BotAi murderer:" not in ln:
+                continue
+            body = ln.split("BotAi murderer:", 1)[1]
+            ts = ln[ln.find("[") + 1:ln.find("]")]
+            name = body.split("bot=", 1)[1].split(None, 1)[0] if "bot=" in body else "?"
+            if "ASCENDS" in body:
+                karma = 0
+                kp = body.split("karma=", 1)
+                if len(kp) > 1:
+                    karma = int("".join(c for c in kp[1] if c.isdigit()) or 0)
+                out[name] = {"karma": karma, "victims": 0, "since": ts}
+            elif "claims" in body and name in out:
+                out[name]["victims"] += 1
+                kp = body.split("karma=", 1)
+                if len(kp) > 1:
+                    out[name]["karma"] = int("".join(c for c in kp[1] if c.isdigit()) or 0)
+            elif "FELL" in body:
+                out.pop(name, None)
+    except Exception:
+        pass
+    return out
+
+
 def kpi_rows():
     inc24 = scalar("SELECT COUNT(*) FROM war_event WHERE event_type IN ('SKIRMISH','AMBUSH') AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)")
     pk24 = scalar("SELECT COUNT(*) FROM war_event WHERE event_type='PK' AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)")
@@ -308,6 +341,8 @@ def build_payload():
                     boss_names[str(bid)] = m.group(1)
     except Exception:
         pass
+    # M35: murderer rampages live in the bot card (owner request)
+    payload["murderers"] = murderers_from_log()
     payload["bossNames"] = boss_names
     # ---- Wi 5.7 behavior analytics (owner request): everything below is
     # computed from the journals the server already writes — no new probes.

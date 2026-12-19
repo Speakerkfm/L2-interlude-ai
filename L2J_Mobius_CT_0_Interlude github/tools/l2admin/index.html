@@ -5102,11 +5102,13 @@ function lpConfirmReduce(){
 function lpBotHeadHtml(b){
   const cat = LP_CATS[lpCat(b)];
   const progress = Math.max(0, Math.min(100, Number(b.levelProgress) || 0));
+  const mur = (typeof baiMurderer === "function") ? baiMurderer(b.name) : null;
   return '<div class="lp-card-head">' +
     '<div class="lp-avatar" style="border-color:' + cat.color + '">' + escapeHtml(String(b.level)) + '<small>Lv</small></div>' +
     '<div class="lp-card-id"><h3>' + escapeHtml(String(b.name)) + '</h3><div>' + (b.race == null ? '' : escapeHtml(String(b.race)) + ' &#183; ') + escapeHtml(lpClassName(b.classId)) +
       (b.clan ? ' &#183; ' + escapeHtml(String(b.clan)) : '') + '</div>' +
       '<span class="lp-pill" style="color:' + cat.color + ';border-color:' + cat.color + '">' + escapeHtml(cat.label) + '</span>' +
+      (mur ? '<span class="lp-pill" style="color:#e5484d;border-color:#e5484d" title="Rampage until death — karma clears when the murderer falls">УБИЙЦА · karma ' + Number(mur.karma || 0) + ' · ' + Number(mur.victims || 0) + ' kills · since ' + escapeHtml(String(mur.since || "?")) + '</span>' : '') +
       (b.levelProgress != null ? '<span class="lp-lvbar lp-lvbar-wide" title="' + progress + '% into level ' + escapeHtml(String(b.level)) + '"><i style="width:' + progress + '%"></i></span>' : '') +
     '</div>' +
   '</div>';
@@ -5120,9 +5122,10 @@ function lpBotTilesHtml(b){
 }
 function lpNowHtml(b){
   const quest = b.classQuest ? String(b.classQuest).toLowerCase().replace(/_/g, " ") : null;
-  return '<div class="lp-section"><h4>Now</h4>' + lpKvHtml([
-    ["Doing", lpActivity(b)], ["Goal", b.goal], ["Hunting ground", b.zone], ["Town", b.town], ["Class change", quest]
-  ]) + '</div>';
+  const kv = [["Doing", lpActivity(b)], ["Goal", b.goal], ["Hunting ground", b.zone], ["Town", b.town], ["Class change", quest]];
+  const mur = (typeof baiMurderer === "function") ? baiMurderer(b.name) : null;
+  if (mur) kv.splice(1, 0, ["Status", "MURDERER — clearing the location of players until death"]);
+  return '<div class="lp-section"><h4>Now</h4>' + lpKvHtml(kv) + '</div>';
 }
 function lpDecisionsHtml(b, max){
   const decisions = Array.isArray(b.decisions) ? b.decisions : [];
@@ -7564,6 +7567,16 @@ function baiBotStats(id){
   }
   const s = baiState.data && baiState.data.botStats;
   return s ? s[String(id)] || null : null;
+}
+/* M35 (owner request): murderer rampage status for a bot card — null when
+ * the bot is not rampaging or the dashboard export has not run. */
+function baiMurderer(name){
+  if (!baiState.data && !baiState._lpLoad){
+    baiState._lpLoad = true;
+    baiLoad().then(() => { baiState._lpLoad = false; if (typeof lpRenderView === "function") lpRenderView(); }).catch(() => { baiState._lpLoad = false; });
+  }
+  const m = baiState.data && baiState.data.murderers;
+  return m ? m[String(name)] || null : null;
 }
 function baiClan(id){
   const k = String(id == null ? "" : id);

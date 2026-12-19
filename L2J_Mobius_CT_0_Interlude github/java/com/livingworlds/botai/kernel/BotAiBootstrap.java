@@ -2155,6 +2155,12 @@ public final class BotAiBootstrap
 		 * arrival instead of feeding the ladder (Broilyr: 6 repicks / 15 min). */
 		private long _stuckStormStartMs;
 		private int _stuckStormCount;
+		/** M35 (owner request): karma after a PK makes a murderer — the only
+		 * goal is clearing the location of foreign players; nothing overrides
+		 * it and only the murderer's own death ends it (karma -> 0). */
+		private boolean _murderer;
+		private long _murderAscendMs;
+		private int _murderKills;
 		/** M10: hunt-travel watchdog — check cadence, last pos, stall strikes, GK cooldown. */
 		private long _huntTravelCheckMs;
 		private int[] _lastHuntTravelPos;
@@ -2310,6 +2316,16 @@ public final class BotAiBootstrap
 			final L0CombatFsm.Transition t = _l0.step(_id, buildStimulus(player));
 			if (t.state() != _lastState)
 			{
+				// M35: the rampage ends exactly here — the murderer's death
+				// zeroes karma on the spot and returns the bot to the normal
+				// target rotation.
+				if (_murderer && (t.state() == CombatState.DEAD) && (_lastState != CombatState.DEAD))
+				{
+					_murderer = false;
+					player.setKarma(0);
+					LOGGER.info("BotAi murderer: bot=" + player.getName() + " FELL after " + ((System.currentTimeMillis() - _murderAscendMs) / 1000L) + "s and " + _murderKills + " kill(s) — karma cleared, normal rotation");
+					_murderKills = 0;
+				}
 				event(_lastState == CombatState.DEAD ? null : transitionEvent(t.state()), 0);
 				if (BotAiConfig.ASSIST_SELF_TEST)
 				{
@@ -2467,9 +2483,18 @@ public final class BotAiBootstrap
 					// "just because" — one roll per minute window per party.
 					reason = ambushIfRolled(player, p);
 				}
+				// M35: the murderer attacks EVERY foreign player in reach — the
+				// purge goal outranks march protections, ambush economy and
+				// legality alike, and only death changes it.
+				if (_murderer)
+				{
+					reason = HostilityReason.MURDER;
+				}
 				candidates.add(new TargetFacts(p.getObjectId(), p.getLevel(), gearTierOf(p), classWeightOf(p), (int) player.calculateDistance2D(p), pct(p.getCurrentHp(), p.getMaxHp()), reason, false, p.getObjectId() == leaderTargetId, false));
 			});
-			if ((player.getParty() == null) && (partiesNear.size() >= BotAiConfig.PVP_SOLO_PRESSURE_PARTIES))
+			// M35: a murderer never holds fire — zerg evasion is a mood the
+			// rampage does not have.
+			if (!_murderer && (player.getParty() == null) && (partiesNear.size() >= BotAiConfig.PVP_SOLO_PRESSURE_PARTIES))
 			{
 				_soloPressureMs = System.currentTimeMillis();
 				candidates.clear();
@@ -2558,7 +2583,7 @@ public final class BotAiBootstrap
 			// clear the intended id must not restart the chain, and a one-tick
 			// glimpse must not reset it either — the chain only ends when the bot
 			// is fully disengaged (no id AND no pursuit latch) or the cap fires.
-			if ((_intendedTargetId != 0) || _pursuing)
+			if (!_murderer && ((_intendedTargetId != 0) || _pursuing))
 			{
 				if (_pursuitChainTargetId == 0L)
 				{
@@ -2599,7 +2624,9 @@ public final class BotAiBootstrap
 			}
 			final long elapsed = (_lastSeenAtMs == 0) ? Long.MAX_VALUE : (System.currentTimeMillis() - _lastSeenAtMs);
 			final int pursuitCap = com.livingworlds.botai.mind.TraitTuning.pursuitMaxSec(_profile);
-			final Pursuit.Verdict v = Pursuit.decide(false, _pursuing || (_lastSeenAtMs > 0), elapsed, pursuitCap);
+			// M35: a fleeing victim does not tire the murderer out — caps and
+			// break-offs are for mortals.
+			final Pursuit.Verdict v = _murderer ? Pursuit.Verdict.CONTINUE : Pursuit.decide(false, _pursuing || (_lastSeenAtMs > 0), elapsed, pursuitCap);
 			if ((v == Pursuit.Verdict.CONTINUE) && (_lastSeenPos != null))
 			{
 				if (!_pursuing)
@@ -2633,7 +2660,7 @@ public final class BotAiBootstrap
 			_focusAdopted = false;
 			// M28: during the post-break cooldown the bot acquires no new
 			// hostile — the goal layer finally gets a turn (farming, travel).
-			_intendedTargetId = ((ownBest != null) && (System.currentTimeMillis() >= _pursuitCooldownUntilMs)) ? ownBest.targetId() : 0;
+			_intendedTargetId = ((ownBest != null) && (_murderer || (System.currentTimeMillis() >= _pursuitCooldownUntilMs))) ? ownBest.targetId() : 0;
 			final long partyKey = partyKeyOf(player, _id);
 			if (partyKey == 0)
 			{
@@ -3013,6 +3040,13 @@ public final class BotAiBootstrap
 				onMyDeath(player);
 			}
 			_wasDead = deadNow;
+			// M35: a murderer has exactly one goal — clearing the location of
+			// foreign players. No farming, no travel, no ultimatums, no hunts:
+			// combat acquisition (MURDER reason) and pursuit do the rest.
+			if (_murderer)
+			{
+				return;
+			}
 			final boolean peaceful = (t.state() == CombatState.IDLE) || (t.state() == CombatState.PATROL);
 			final long now = System.currentTimeMillis();
 			// Owner 2026-12-18: a globally benched anchor disperses its crowd —
@@ -4208,6 +4242,21 @@ public final class BotAiBootstrap
 						LOGGER.info("BotAi kill: bot=" + player.getName() + " (id=" + _id + ", party=" + ((kp != null) && (kp.getLeader() != null) ? kp.getLeader().getObjectId() : 0) + ", at=" + player.getX() + "," + player.getY() + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((vp != null) && (vp.getLeader() != null) ? vp.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", victimFlag=" + target.getPvpFlag() + ", victimKarma=" + target.getKarma() + ", killerKarma=" + player.getKarma() + ")");
 						// M34: a slain victim closes every punitive hunt on it.
 						com.livingworlds.botai.social.ContestPunish.onKill(target.getObjectId());
+						// M35: karma from this PK ascends the killer into a
+						// murderer — logged as a world event; the l2admin card
+						// picks the status up through the dashboard exporter.
+						if (BotAiConfig.MURDERER_ENABLED && !_murderer && !player.isDead() && (player.getKarma() > 0))
+						{
+							_murderer = true;
+							_murderAscendMs = System.currentTimeMillis();
+							_murderKills = 0;
+							LOGGER.info("BotAi murderer: bot=" + player.getName() + " ASCENDS (karma=" + player.getKarma() + " after PK on " + target.getName() + ") — rampage until death");
+						}
+						else if (_murderer)
+						{
+							_murderKills++;
+							LOGGER.info("BotAi murderer: bot=" + player.getName() + " claims " + target.getName() + " (karma=" + player.getKarma() + ", kills=" + _murderKills + ")");
+						}
 					}
 						// meta carries the victim's flag state for the kill
 						// counters: 1 = innocent victim (a PK), 0 = flagged/karma fight

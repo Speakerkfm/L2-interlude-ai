@@ -207,6 +207,11 @@ public class BotAiConfig
 	public static int CONTEST_PURGE_ABORT_SEC = 300;
 	/** M34: after an aborted purge the same target is not re-hunted for this long. */
 	public static int CONTEST_PURGE_COOLDOWN_SEC = 600;
+
+	/** M35 (owner request): karma after a PK turns the killer into a murderer
+	 * whose only goal is clearing the location of players until its death
+	 * (death zeroes karma and ends the rampage). */
+	public static boolean MURDERER_ENABLED = true;
 	public static int CONTEST_WITHDRAW_BENCH_MIN = 10;
 	public static int CONTEST_WITHDRAW_BENCH_STRIKES = 3;
 	public static int CONTEST_WITHDRAW_MIGRATE = 3;
@@ -458,6 +463,7 @@ public class BotAiConfig
 		CONTEST_PUNISH_HUNT_MIN = r.getInt("contestPunishHuntMin", CONTEST_PUNISH_HUNT_MIN);
 		CONTEST_PURGE_ABORT_SEC = r.getInt("contestPurgeAbortSec", CONTEST_PURGE_ABORT_SEC);
 		CONTEST_PURGE_COOLDOWN_SEC = r.getInt("contestPurgeCooldownSec", CONTEST_PURGE_COOLDOWN_SEC);
+		MURDERER_ENABLED = r.getBoolean("murdererEnabled", MURDERER_ENABLED);
 		CONTEST_WITHDRAW_BENCH_MIN = r.getInt("contestWithdrawBenchMin", CONTEST_WITHDRAW_BENCH_MIN);
 		CONTEST_WITHDRAW_BENCH_STRIKES = r.getInt("contestWithdrawBenchStrikes", CONTEST_WITHDRAW_BENCH_STRIKES);
 		CONTEST_WITHDRAW_MIGRATE = r.getInt("contestWithdrawMigrate", CONTEST_WITHDRAW_MIGRATE);
