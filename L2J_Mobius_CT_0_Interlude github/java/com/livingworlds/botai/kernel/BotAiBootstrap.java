@@ -2307,6 +2307,15 @@ public final class BotAiBootstrap
 				{
 					reason = HostilityReason.NONE;
 				}
+				// M15 (Torgar gank 13:13:23): opportunistic picks also stay off
+				// the MEMBERS of a party currently fighting its boss — a 3-man
+				// ambush slew the hunt leader two minutes into the Karuta
+				// fight and the hunt dissolved without ever wiping. Meaningful
+				// reasons (grudge/war) still apply.
+				if (((reason == HostilityReason.AMBUSH) || (reason == HostilityReason.SPOT_CONTEST) || (reason == HostilityReason.PK_HUNT)) && _rbEngaged.contains(Long.valueOf(partyKeyOf(p, botIdOf(p)))))
+				{
+					reason = HostilityReason.NONE;
+				}
 				if (reason == HostilityReason.NONE)
 				{
 					// Wi 4.6 (§9.4): Ketra/Varka axis — opposing factions on
