@@ -201,6 +201,12 @@ public class BotAiConfig
 	public static double CONTEST_PUNISH_RATIO_MAX = 0.5;
 	public static double CONTEST_PUNISH_PROB = 0.2;
 	public static int CONTEST_PUNISH_HUNT_MIN = 10;
+
+	/** M34: a punitive hunt that killed nobody inside this window aborts and
+	 * cools the target down (parked PKs otherwise farm pursuers forever). */
+	public static int CONTEST_PURGE_ABORT_SEC = 300;
+	/** M34: after an aborted purge the same target is not re-hunted for this long. */
+	public static int CONTEST_PURGE_COOLDOWN_SEC = 600;
 	public static int CONTEST_WITHDRAW_BENCH_MIN = 10;
 	public static int CONTEST_WITHDRAW_BENCH_STRIKES = 3;
 	public static int CONTEST_WITHDRAW_MIGRATE = 3;
@@ -450,6 +456,8 @@ public class BotAiConfig
 		CONTEST_PUNISH_RATIO_MAX = r.getDouble("contestPunishRatioMax", CONTEST_PUNISH_RATIO_MAX);
 		CONTEST_PUNISH_PROB = r.getDouble("contestPunishProb", CONTEST_PUNISH_PROB);
 		CONTEST_PUNISH_HUNT_MIN = r.getInt("contestPunishHuntMin", CONTEST_PUNISH_HUNT_MIN);
+		CONTEST_PURGE_ABORT_SEC = r.getInt("contestPurgeAbortSec", CONTEST_PURGE_ABORT_SEC);
+		CONTEST_PURGE_COOLDOWN_SEC = r.getInt("contestPurgeCooldownSec", CONTEST_PURGE_COOLDOWN_SEC);
 		CONTEST_WITHDRAW_BENCH_MIN = r.getInt("contestWithdrawBenchMin", CONTEST_WITHDRAW_BENCH_MIN);
 		CONTEST_WITHDRAW_BENCH_STRIKES = r.getInt("contestWithdrawBenchStrikes", CONTEST_WITHDRAW_BENCH_STRIKES);
 		CONTEST_WITHDRAW_MIGRATE = r.getInt("contestWithdrawMigrate", CONTEST_WITHDRAW_MIGRATE);

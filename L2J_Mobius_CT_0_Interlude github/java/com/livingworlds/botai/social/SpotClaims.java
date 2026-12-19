@@ -54,6 +54,20 @@ public final class SpotClaims
 		return c != null && c.live(nowMs, ttlMs()) ? c : null;
 	}
 
+	/** M33: party keys currently holding a live farm-spot claim. */
+	public java.util.Set<Long> holderParties(long nowMs)
+	{
+		final java.util.Set<Long> out = new java.util.HashSet<>();
+		for (Claim c : _claims.values())
+		{
+			if (c.live(nowMs, ttlMs()))
+			{
+				out.add(Long.valueOf(c.partyKey()));
+			}
+		}
+		return out;
+	}
+
 	public boolean isOwner(String anchorKey, long partyKey, long nowMs)
 	{
 		final Claim c = claimOf(anchorKey, nowMs);

@@ -15,6 +15,8 @@ public class ContestPunishTest
 		BotAiConfig.CONTEST_PUNISH_RATIO_MAX = 0.5;
 		BotAiConfig.CONTEST_PUNISH_PROB = 0.25;
 		BotAiConfig.CONTEST_PUNISH_HUNT_MIN = 10;
+		BotAiConfig.CONTEST_PURGE_ABORT_SEC = 300;
+		BotAiConfig.CONTEST_PURGE_COOLDOWN_SEC = 600;
 		BotAiConfig.CONTEST_WITHDRAW_BENCH_MIN = 10;
 		BotAiConfig.CONTEST_WITHDRAW_BENCH_STRIKES = 3;
 		ContestPunish.clearForTest();
@@ -33,6 +35,20 @@ public class ContestPunishTest
 		check("wrong target does not", !ContestPunish.huntedBy(556L, 77L, t0 + 60_000));
 		check("hunt expires", !ContestPunish.huntedBy(555L, 77L, t0 + 10 * 60_000 + 1));
 
+		// M34: a purge that killed nobody aborts and cools the target down.
+		ContestPunish.clearForTest();
+		ContestPunish.hunt(77L, 556L, t0);
+		check("purge alive inside abort window", ContestPunish.huntedBy(556L, 77L, t0 + 299_000));
+		check("purge aborts with no kill", !ContestPunish.huntedBy(556L, 77L, t0 + 301_000));
+		ContestPunish.hunt(77L, 556L, t0 + 302_000); // cooldown blocks the reopen
+		check("cooldown blocks re-hunt", !ContestPunish.huntedBy(556L, 77L, t0 + 303_000));
+		ContestPunish.hunt(78L, 556L, t0 + 600_000); // cooldown is target-global
+		check("cooldown covers other holders too", !ContestPunish.huntedBy(556L, 78L, t0 + 601_000));
+		ContestPunish.hunt(77L, 557L, t0 + 600_000); // other targets unaffected
+		check("other target huntable", ContestPunish.huntedBy(557L, 77L, t0 + 601_000));
+		ContestPunish.onKill(557L);
+		check("kill closes the hunt", !ContestPunish.huntedBy(557L, 77L, t0 + 602_000));
+
 		// Location purge: an open hunt makes every foreign player on the hunted
 		// anchor a target for the holder party, until the window closes.
 		ContestPunish.clearForTest();
@@ -41,6 +57,11 @@ public class ContestPunishTest
 		check("other location is not purged", !ContestPunish.huntedHere("cruma-1", 77L, t0 + 60_000));
 		check("other party does not purge", !ContestPunish.huntedHere("ruins-of-agony-2", 78L, t0 + 60_000));
 		check("purge window closes", !ContestPunish.huntedHere("ruins-of-agony-2", 77L, t0 + 10 * 60_000 + 1));
+		ContestPunish.clearForTest();
+		ContestPunish.huntLocation(77L, "cruma-1", t0);
+		check("loc-purge aborts with no kill", !ContestPunish.huntedHere("cruma-1", 77L, t0 + 301_000));
+		ContestPunish.huntLocation(77L, "cruma-1", t0 + 302_000);
+		check("loc-purge cooldown blocks reopen", !ContestPunish.huntedHere("cruma-1", 77L, t0 + 303_000));
 
 		// Withdraw bench: 3 weak withdrawals inside the window bench the anchor for everyone.
 		ContestPunish.clearForTest();

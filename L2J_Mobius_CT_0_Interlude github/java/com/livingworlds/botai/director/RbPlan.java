@@ -167,10 +167,8 @@ public final class RbPlan
 	 * Idle parties inside the level band and the hunt radius around the boss,
 	 * nearest first, capped at {@code maxParties} per window (§9.2: 1–2).
 	 */
-	public static List<Long> pickParties(RbTarget rb, List<PartyRef> parties, int maxParties, int radius, int band)
+	public static List<Long> pickParties(RbTarget rb, List<PartyRef> parties, int maxParties, int radius, int band, java.util.Set<Long> holders)
 	{
-		// M18: a bigger party survives phantom cooling mid-fight and holds
-		// DPS on the boss — every extra member is worth 2k of distance.
 		record Cand(long key, long dist, int level, int members)
 		{
 			long value()
@@ -196,6 +194,14 @@ public final class RbPlan
 			// Owner 2026-12-18: a raid boss is not a solo/duo errand — Orinlin
 			// (solo, lv20) was assigned a lv25 RB and walked 35 min to a guaranteed wipe.
 			if (p.members() < BotAiConfig.RB_HUNT_MIN_MEMBERS)
+			{
+				continue;
+			}
+			// M33: a party holding a farm spot is not free labor — the hunt
+			// march never consolidates while the ultimatum stream keeps the
+			// members pinned (party 268474819 held cruma-tower-3 for a whole
+			// epic-29006 assignment: 57 re-join lines, zero departure).
+			if (holders.contains(Long.valueOf(p.partyKey())))
 			{
 				continue;
 			}

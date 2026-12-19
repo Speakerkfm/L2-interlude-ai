@@ -40,7 +40,7 @@ public class RbPlanTest
 		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(8, 33, -54300, 146300, -3700, true, 2));
 		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(9, 33, -54300, 146300, -3700, true, 3));
 
-		final var picked = com.livingworlds.botai.director.RbPlan.pickParties(rb, parties, 2, 30000, 7);
+		final var picked = com.livingworlds.botai.director.RbPlan.pickParties(rb, parties, 2, 30000, 7, java.util.Set.of());
 		check("band-and-radius", picked.contains(1L) && picked.contains(9L), "nearest eligible parties must fill the cap, got " + picked);
 		check("busy-excluded", !picked.contains(3L), "a busy party must not be assigned");
 		check("far-excluded", !picked.contains(4L), "a party beyond the hunt radius must not be assigned");
@@ -56,15 +56,17 @@ public class RbPlanTest
 		{
 			many.add(new com.livingworlds.botai.director.RbPlan.PartyRef(k, 35, -54000, 146000, -3700, true, 6));
 		}
-		check("cap-two", com.livingworlds.botai.director.RbPlan.pickParties(rb, many, 2, 30000, 7).size() == 2, "max 2 parties per boss window");
-		check("cap-config", com.livingworlds.botai.director.RbPlan.pickParties(rb, many, 1, 30000, 7).size() == 1, "cap honours the config");
+		check("cap-two", com.livingworlds.botai.director.RbPlan.pickParties(rb, many, 2, 30000, 7, java.util.Set.of()).size() == 2, "max 2 parties per boss window");
+		check("cap-config", com.livingworlds.botai.director.RbPlan.pickParties(rb, many, 1, 30000, 7, java.util.Set.of()).size() == 1, "cap honours the config");
+		// M33: a party holding a farm spot is not hunt labor.
+		check("holder-excluded", com.livingworlds.botai.director.RbPlan.pickParties(rb, many, 2, 30000, 7, java.util.Set.of(10L, 11L)).stream().noneMatch(k -> k == 10L || k == 11L), "spot holders must not be assigned hunts");
 
 		// M18: a bigger party is worth 2k of distance per extra member — it
 		// survives phantom cooling mid-fight and holds DPS on the boss.
 		final java.util.List<com.livingworlds.botai.director.RbPlan.PartyRef> sized = new java.util.ArrayList<>();
 		sized.add(new com.livingworlds.botai.director.RbPlan.PartyRef(21, 35, -54100, 146100, -3700, true, 3)); // 1200 away
 		sized.add(new com.livingworlds.botai.director.RbPlan.PartyRef(22, 35, -57000, 149000, -3700, true, 9)); // ~4900 away
-		final var sizedPick = com.livingworlds.botai.director.RbPlan.pickParties(rb, sized, 1, 30000, 7);
+		final var sizedPick = com.livingworlds.botai.director.RbPlan.pickParties(rb, sized, 1, 30000, 7, java.util.Set.of());
 		check("m18-big-party-preferred", sizedPick.size() == 1 && sizedPick.get(0) == 22L, "9 members at 4.9k beat 3 members at 1.2k (value = dist - 2k*members), got " + sizedPick);
 
 		// cooldown: a party finishing a hunt must wait rbHuntCooldownMin

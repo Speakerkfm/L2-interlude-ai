@@ -20,10 +20,14 @@ import com.livingworlds.botai.config.BotAiConfig;
  */
 public final class ContestPunish
 {
-	/** holder party key -> (target bot id -> hunt expiry ms). */
-	private static final ConcurrentHashMap<Long, ConcurrentHashMap<Long, Long>> HUNTS = new ConcurrentHashMap<>();
-	/** holder party key -> (hunted anchor -> purge expiry ms). */
-	private static final ConcurrentHashMap<Long, ConcurrentHashMap<String, Long>> LOCATION_HUNTS = new ConcurrentHashMap<>();
+	/** holder party key -> (target bot id -> {hunt expiry ms, started ms}). */
+	private static final ConcurrentHashMap<Long, ConcurrentHashMap<Long, long[]>> HUNTS = new ConcurrentHashMap<>();
+	/** holder party key -> (hunted anchor -> {purge expiry ms, started ms}). */
+	private static final ConcurrentHashMap<Long, ConcurrentHashMap<String, long[]>> LOCATION_HUNTS = new ConcurrentHashMap<>();
+	/** M34: target bot id -> no-new-hunt-until ms (a purge that killed nobody). */
+	private static final ConcurrentHashMap<Long, Long> TARGET_COOLDOWN = new ConcurrentHashMap<>();
+	/** M34: "party|anchor" -> no-new-purge-until ms. */
+	private static final ConcurrentHashMap<String, Long> LOCATION_COOLDOWN = new ConcurrentHashMap<>();
 
 	/** anchor -> timestamps of recent weak withdrawals. */
 	private static final ConcurrentHashMap<String, java.util.ArrayDeque<Long>> WITHDRAWALS = new ConcurrentHashMap<>();
@@ -51,19 +55,57 @@ public final class ContestPunish
 
 	public static void hunt(long holderPartyKey, long targetBotId, long nowMs)
 	{
-		HUNTS.computeIfAbsent(holderPartyKey, k -> new ConcurrentHashMap<>()).put(targetBotId, nowMs + BotAiConfig.CONTEST_PUNISH_HUNT_MIN * 60_000L);
+		// M34: an aborted purge (no kill inside the abort window) cools the
+		// same target down — otherwise the demand->withdraw->punish cycle
+		// reopens an identical hunt every few minutes forever (Pyrielis & co
+		// chased the parked PK Uldil for 15+ minutes across three parties).
+		final Long cd = TARGET_COOLDOWN.get(targetBotId);
+		if ((cd != null) && (nowMs < cd.longValue()))
+		{
+			return;
+		}
+		HUNTS.computeIfAbsent(holderPartyKey, k -> new ConcurrentHashMap<>()).put(targetBotId, new long[]
+		{
+			nowMs + BotAiConfig.CONTEST_PUNISH_HUNT_MIN * 60_000L, nowMs
+		});
 	}
 
 	/** @return the holder party still hunts this target (window open). */
 	public static boolean huntedBy(long targetBotId, long holderPartyKey, long nowMs)
 	{
-		final ConcurrentHashMap<Long, Long> targets = HUNTS.get(holderPartyKey);
+		final ConcurrentHashMap<Long, long[]> targets = HUNTS.get(holderPartyKey);
 		if (targets == null)
 		{
 			return false;
 		}
-		final Long until = targets.get(targetBotId);
-		return (until != null) && (nowMs < until);
+		final long[] win = targets.get(targetBotId);
+		if (win == null)
+		{
+			return false;
+		}
+		if (nowMs >= win[0])
+		{
+			targets.remove(targetBotId); // expired
+			return false;
+		}
+		if ((nowMs - win[1]) >= BotAiConfig.CONTEST_PURGE_ABORT_SEC * 1000L)
+		{
+			// M34: purge going nowhere — abort and cool the target down.
+			targets.remove(targetBotId);
+			TARGET_COOLDOWN.put(targetBotId, Long.valueOf(nowMs + BotAiConfig.CONTEST_PURGE_COOLDOWN_SEC * 1000L));
+			return false;
+		}
+		return true;
+	}
+
+	/** M34: the victim died — every hunt on it closes as a success. */
+	public static void onKill(long victimBotId)
+	{
+		for (ConcurrentHashMap<Long, long[]> targets : HUNTS.values())
+		{
+			targets.remove(victimBotId);
+		}
+		TARGET_COOLDOWN.remove(victimBotId);
 	}
 
 	/**
@@ -72,19 +114,44 @@ public final class ContestPunish
 	 */
 	public static void huntLocation(long holderPartyKey, String anchor, long nowMs)
 	{
-		LOCATION_HUNTS.computeIfAbsent(holderPartyKey, k -> new ConcurrentHashMap<>()).put(anchor, nowMs + BotAiConfig.CONTEST_PUNISH_HUNT_MIN * 60_000L);
+		final String cdKey = holderPartyKey + "|" + anchor;
+		final Long cd = LOCATION_COOLDOWN.get(cdKey);
+		if ((cd != null) && (nowMs < cd.longValue()))
+		{
+			return;
+		}
+		LOCATION_HUNTS.computeIfAbsent(holderPartyKey, k -> new ConcurrentHashMap<>()).put(anchor, new long[]
+		{
+			nowMs + BotAiConfig.CONTEST_PUNISH_HUNT_MIN * 60_000L, nowMs
+		});
 	}
 
 	/** @return the holder party is purging this location right now. */
 	public static boolean huntedHere(String anchor, long holderPartyKey, long nowMs)
 	{
-		final ConcurrentHashMap<String, Long> hunts = LOCATION_HUNTS.get(holderPartyKey);
+		final ConcurrentHashMap<String, long[]> hunts = LOCATION_HUNTS.get(holderPartyKey);
 		if (hunts == null)
 		{
 			return false;
 		}
-		final Long until = hunts.get(anchor);
-		return (until != null) && (nowMs < until);
+		final long[] win = hunts.get(anchor);
+		if (win == null)
+		{
+			return false;
+		}
+		if (nowMs >= win[0])
+		{
+			hunts.remove(anchor); // expired
+			return false;
+		}
+		if ((nowMs - win[1]) >= BotAiConfig.CONTEST_PURGE_ABORT_SEC * 1000L)
+		{
+			// M34: location purge going nowhere — abort and cool down.
+			hunts.remove(anchor);
+			LOCATION_COOLDOWN.put(holderPartyKey + "|" + anchor, Long.valueOf(nowMs + BotAiConfig.CONTEST_PURGE_COOLDOWN_SEC * 1000L));
+			return false;
+		}
+		return true;
 	}
 
 	public static void withdrawStrike(String anchor, long nowMs)
@@ -118,5 +185,7 @@ public final class ContestPunish
 		LOCATION_HUNTS.clear();
 		WITHDRAWALS.clear();
 		BENCHED_UNTIL.clear();
+		TARGET_COOLDOWN.clear();
+		LOCATION_COOLDOWN.clear();
 	}
 }

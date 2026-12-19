@@ -71,6 +71,10 @@ public final class BotAiBootstrap
 	{
 	}
 	private static final java.util.Map<Long, Hunt> _hunts = new java.util.concurrent.ConcurrentHashMap<>();
+	/** M33: recruit objectId -> consecutive silent joinParty failures. */
+	private static final java.util.Map<Long, Integer> _rejoinFailCount = new java.util.concurrent.ConcurrentHashMap<>();
+	/** M33: recruit objectId -> retry-after ms (3 silent failures = 5min backoff). */
+	private static final java.util.Map<Long, Long> _rejoinFailUntil = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final java.util.Map<Long, Long> _rbLastEnd = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final java.util.Map<String, Long> _rbBenched = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final java.util.Set<Long> _rbEngaged = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
@@ -748,13 +752,37 @@ public final class BotAiBootstrap
 							}
 							for (Long rid : com.livingworlds.botai.director.RbPlan.stabilizeRecruits(hunt.members(), current, online, elsewhere, 2))
 							{
+								// M33: a recruit that silently failed to join three
+								// times is left alone for a while.
+								final Long failUntil = _rejoinFailUntil.get(rid);
+								if ((failUntil != null) && (now < failUntil.longValue()))
+								{
+									continue;
+								}
 								for (Map.Entry<Long, Player> re : hotBots().entrySet())
 								{
 									final Player rp = re.getValue();
 									if ((rp != null) && (rp.getObjectId() == rid.longValue()) && (rp.getParty() == null))
 									{
 										rp.joinParty(carry);
-										LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " re-joins " + rp.getName() + " for " + hunt.anchorKey());
+										if (rp.getParty() == carry)
+										{
+											_rejoinFailCount.remove(rid);
+											LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " re-joins " + rp.getName() + " for " + hunt.anchorKey());
+										}
+										else
+										{
+											// M33: joinParty is void — verify the outcome.
+											// The unconditional log claimed 57 re-joins for
+											// party 268474819 while nothing ever changed.
+											final int fails = _rejoinFailCount.merge(rid, Integer.valueOf(1), Integer::sum);
+											if (fails >= 3)
+											{
+												_rejoinFailCount.remove(rid);
+												_rejoinFailUntil.put(rid, Long.valueOf(now + 300_000L));
+												LOGGER.warning("BotAi rb-hunt: party=" + a.getKey() + " recruit " + rp.getName() + " failed to re-join x3 for " + hunt.anchorKey() + " — backing off 5min");
+											}
+										}
 										break;
 									}
 								}
@@ -943,7 +971,7 @@ public final class BotAiBootstrap
 					}
 					free.add(r.getValue());
 				}
-				final var picked = com.livingworlds.botai.director.RbPlan.pickParties(target, free, cap - (int) assignedHere, radius, 7);
+				final var picked = com.livingworlds.botai.director.RbPlan.pickParties(target, free, cap - (int) assignedHere, radius, 7, _claims.holderParties(now));
 				for (Long pk : picked)
 				{
 					// M5: snapshot the member ids — parties reshuffle, the hunt
@@ -4178,6 +4206,8 @@ public final class BotAiBootstrap
 						final Party kp = player.getParty();
 						final Party vp = target.getParty();
 						LOGGER.info("BotAi kill: bot=" + player.getName() + " (id=" + _id + ", party=" + ((kp != null) && (kp.getLeader() != null) ? kp.getLeader().getObjectId() : 0) + ", at=" + player.getX() + "," + player.getY() + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((vp != null) && (vp.getLeader() != null) ? vp.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", victimFlag=" + target.getPvpFlag() + ", victimKarma=" + target.getKarma() + ", killerKarma=" + player.getKarma() + ")");
+						// M34: a slain victim closes every punitive hunt on it.
+						com.livingworlds.botai.social.ContestPunish.onKill(target.getObjectId());
 					}
 						// meta carries the victim's flag state for the kill
 						// counters: 1 = innocent victim (a PK), 0 = flagged/karma fight
