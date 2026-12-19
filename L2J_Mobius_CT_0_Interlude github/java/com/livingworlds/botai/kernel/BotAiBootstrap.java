@@ -2106,6 +2106,8 @@ public final class BotAiBootstrap
 		private long _lastHuntGkMs;
 		/** M21: hunt cell the engine's full-leg MOVE_TO was last issued for. */
 		private int[] _lastFullLeg;
+		/** M22a: when the full-leg intention was last issued (throttle). */
+		private long _lastFullLegMs;
 
 		private boolean anchorBad(String anchor, long nowMs)
 		{
@@ -3066,13 +3068,18 @@ public final class BotAiBootstrap
 					// the M10 stall watchdog still guards this mode.
 					if (rbDist <= 10_000)
 					{
+						// M22a: re-issuing MOVE_TO every tick while the bot
+						// stands restarts the A* before it yields a path —
+						// Belras sat 6718 units out for 241s at exactly 0 u/s.
+						// Re-issue at most every 10s unless the boss moved.
 						final boolean sameLeg = (_lastFullLeg != null) && (Math.abs(_lastFullLeg[0] - hunt.x()) + Math.abs(_lastFullLeg[1] - hunt.y()) < 500);
-						if (!sameLeg || !player.isMoving())
+						if (!sameLeg || (!player.isMoving() && ((now - _lastFullLegMs) > 10_000L)))
 						{
 							_lastFullLeg = new int[]
 							{
 								hunt.x(), hunt.y(), hunt.z()
 							};
+							_lastFullLegMs = now;
 							player.getAI().setIntention(Intention.MOVE_TO, new Location(hunt.x(), hunt.y(), hunt.z()));
 						}
 						return;
