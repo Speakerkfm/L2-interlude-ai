@@ -80,6 +80,13 @@ public class BotAiConfig
 	public static int AVENGE_GRUDGE_MIN = 3;
 	/** Wi 2.6 (§9.1): occupancy penalty per bot already on the anchor. */
 	public static double SPOT_COMPETITION_WEIGHT = 0.05;
+	/** M26a: distance cost of a farm anchor, per 10k units — makes cross-map
+	 * repicks pay (80k hop costs 8 x weight) so occupancy rebalance pushes
+	 * bots to the next-nearest zone, not across the world. */
+	public static double SPOT_DISTANCE_WEIGHT = 1.0;
+	/** M26b: farm travel below this range walks on the engine's A* even with
+	 * no straight line; only longer relocations may GK. */
+	public static int TRAVEL_WALK_MAX = 25000;
 
 	// E.1 Ticks and performance (§5)
 	public static int SHARD_COUNT = 8;
@@ -331,6 +338,8 @@ public class BotAiConfig
 		TRADE_INVENTORY_PCT = r.getInt("tradeInventoryPct", TRADE_INVENTORY_PCT);
 		AVENGE_GRUDGE_MIN = r.getInt("avengeGrudgeMin", AVENGE_GRUDGE_MIN);
 		SPOT_COMPETITION_WEIGHT = r.getDouble("spotCompetitionWeight", SPOT_COMPETITION_WEIGHT);
+		SPOT_DISTANCE_WEIGHT = r.getDouble("spotDistanceWeight", SPOT_DISTANCE_WEIGHT);
+		TRAVEL_WALK_MAX = r.getInt("travelWalkMax", TRAVEL_WALK_MAX);
 		ZONE_RADIUS = r.getInt("zoneRadius", ZONE_RADIUS);
 		PRESENCE_TTL_SEC = r.getInt("presenceTtlSec", PRESENCE_TTL_SEC);
 		INTEL_DELAY_SEC = r.getInt("intelDelaySec", INTEL_DELAY_SEC);

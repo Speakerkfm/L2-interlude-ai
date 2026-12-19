@@ -3376,7 +3376,17 @@ public final class BotAiBootstrap
 					{
 						final String bad = _anchor.name();
 						final double dist = java.lang.Math.hypot(_anchor.x() - player.getX(), _anchor.y() - player.getY());
-						if (BotAiConfig.TRAVEL_GK && (dist > 15000) && ((now - _lastGkMs) > 60_000L))
+						// M26b: mid-range destinations walk on the engine's A*
+						// (curves around obstacles; the stuck detector escalates
+						// if it truly can't). Only long relocations may GK.
+						if (dist <= BotAiConfig.TRAVEL_WALK_MAX)
+						{
+							// M26b: no straight line, but the engine's A* curves
+							// around obstacles; the stuck detector escalates to
+							// nudge/repick if it truly can't.
+							player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, dest));
+						}
+						else if (BotAiConfig.TRAVEL_GK && ((now - _lastGkMs) > 60_000L))
 						{
 							// Wi 5.6: try a learned route through the anchor graph
 							// first — a proven multi-hop walk beats a GK jump and
@@ -3416,11 +3426,13 @@ public final class BotAiBootstrap
 							LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps to " + bad + " (" + (long) dist + " units, no foot path)");
 							return;
 						}
-						if (BotAiConfig.TRAVEL_GK && (dist > 15000))
+						else if (BotAiConfig.TRAVEL_GK)
 						{
-							return; // within GK cooldown: wait it out, no bench strike
+							return; // GK range, within cooldown: wait it out, no bench strike
 						}
-						// D5: a fresh repick needs its walk window.
+						else
+						{
+							// D5: a fresh repick needs its walk window.
 						if ((now - _failRepickMs) < 5_000L)
 						{
 							return;
@@ -3439,6 +3451,7 @@ public final class BotAiBootstrap
 							// we stand instead of grinding the wall forever.
 							LOGGER.info("BotAi travel: bot=" + player.getName() + " cannot path to " + bad + " and no alternative — farming in place");
 							farmNearestMonster(player);
+						}
 						}
 					}
 					else

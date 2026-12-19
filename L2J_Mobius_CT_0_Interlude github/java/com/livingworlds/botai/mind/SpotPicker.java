@@ -34,7 +34,9 @@ public final class SpotPicker
 			final int load = competition.getOrDefault(a.name(), 0);
 			double score = a.weight() - (load * BotAiConfig.SPOT_COMPETITION_WEIGHT);
 			final int dist = distance(fromX, fromY, fromZ, a.x(), a.y(), a.z());
-			score -= (dist / 100_000.0); // ~0.01 per km: mild tie-break only
+			// M26a: distance is a real cost (per 10k units) — a cross-map hop
+			// must be forced by crowding/level, not win a coin flip.
+			score -= (dist / 10_000.0) * BotAiConfig.SPOT_DISTANCE_WEIGHT;
 			if ((best == null) || (score > bestScore) || ((score == bestScore) && tie(a, best, fromX, fromY, fromZ)))
 			{
 				best = a;
