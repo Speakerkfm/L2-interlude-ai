@@ -113,6 +113,13 @@ public final class BotAiBootstrap
 	private static java.util.List<Integer> _standClanIds = java.util.List.of();
 	/** Wi 2.6: zone anchors from data/botai/zone-anchors.json (empty without the file). */
 	private static final java.util.List<com.livingworlds.botai.mind.Anchor> _anchors = new java.util.ArrayList<>();
+	/** M29: every anchor incl. approach-only waypoints — routing and nearest
+	 * resolution need them, the farm pool must not offer them. */
+	private static final java.util.List<com.livingworlds.botai.mind.Anchor> _allAnchors = new java.util.ArrayList<>();
+	/** M29: deep lair waypoints are epic-approach aids, not farm spots — the
+	 * repick ladder GK'd farmers INTO the Queen Ant lair (Draethdil 81k jump,
+	 * dist=0 on her cell, then eaten). */
+	private static final java.util.Set<String> NON_FARM_ANCHORS = java.util.Set.of("ant-nest-4");
  
 	private static com.livingworlds.botai.director.GeoLearned _geoLearned;
 	private static com.livingworlds.botai.director.GeoRouter _geoRouter;
@@ -144,7 +151,12 @@ public final class BotAiBootstrap
 					{
 						continue;
 					}
-					_anchors.add(new com.livingworlds.botai.mind.Anchor(f[0], Integer.parseInt(f[1]), Integer.parseInt(f[2]), Double.parseDouble(f[3]), Integer.parseInt(f[4]), Integer.parseInt(f[5]), Integer.parseInt(f[6])));
+					final com.livingworlds.botai.mind.Anchor a = new com.livingworlds.botai.mind.Anchor(f[0], Integer.parseInt(f[1]), Integer.parseInt(f[2]), Double.parseDouble(f[3]), Integer.parseInt(f[4]), Integer.parseInt(f[5]), Integer.parseInt(f[6]));
+					_allAnchors.add(a);
+					if (!NON_FARM_ANCHORS.contains(f[0]))
+					{
+						_anchors.add(a);
+					}
 				}
 			}
 			catch (Throwable t)
@@ -177,7 +189,7 @@ public final class BotAiBootstrap
 				_geoLearnedFile = learnedFile;
 				_geoLearned.load(learnedFile);
 				final java.util.List<com.livingworlds.botai.director.GeoLearned.Anchor> routing = new java.util.ArrayList<>();
-				for (com.livingworlds.botai.mind.Anchor a : _anchors)
+				for (com.livingworlds.botai.mind.Anchor a : _allAnchors)
 				{
 					routing.add(new com.livingworlds.botai.director.GeoLearned.Anchor(a.name(), a.x(), a.y(), 0));
 				}
@@ -1074,7 +1086,7 @@ public final class BotAiBootstrap
 	{
 		String best = null;
 		long bestD = Long.MAX_VALUE;
-		for (com.livingworlds.botai.mind.Anchor a : _anchors)
+		for (com.livingworlds.botai.mind.Anchor a : _allAnchors)
 		{
 			final long d = (long) java.lang.Math.hypot(a.x() - x, a.y() - y);
 			if (d < bestD)
@@ -1088,7 +1100,7 @@ public final class BotAiBootstrap
 
 	private static com.livingworlds.botai.mind.Anchor anchorByName(String name)
 	{
-		for (com.livingworlds.botai.mind.Anchor a : _anchors)
+		for (com.livingworlds.botai.mind.Anchor a : _allAnchors)
 		{
 			if (a.name().equals(name))
 			{
