@@ -2523,26 +2523,31 @@ public final class BotAiBootstrap
 		{
 			final long nowMs = System.currentTimeMillis();
 			final boolean visible = (best != null) && (best.targetId() == _intendedTargetId);
-			// M30: a flickering target refreshes the sighting clock forever —
+			// M30/M32: a flickering target refreshes the sighting clock forever —
 			// budget the whole chain and force the break-off path (with its
-			// M28 cooldown) when it runs out.
-			if (_intendedTargetId != 0)
+			// M28 cooldown) when it runs out. M32 closes the escape found by the
+			// 25-bot slice (Ithis: 155 pursue lines, zero caps): focus ticks that
+			// clear the intended id must not restart the chain, and a one-tick
+			// glimpse must not reset it either — the chain only ends when the bot
+			// is fully disengaged (no id AND no pursuit latch) or the cap fires.
+			if ((_intendedTargetId != 0) || _pursuing)
 			{
-				if (_intendedTargetId != _pursuitChainTargetId)
+				if (_pursuitChainTargetId == 0L)
 				{
-					_pursuitChainTargetId = _intendedTargetId;
+					_pursuitChainTargetId = (_intendedTargetId != 0) ? _intendedTargetId : -1L;
 					_pursuitChainStartMs = nowMs;
 				}
 				else if ((nowMs - _pursuitChainStartMs) > BotAiConfig.PURSUIT_CHAIN_MAX_MS)
 				{
+					final long capTarget = _pursuitChainTargetId;
 					_pursuing = false;
 					_pursuitLogged = false;
 					_pursuitCooldownUntilMs = nowMs + BotAiConfig.PURSUIT_COOLDOWN_MS;
-					LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " broke off (chain cap " + (BotAiConfig.PURSUIT_CHAIN_MAX_MS / 1000) + "s, cooldown " + (BotAiConfig.PURSUIT_COOLDOWN_MS / 1000) + "s)");
-					event(com.livingworlds.botai.events.BotEventType.PURSUE_BREAK, _intendedTargetId);
+					LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + capTarget + " broke off (chain cap " + (BotAiConfig.PURSUIT_CHAIN_MAX_MS / 1000) + "s, cooldown " + (BotAiConfig.PURSUIT_COOLDOWN_MS / 1000) + "s)");
+					event(com.livingworlds.botai.events.BotEventType.PURSUE_BREAK, capTarget > 0 ? capTarget : 0);
 					_intendedTargetId = 0;
 					_attackedTargetId = 0;
-					_pursuitChainTargetId = 0;
+					_pursuitChainTargetId = 0L;
 					return;
 				}
 			}
