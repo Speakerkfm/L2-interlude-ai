@@ -144,6 +144,11 @@ public class RbPlanTest
 		check("m13-cap", com.livingworlds.botai.director.RbPlan.stabilizeRecruits(snap13, new java.util.HashSet<>(), online, busyElsewhere, 2).size() == 2, "the recruit cap holds");
 		check("m13-none", com.livingworlds.botai.director.RbPlan.stabilizeRecruits(snap13, snap13, online, busyElsewhere, 2).isEmpty(), "a full party recruits nobody");
 
+		// M25: orbit detector — Lyrdoth hovered 12 min at ~1544 (gate 1500).
+		check("m25-orbit-stale", com.livingworlds.botai.director.RbPlan.distanceProgressStale(45_000L, 1544, 1500), "a 45s-old best distance beyond attack range is an orbit");
+		check("m25-orbit-young", !com.livingworlds.botai.director.RbPlan.distanceProgressStale(10_000L, 1544, 1500), "a young best distance gets its window");
+		check("m25-orbit-inrange", !com.livingworlds.botai.director.RbPlan.distanceProgressStale(45_000L, 1400, 1500), "within attack range the attack branch owns the bot");
+
 		System.out.println(_failures == 0 ? "RbPlanTest OK (0 failures)" : "RbPlanTest FAILED (" + _failures + ")");
 		if (_failures > 0)
 		{

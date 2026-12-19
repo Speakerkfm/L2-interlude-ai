@@ -2108,6 +2108,10 @@ public final class BotAiBootstrap
 		private int[] _lastFullLeg;
 		/** M22a: when the full-leg intention was last issued (throttle). */
 		private long _lastFullLegMs;
+		/** M25: best (smallest) distance-to-boss seen for the current hunt and
+		 * when it was last improved — the orbit detector's memory. */
+		private int _bestRbDist = Integer.MAX_VALUE;
+		private long _bestRbDistMs;
 
 		private boolean anchorBad(String anchor, long nowMs)
 		{
@@ -3002,6 +3006,20 @@ public final class BotAiBootstrap
 					if ((now - _huntTravelCheckMs) >= 3_000L)
 					{
 						_huntTravelCheckMs = now;
+						// M25 (Lyrdoth: 12 min hovering at 1544 with the attack
+						// gate at 1500): track distance-to-boss progress — an
+						// orbiting carrier keeps its coordinates moving so the
+						// delta check never fires, but the radius never shrinks.
+						if (rbDist < (_bestRbDist - 200))
+						{
+							_bestRbDist = rbDist;
+							_bestRbDistMs = now;
+						}
+						else if (_bestRbDist == Integer.MAX_VALUE)
+						{
+							_bestRbDist = rbDist;
+							_bestRbDistMs = now;
+						}
 						final boolean pathable = org.l2jmobius.gameserver.geoengine.GeoEngine.getInstance().canMoveToTarget(player, new Location(hunt.x(), hunt.y(), hunt.z()));
 						final boolean stalled = (_lastHuntTravelPos != null) && (Math.abs(player.getX() - _lastHuntTravelPos[0]) + Math.abs(player.getY() - _lastHuntTravelPos[1]) < 150);
 						_lastHuntTravelPos = new int[]
@@ -3020,11 +3038,13 @@ public final class BotAiBootstrap
 						// canMoveToTarget check lies (tunnels) — trust only the
 						// real no-progress watchdog there; far range keeps the
 						// pre-check.
-						if (((_huntStallStrikes >= 2) || (!pathable && (rbDist > 10_000))) && ((now - _lastHuntGkMs) > 60_000L))
+						if (((_huntStallStrikes >= 2) || (!pathable && (rbDist > 10_000)) || com.livingworlds.botai.director.RbPlan.distanceProgressStale(now - _bestRbDistMs, rbDist, 1500)) && ((now - _lastHuntGkMs) > 60_000L))
 						{
 							_lastHuntGkMs = now;
 							_huntStallStrikes = 0;
 							_lastHuntTravelPos = null;
+							_bestRbDist = Integer.MAX_VALUE;
+							_bestRbDistMs = 0L;
 							// M14 (Aelvenvyn cycle): an 1800-short landing with the
 							// boss's Z is an invalid cell for isolated bosses — the
 							// engine relocated him 26k away and the GK looped. The

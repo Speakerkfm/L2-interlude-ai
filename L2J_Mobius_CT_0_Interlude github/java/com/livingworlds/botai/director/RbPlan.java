@@ -120,6 +120,15 @@ public final class RbPlan
 		}
 		return recruits;
 	}
+	/** M25: hunt carriers can orbit an obstacle at a constant radius — the
+	 * coordinate-delta stall check never fires because the bot keeps moving.
+	 * Distance-to-boss progress is the honest signal: if the best distance
+	 * seen hasn't improved within the window, the march is going nowhere. */
+	public static boolean distanceProgressStale(final long bestDistAgeMs, final int rbDist, final int attackRange)
+	{
+		return (bestDistAgeMs > 30_000L) && (rbDist > attackRange);
+	}
+
 	/**
 	 * D4 (2026-12-18, 0-rb-kill root): the engine phantom AI never casts on
 	 * raid bosses (0 skill uses journal-wide), and physical swings alone do
