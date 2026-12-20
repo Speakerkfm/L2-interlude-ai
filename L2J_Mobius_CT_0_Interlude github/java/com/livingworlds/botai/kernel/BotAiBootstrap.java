@@ -954,6 +954,31 @@ public final class BotAiBootstrap
 				{
 					continue;
 				}
+				// M36: a boss camped in a foreign zerg grinds hunt parties down
+				// before the DPS race is won — park it for this window.
+				final java.util.Set<Long> foreign = new java.util.HashSet<>();
+				for (Map.Entry<Long, Player> fe : hotBots().entrySet())
+				{
+					final Player fp = fe.getValue();
+					if ((fp == null) || !fp.isOnline() || fp.isDead())
+					{
+						continue;
+					}
+					final long dx = fp.getX() - ((Integer) t[4]).intValue();
+					final long dy = fp.getY() - ((Integer) t[5]).intValue();
+					if ((dx * dx + dy * dy) < 16_000_000L) // 4000 units
+					{
+						final long fpk = LivingBotAdapter.partyKeyOf(fp, fe.getKey());
+						if ((fpk != 0) && !_hunts.containsKey(fpk))
+						{
+							foreign.add(Long.valueOf(fpk));
+						}
+					}
+				}
+				if (com.livingworlds.botai.director.RbPlan.zergBlocked(foreign.size(), BotAiConfig.RB_ZERG_PARTIES))
+				{
+					continue;
+				}
 				final int cap = epic ? BotAiConfig.EPIC_MAX_PARTIES : BotAiConfig.RB_HUNT_MAX_PARTIES;
 				final int radius = epic ? BotAiConfig.EPIC_HUNT_RADIUS : BotAiConfig.RB_HUNT_RADIUS;
 				long assignedHere = _hunts.values().stream().filter(h -> h.bossId() == bossId).count();

@@ -61,6 +61,10 @@ public class RbPlanTest
 		// M33: a party holding a farm spot is not hunt labor.
 		check("holder-excluded", com.livingworlds.botai.director.RbPlan.pickParties(rb, many, 2, 30000, 7, java.util.Set.of(10L, 11L)).stream().noneMatch(k -> k == 10L || k == 11L), "spot holders must not be assigned hunts");
 
+		// M36: a boss camped by a foreign zerg is parked for the window.
+		check("zerg-blocks-boss", com.livingworlds.botai.director.RbPlan.zergBlocked(5, 5), "5 foreign parties at the limit block the boss");
+		check("quiet-boss-assignable", !com.livingworlds.botai.director.RbPlan.zergBlocked(4, 5), "4 foreign parties is still huntable");
+
 		// M18: a bigger party is worth 2k of distance per extra member — it
 		// survives phantom cooling mid-fight and holds DPS on the boss.
 		final java.util.List<com.livingworlds.botai.director.RbPlan.PartyRef> sized = new java.util.ArrayList<>();

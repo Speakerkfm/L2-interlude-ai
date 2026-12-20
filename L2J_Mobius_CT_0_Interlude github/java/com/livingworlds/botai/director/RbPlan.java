@@ -164,6 +164,19 @@ public final class RbPlan
 	}
 
 	/**
+	 * M36 (owner request 2026-12-20): a boss standing in a crowd is a party
+	 * grinder, not a target. Carnamakos camps inside the cruma contest zerg
+	 * (10-18 parties): hunt parties walked in, got pulled apart by the war
+	 * and thinned ("thinned, hunt eagerly migrated" x3 in 5 min, 9 engages,
+	 * 0 kills overnight). Foreign parties near the live boss above the limit
+	 * park the boss for this window.
+	 */
+	public static boolean zergBlocked(int foreignPartiesNear, int limit)
+	{
+		return foreignPartiesNear >= limit;
+	}
+
+	/**
 	 * Idle parties inside the level band and the hunt radius around the boss,
 	 * nearest first, capped at {@code maxParties} per window (§9.2: 1–2).
 	 */
