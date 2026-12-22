@@ -1,0 +1,5 @@
+{
+	"line": 88.5,
+	"branch": 77.0,
+	"note": "botai line/branch coverage of the standalone harnesses (tests/run_all.sh with the JaCoCo agent). Floors may only rise; measured 2026-12-22 at 1883235b."
+}

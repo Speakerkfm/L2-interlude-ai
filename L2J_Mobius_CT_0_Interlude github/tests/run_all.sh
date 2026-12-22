@@ -418,17 +418,38 @@ if ! command -v javac >/dev/null 2>&1; then
 		record "java ${main} (skipped: no javac)" 1
 	done
 else
+	# Coverage (stage 1 of the 2026-12-22 quality plan): attach the JaCoCo agent
+	# when scripts/quality-setup.sh has run once. Without the agent: SKIP, not FAIL.
+	JACOCO_AGENT=""
+	if [ -f build/quality/jacoco/jacocoagent.jar ]; then
+		JACOCO_AGENT="build/quality/jacoco/jacocoagent.jar"
+		rm -f build/jacoco.exec
+	fi
 	rm -rf build/test-classes
 	if javac -d build/test-classes "${PROD_SOURCES[@]}" tests/java/*.java; then
 		for main in "${JAVA_MAIN_CLASSES[@]}"; do
 			echo
 			echo ">>> Java: ${main}"
-			if java -cp "build/test-classes:dist/libs/mysql-connector-j-9.5.0.jar" "${main}"; then
+			if java ${JACOCO_AGENT:+-javaagent:$JACOCO_AGENT=destfile=build/jacoco.exec,append=true} -cp "build/test-classes:dist/libs/mysql-connector-j-9.5.0.jar" "${main}"; then
 				record "java ${main}" 0
 			else
 				record "java ${main}" 1
 			fi
 		done
+		# botai line/branch coverage gate against quality/coverage-floor.json (repo root).
+		if [ -n "$JACOCO_AGENT" ] && [ -f build/quality/jacoco/jacococli.jar ] && [ -f "${ROOT_DIR}/../quality/coverage-floor.json" ]; then
+			echo
+			echo ">>> Java: botai coverage report"
+			if java -jar build/quality/jacoco/jacococli.jar report build/jacoco.exec --classfiles build/test-classes --sourcefiles java/com/livingworlds/botai --name botai --xml build/jacoco.xml >/dev/null 2>&1 && python3 "${ROOT_DIR}/../quality/coverage_gate.py" build/jacoco.xml "${ROOT_DIR}/../quality/coverage-floor.json"; then
+				record "java botai coverage" 0
+			else
+				record "java botai coverage" 1
+			fi
+		elif [ -n "$JACOCO_AGENT" ]; then
+			summary+=("SKIP  java botai coverage (no quality/coverage-floor.json)")
+		else
+			summary+=("SKIP  java botai coverage (run scripts/quality-setup.sh once)")
+		fi
 	else
 		echo "    Java compilation FAILED."
 		for main in "${JAVA_MAIN_CLASSES[@]}"; do

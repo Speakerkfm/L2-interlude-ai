@@ -1,0 +1,229 @@
+{
+	"generated": "2026-12-22T11:21:00Z",
+	"commit": "1883235b",
+	"pmd_version": "7.30.0",
+	"total": 593,
+	"note": "Counts may only decrease. Regenerate ONLY downward: after a real cleanup, never to make a red build green (see quality/pmd-botai.xml).",
+	"rules": {
+		"AppendCharacterWithChar": {
+			"count": 1,
+			"sum": 0
+		},
+		"ArrayIsStoredDirectly": {
+			"count": 1,
+			"sum": 0
+		},
+		"AssignmentInOperand": {
+			"count": 15,
+			"sum": 0
+		},
+		"AvoidBranchingStatementAsLastInLoop": {
+			"count": 2,
+			"sum": 0
+		},
+		"AvoidCatchingGenericException": {
+			"count": 58,
+			"sum": 0
+		},
+		"AvoidDeeplyNestedIfStmts": {
+			"count": 35,
+			"sum": 0
+		},
+		"AvoidDuplicateLiterals": {
+			"count": 18,
+			"sum": 0
+		},
+		"AvoidFileStream": {
+			"count": 5,
+			"sum": 0
+		},
+		"AvoidInstantiatingObjectsInLoops": {
+			"count": 38,
+			"sum": 0
+		},
+		"AvoidLiteralsInIfCondition": {
+			"count": 46,
+			"sum": 0
+		},
+		"AvoidPrintStackTrace": {
+			"count": 1,
+			"sum": 0
+		},
+		"AvoidReassigningLoopVariables": {
+			"count": 3,
+			"sum": 0
+		},
+		"AvoidReassigningParameters": {
+			"count": 4,
+			"sum": 0
+		},
+		"CheckResultSet": {
+			"count": 2,
+			"sum": 0
+		},
+		"CloseResource": {
+			"count": 2,
+			"sum": 0
+		},
+		"CognitiveComplexity": {
+			"count": 22,
+			"sum": 1511
+		},
+		"CollapsibleIfStatements": {
+			"count": 1,
+			"sum": 0
+		},
+		"CollectionTypeMismatch": {
+			"count": 1,
+			"sum": 0
+		},
+		"ConsecutiveAppendsShouldReuse": {
+			"count": 11,
+			"sum": 0
+		},
+		"ConsecutiveLiteralAppends": {
+			"count": 4,
+			"sum": 0
+		},
+		"CouplingBetweenObjects": {
+			"count": 2,
+			"sum": 0
+		},
+		"CyclomaticComplexity": {
+			"count": 32,
+			"sum": 1755
+		},
+		"DataClass": {
+			"count": 4,
+			"sum": 0
+		},
+		"EmptyCatchBlock": {
+			"count": 4,
+			"sum": 0
+		},
+		"ExcessiveImports": {
+			"count": 1,
+			"sum": 0
+		},
+		"ExcessivePublicCount": {
+			"count": 1,
+			"sum": 0
+		},
+		"ForLoopCanBeForeach": {
+			"count": 2,
+			"sum": 0
+		},
+		"GodClass": {
+			"count": 3,
+			"sum": 0
+		},
+		"GuardLogStatement": {
+			"count": 126,
+			"sum": 0
+		},
+		"InefficientStringBuffering": {
+			"count": 1,
+			"sum": 0
+		},
+		"InstantiableUtilityClass": {
+			"count": 1,
+			"sum": 0
+		},
+		"InsufficientStringBufferDeclaration": {
+			"count": 2,
+			"sum": 0
+		},
+		"LooseCoupling": {
+			"count": 23,
+			"sum": 0
+		},
+		"NPathComplexity": {
+			"count": 15,
+			"sum": 1318964474087824
+		},
+		"NcssCount": {
+			"count": 7,
+			"sum": 3207
+		},
+		"NonThreadSafeSingleton": {
+			"count": 2,
+			"sum": 0
+		},
+		"NullAssignment": {
+			"count": 21,
+			"sum": 0
+		},
+		"OneDeclarationPerLine": {
+			"count": 2,
+			"sum": 0
+		},
+		"RelianceOnDefaultCharset": {
+			"count": 6,
+			"sum": 0
+		},
+		"ReturnEmptyCollectionRatherThanNull": {
+			"count": 2,
+			"sum": 0
+		},
+		"SignatureDeclareThrowsException": {
+			"count": 2,
+			"sum": 0
+		},
+		"SimplifyBooleanExpressions": {
+			"count": 1,
+			"sum": 0
+		},
+		"SimplifyBooleanReturns": {
+			"count": 5,
+			"sum": 0
+		},
+		"SystemPrintln": {
+			"count": 6,
+			"sum": 0
+		},
+		"TooManyFields": {
+			"count": 2,
+			"sum": 0
+		},
+		"TooManyMethods": {
+			"count": 7,
+			"sum": 0
+		},
+		"UnusedAssignment": {
+			"count": 2,
+			"sum": 0
+		},
+		"UnusedFormalParameter": {
+			"count": 3,
+			"sum": 0
+		},
+		"UnusedLocalVariable": {
+			"count": 2,
+			"sum": 0
+		},
+		"UnusedPrivateField": {
+			"count": 2,
+			"sum": 0
+		},
+		"UseCollectionIsEmpty": {
+			"count": 1,
+			"sum": 0
+		},
+		"UseConcurrentHashMap": {
+			"count": 25,
+			"sum": 0
+		},
+		"UseLocaleWithCaseConversions": {
+			"count": 1,
+			"sum": 0
+		},
+		"UseVarargs": {
+			"count": 5,
+			"sum": 0
+		},
+		"UselessStringValueOf": {
+			"count": 2,
+			"sum": 0
+		}
+	}
+}
