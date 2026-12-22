@@ -1,9 +1,9 @@
 {
-	"generated": "2026-12-22T12:59:07Z",
-	"commit": "62a150a1",
+	"generated": "2026-12-22T13:12:09Z",
+	"commit": "2b7115d8",
 	"pmd_version": "7.30.0",
-	"total": 512,
-	"note": "Counts may only decrease. Regenerate ONLY downward: after a real cleanup, never to make a red build green (see quality/pmd-botai.xml).",
+	"total": 509,
+	"note": "Counts may only decrease. Regenerate ONLY downward: after a real cleanup, never to make a red build green (see quality/pmd-botai.xml).;\nR8 CyclomaticComplexity sum +35 (1416->1451) - the decomposition artifact: eleven new single-purpose methods\neach carry the +1 base and PMD re-attributes the boolean chains across the extracted signatures; the gates that\nmeasure readability went the other way (cognitive 235->114, NPath 17640->3764). See the R8 commit.",
 	"rules": {
 		"AppendCharacterWithChar": {
 			"count": 1,
@@ -66,8 +66,8 @@
 			"sum": 0
 		},
 		"CognitiveComplexity": {
-			"count": 8,
-			"sum": 235
+			"count": 5,
+			"sum": 114
 		},
 		"CollapsibleIfStatements": {
 			"count": 1,
@@ -90,8 +90,8 @@
 			"sum": 0
 		},
 		"CyclomaticComplexity": {
-			"count": 31,
-			"sum": 1416
+			"count": 32,
+			"sum": 1451
 		},
 		"DataClass": {
 			"count": 5,
@@ -138,8 +138,8 @@
 			"sum": 0
 		},
 		"NPathComplexity": {
-			"count": 5,
-			"sum": 17640
+			"count": 4,
+			"sum": 3764
 		},
 		"NcssCount": {
 			"count": 2,

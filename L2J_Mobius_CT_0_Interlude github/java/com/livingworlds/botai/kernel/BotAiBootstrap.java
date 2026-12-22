@@ -257,6 +257,9 @@ public final class BotAiBootstrap
 	{
 	}
 
+	/** The M39 tick histogram export (gen-dashboard input). */
+	private static final java.nio.file.Path TICK_EXPORT = java.nio.file.Path.of("log", "BotAi-ticks.txt");
+
 	public static synchronized void init()
 	{
 		if (!BotAiConfig.BOT_AI_ENABLED)
@@ -305,7 +308,6 @@ public final class BotAiBootstrap
 			LOGGER.info("BotAi stand: primed war chest of clan " + _standClanIds.get(0) + " with 5M adena");
 		}
 		_roster = new TickRoster(BotAiBootstrap::hotBots, LivingBotAdapter::new, _kernel, 5000L);
-		final java.nio.file.Path export = java.nio.file.Path.of("log", "BotAi-ticks.txt");
 		_exporter = new ScheduledThreadPoolExecutor(1, r ->
 		{
 			final Thread t = new Thread(r, "BotAi-Export");
@@ -313,94 +315,41 @@ public final class BotAiBootstrap
 			return t;
 		});
 		_exporter.setRemoveOnCancelPolicy(true);
-		_exporter.scheduleWithFixedDelay(() ->
+		_exporter.scheduleWithFixedDelay(BotAiBootstrap::periodicSweep, 60, 60, TimeUnit.SECONDS);
+		if (BotAiConfig.GEO_HEALER_ENABLED)
 		{
-			try
-			{
-				_monitor.writeExport(export);
-			}
-			catch (Exception e)
-			{
-				LOGGER.warning("BotAi: tick export failed: " + e.getMessage());
-			}
-			// 48h-soak lesson: one OOME anywhere below suppressed this task
-			// forever (scheduleWithFixedDelay semantics — Error escapes) and
-			// the whole periodic layer (events line, director, wars, healer
-			// stats) died at hour 3.7 while shards kept running. Skip the
-			// cycle, log, survive.
-			try
-			{
-			if (_presence != null)
-			{
-				final var snap = _presence.snapshot(System.currentTimeMillis());
-				int busy = 0;
-				for (int n : snap.occupancy().values())
-				{
-					if (n >= 2)
-					{
-						busy++;
-					}
-				}
-				LOGGER.info("BotAi presence: anchors=" + snap.occupancy().size() + " busy2+=" + busy);
-			}
-			final long total = ASSIST_TOTAL.get();
-			if (total > 0)
-			{
-				LOGGER.info("BotAi assist: share=" + (ASSIST_FOCUS.get() / (double) total) + "/" + total);
-			}
-			final StringBuilder metrics = new StringBuilder("BotAi events:");
-			for (Map.Entry<com.livingworlds.botai.events.BotEventType, Long> e : _events.snapshot().entrySet())
-			{
-				if (e.getValue() > 0)
-				{
-					metrics.append(' ').append(e.getKey()).append('=').append(e.getValue());
-				}
-			}
-			LOGGER.info(metrics.toString());
-			// M39: structured feature gauges — parsed by gen-dashboard into the
-			// l2admin "BotAi features" page. Gauges = current, counters = since boot.
-			final StringBuilder hunts = new StringBuilder("BotAi hunts: active=" + _rbLedger.size() + "/" + BotAiConfig.RB_HUNT_MAX_CONCURRENT);
-			hunts.append(" assigned=").append(_hfAssigned.get()).append(" engaged=").append(_hfEngaged.get());
-			hunts.append(" killed=").append(_hfKilled.get()).append(" closed=").append(_hfClosed.get());
-			hunts.append(" expiredIdle=").append(_hfExpiredIdle.get()).append(" expiredStale=").append(_hfExpiredStale.get());
-			hunts.append(" wiped=").append(_hfWiped.get()).append(" dropped=").append(_hfDropped.get()).append(" migrated=").append(_hfMigrated.get());
-			hunts.append(" marchAvgMin=").append(_hfMarchN.get() == 0 ? "-" : String.format(java.util.Locale.ROOT, "%.1f", _hfMarchMs.get() / 60000.0 / _hfMarchN.get()));
-			LOGGER.info(hunts.toString());
-			final StringBuilder states = new StringBuilder("BotAi states:");
-			for (CombatState s : CombatState.values())
-			{
-				final java.util.concurrent.atomic.AtomicInteger n = _fsmStates.get(s);
-				if ((n != null) && (n.get() > 0))
-				{
-					states.append(' ').append(s.name()).append('=').append(n.get());
-				}
-			}
-			states.append(" osc=").append(_oscCount.get());
-			LOGGER.info(states.toString());
-			final StringBuilder goals = new StringBuilder("BotAi goals:");
-			for (com.livingworlds.botai.mind.Goal g : com.livingworlds.botai.mind.Goal.values())
-			{
-				final java.util.concurrent.atomic.AtomicInteger n = _goalNow.get(g);
-				if ((n != null) && (n.get() > 0))
-				{
-					goals.append(' ').append(g.name()).append('=').append(n.get());
-				}
-			}
-			goals.append(" focusDenied=").append(com.livingworlds.botai.layers.FocusBus.DENIED.get());
-			goals.append(" chainCaps=").append(_chainCaps.get());
-			goals.append(" ambushRolls=").append(_ambushRolls.get()).append(" ambushFired=").append(_ambushFired.get());
-			LOGGER.info(goals.toString());
-			final StringBuilder host = new StringBuilder("BotAi hostility:");
-			for (HostilityReason r : HostilityReason.values())
-			{
-				final java.util.concurrent.atomic.AtomicLong n = _hostPicked.get(r);
-				if ((n != null) && (n.get() > 0))
-				{
-					host.append(' ').append(r.name()).append('=').append(n.get());
-				}
-			}
-			LOGGER.info(host.toString());
-			LOGGER.info("BotAi retreat: hp=" + _retreatHp.get() + " leader=" + _retreatLeader.get() + " outnumbered=" + _retreatOutnumbered.get());
+			_geoHealer = new com.livingworlds.botai.director.GeoHealer(BotAiConfig.GEO_STUCK_WINDOW_SEC, BotAiConfig.GEO_STUCK_MIN_DELTA, BotAiConfig.GEO_SPOT_BLACKLIST_MIN, BotAiConfig.ANCHOR_BENCH_RETRY_MIN, BotAiConfig.GEO_DEMOTE_STRIKES, _geoLearned);
+			_exporter.scheduleWithFixedDelay(GeoHealerPass.INSTANCE, BotAiConfig.GEO_HEALER_PERIOD_SEC, BotAiConfig.GEO_HEALER_PERIOD_SEC, TimeUnit.SECONDS);
+			LOGGER.info("BotAi geo: healer on (period " + BotAiConfig.GEO_HEALER_PERIOD_SEC + "s, window " + BotAiConfig.GEO_STUCK_WINDOW_SEC + "s)");
+		}
+		LOGGER.info("BotAi: enabled (" + BotAiConfig.SHARD_COUNT + " shards, L0 " + BotAiConfig.L0_PERIOD_MS + "/" + BotAiConfig.L0_IDLE_PERIOD_MS + " ms)");
+		LOGGER.info("BotAi: director cycle=" + BotAiConfig.DIRECTOR_CYCLE_MINUTES + " giniAlert=" + BotAiConfig.GINI_ALERT + " eventsMax=" + BotAiConfig.EVENTS_MAX_CONCURRENT);
+		if (BotAiConfig.SELF_TEST)
+		{
+			startSelfTest();
+		}
+	}
+
+	/** The 60s periodic sweep: tick export, gauge lines, journals, cadenced passes.
+	 * 48h-soak lesson: one OOME anywhere below suppressed this task
+	 * forever (scheduleWithFixedDelay semantics — Error escapes) and
+	 * the whole periodic layer (events line, director, wars, healer
+	 * stats) died at hour 3.7 while shards kept running. Skip the
+	 * cycle, log, survive. */
+	private static void periodicSweep()
+	{
+		try
+		{
+			_monitor.writeExport(TICK_EXPORT);
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning("BotAi: tick export failed: " + e.getMessage());
+		}
+		try
+		{
+			logWorldGauges();
+			logBotGauges();
 			flushEventJournal();
 			flushCombatJournal();
 			keepWarmTick();
@@ -442,24 +391,91 @@ public final class BotAiBootstrap
 					_geoLearned.save(_geoLearnedFile);
 				}
 			}
-			}
-			catch (Throwable th)
+		}
+		catch (Throwable th)
+		{
+			LOGGER.warning("BotAi periodic: cycle skipped: " + th);
+		}
+	}
+
+	/** M39/48h-soak observability: presence, assist share, event counters. */
+	private static void logWorldGauges()
+	{
+		if (_presence != null)
+		{
+			final var snap = _presence.snapshot(System.currentTimeMillis());
+			int busy = 0;
+			for (int n : snap.occupancy().values())
 			{
-				LOGGER.warning("BotAi periodic: cycle skipped: " + th);
+				if (n >= 2)
+				{
+					busy++;
+				}
 			}
-		}, 60, 60, TimeUnit.SECONDS);
-		if (BotAiConfig.GEO_HEALER_ENABLED)
-		{
-			_geoHealer = new com.livingworlds.botai.director.GeoHealer(BotAiConfig.GEO_STUCK_WINDOW_SEC, BotAiConfig.GEO_STUCK_MIN_DELTA, BotAiConfig.GEO_SPOT_BLACKLIST_MIN, BotAiConfig.ANCHOR_BENCH_RETRY_MIN, BotAiConfig.GEO_DEMOTE_STRIKES, _geoLearned);
-			_exporter.scheduleWithFixedDelay(GeoHealerPass.INSTANCE, BotAiConfig.GEO_HEALER_PERIOD_SEC, BotAiConfig.GEO_HEALER_PERIOD_SEC, TimeUnit.SECONDS);
-			LOGGER.info("BotAi geo: healer on (period " + BotAiConfig.GEO_HEALER_PERIOD_SEC + "s, window " + BotAiConfig.GEO_STUCK_WINDOW_SEC + "s)");
+			LOGGER.info("BotAi presence: anchors=" + snap.occupancy().size() + " busy2+=" + busy);
 		}
-		LOGGER.info("BotAi: enabled (" + BotAiConfig.SHARD_COUNT + " shards, L0 " + BotAiConfig.L0_PERIOD_MS + "/" + BotAiConfig.L0_IDLE_PERIOD_MS + " ms)");
-		LOGGER.info("BotAi: director cycle=" + BotAiConfig.DIRECTOR_CYCLE_MINUTES + " giniAlert=" + BotAiConfig.GINI_ALERT + " eventsMax=" + BotAiConfig.EVENTS_MAX_CONCURRENT);
-		if (BotAiConfig.SELF_TEST)
+		final long total = ASSIST_TOTAL.get();
+		if (total > 0)
 		{
-			startSelfTest();
+			LOGGER.info("BotAi assist: share=" + (ASSIST_FOCUS.get() / (double) total) + "/" + total);
 		}
+		final StringBuilder metrics = new StringBuilder("BotAi events:");
+		for (Map.Entry<com.livingworlds.botai.events.BotEventType, Long> e : _events.snapshot().entrySet())
+		{
+			if (e.getValue() > 0)
+			{
+				metrics.append(' ').append(e.getKey()).append('=').append(e.getValue());
+			}
+		}
+		LOGGER.info(metrics.toString());
+	}
+
+	/** M39 structured feature gauges — parsed by gen-dashboard into the
+	 * l2admin "BotAi features" page. Gauges = current, counters = since boot. */
+	private static void logBotGauges()
+	{
+		final StringBuilder hunts = new StringBuilder("BotAi hunts: active=" + _rbLedger.size() + "/" + BotAiConfig.RB_HUNT_MAX_CONCURRENT);
+		hunts.append(" assigned=").append(_hfAssigned.get()).append(" engaged=").append(_hfEngaged.get());
+		hunts.append(" killed=").append(_hfKilled.get()).append(" closed=").append(_hfClosed.get());
+		hunts.append(" expiredIdle=").append(_hfExpiredIdle.get()).append(" expiredStale=").append(_hfExpiredStale.get());
+		hunts.append(" wiped=").append(_hfWiped.get()).append(" dropped=").append(_hfDropped.get()).append(" migrated=").append(_hfMigrated.get());
+		hunts.append(" marchAvgMin=").append(_hfMarchN.get() == 0 ? "-" : String.format(java.util.Locale.ROOT, "%.1f", _hfMarchMs.get() / 60000.0 / _hfMarchN.get()));
+		LOGGER.info(hunts.toString());
+		final StringBuilder states = new StringBuilder("BotAi states:");
+		for (CombatState s : CombatState.values())
+		{
+			final java.util.concurrent.atomic.AtomicInteger n = _fsmStates.get(s);
+			if ((n != null) && (n.get() > 0))
+			{
+				states.append(' ').append(s.name()).append('=').append(n.get());
+			}
+		}
+		states.append(" osc=").append(_oscCount.get());
+		LOGGER.info(states.toString());
+		final StringBuilder goals = new StringBuilder("BotAi goals:");
+		for (com.livingworlds.botai.mind.Goal g : com.livingworlds.botai.mind.Goal.values())
+		{
+			final java.util.concurrent.atomic.AtomicInteger n = _goalNow.get(g);
+			if ((n != null) && (n.get() > 0))
+			{
+				goals.append(' ').append(g.name()).append('=').append(n.get());
+			}
+		}
+		goals.append(" focusDenied=").append(com.livingworlds.botai.layers.FocusBus.DENIED.get());
+		goals.append(" chainCaps=").append(_chainCaps.get());
+		goals.append(" ambushRolls=").append(_ambushRolls.get()).append(" ambushFired=").append(_ambushFired.get());
+		LOGGER.info(goals.toString());
+		final StringBuilder host = new StringBuilder("BotAi hostility:");
+		for (HostilityReason r : HostilityReason.values())
+		{
+			final java.util.concurrent.atomic.AtomicLong n = _hostPicked.get(r);
+			if ((n != null) && (n.get() > 0))
+			{
+				host.append(' ').append(r.name()).append('=').append(n.get());
+			}
+		}
+		LOGGER.info(host.toString());
+		LOGGER.info("BotAi retreat: hp=" + _retreatHp.get() + " leader=" + _retreatLeader.get() + " outnumbered=" + _retreatOutnumbered.get());
 	}
 
 	/**
@@ -624,39 +640,50 @@ public final class BotAiBootstrap
 				{
 					return;
 				}
-				final StringBuilder js = new StringBuilder(160);
-				js.append("{\"ts\":").append(System.currentTimeMillis()).append(",\"type\":\"SKILL_USE\",\"botId\":").append(botId).append(",\"bot\":\"").append(caster.getName()).append('"');
-				if (s != null)
-				{
-					js.append(",\"skillId\":").append(s.getId()).append(",\"skill\":\"").append(s.getName()).append('"').append(",\"magic\":").append(s.isMagic());
-				}
-				js.append(",\"targetId\":").append(t == null ? 0 : t.getObjectId()).append(",\"target\":\"").append(targetName).append("\",\"pvp\":").append(pvp);
-				final Party cp = caster.getParty();
-				js.append(",\"party\":").append((cp != null) && (cp.getLeader() != null) ? cp.getLeader().getObjectId() : botId);
-				js.append(",\"bx\":").append(caster.getX()).append(",\"by\":").append(caster.getY());
-				js.append(",\"tx\":").append(t == null ? 0 : t.getX()).append(",\"ty\":").append(t == null ? 0 : t.getY());
-				if (t instanceof org.l2jmobius.gameserver.model.actor.Player)
-				{
-					final Party tpp = ((org.l2jmobius.gameserver.model.actor.Player) t).getParty();
-					js.append(",\"tparty\":").append((tpp != null) && (tpp.getLeader() != null) ? tpp.getLeader().getObjectId() : 0);
-				}
-				js.append('}');
-				_combatJournal.write(js.toString());
+				_combatJournal.write(combatSkillLine(botId, caster, s, t, pvp, targetName));
 				_combatJournal.newLine();
 				_combatJournal.flush();
-				if (_combatJournalFile.length() > BotAiConfig.EVENT_LOG_MAX_BYTES)
-				{
-					final java.io.File rotated = new java.io.File(_combatJournalFile.getParentFile(), "BotAi-combat.jsonl.1");
-					rotated.delete();
-					_combatJournal.close();
-					_combatJournalFile.renameTo(rotated);
-					_combatJournal = new java.io.BufferedWriter(new java.io.FileWriter(_combatJournalFile, true));
-				}
+				rotateCombatJournal();
 			}
 		}
 		catch (Throwable ignored)
 		{
 			// never let the journal kill a game-thread cast
+		}
+	}
+
+	private static String combatSkillLine(long botId, org.l2jmobius.gameserver.model.actor.Player caster, org.l2jmobius.gameserver.model.skill.Skill s, org.l2jmobius.gameserver.model.WorldObject t, boolean pvp, String targetName)
+	{
+		final StringBuilder js = new StringBuilder(160);
+		js.append("{\"ts\":").append(System.currentTimeMillis()).append(",\"type\":\"SKILL_USE\",\"botId\":").append(botId).append(",\"bot\":\"").append(caster.getName()).append('"');
+		if (s != null)
+		{
+			js.append(",\"skillId\":").append(s.getId()).append(",\"skill\":\"").append(s.getName()).append('"').append(",\"magic\":").append(s.isMagic());
+		}
+		js.append(",\"targetId\":").append(t == null ? 0 : t.getObjectId()).append(",\"target\":\"").append(targetName).append("\",\"pvp\":").append(pvp);
+		final Party cp = caster.getParty();
+		js.append(",\"party\":").append((cp != null) && (cp.getLeader() != null) ? cp.getLeader().getObjectId() : botId);
+		js.append(",\"bx\":").append(caster.getX()).append(",\"by\":").append(caster.getY());
+		js.append(",\"tx\":").append(t == null ? 0 : t.getX()).append(",\"ty\":").append(t == null ? 0 : t.getY());
+		if (t instanceof org.l2jmobius.gameserver.model.actor.Player)
+		{
+			final Party tpp = ((org.l2jmobius.gameserver.model.actor.Player) t).getParty();
+			js.append(",\"tparty\":").append((tpp != null) && (tpp.getLeader() != null) ? tpp.getLeader().getObjectId() : 0);
+		}
+		js.append('}');
+		return js.toString();
+	}
+
+	/** Size-capped rotation: keep one .1 generation, then append fresh. */
+	private static void rotateCombatJournal() throws java.io.IOException
+	{
+		if (_combatJournalFile.length() > BotAiConfig.EVENT_LOG_MAX_BYTES)
+		{
+			final java.io.File rotated = new java.io.File(_combatJournalFile.getParentFile(), "BotAi-combat.jsonl.1");
+			rotated.delete();
+			_combatJournal.close();
+			_combatJournalFile.renameTo(rotated);
+			_combatJournal = new java.io.BufferedWriter(new java.io.FileWriter(_combatJournalFile, true));
 		}
 	}
 
@@ -1936,77 +1963,10 @@ public final class BotAiBootstrap
 			{
 				_director = new com.livingworlds.botai.director.WorldDirector(BotAiConfig.GINI_ALERT, BotAiConfig.EVENTS_MAX_CONCURRENT);
 			}
-			int pk = 0, mass = 0, wars = 0;
-			if (BotAiConfig.EVENT_LOG_ENABLED)
-			{
-				try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
-					java.sql.Statement st = c.createStatement())
-				{
-					try (java.sql.ResultSet rs = st.executeQuery("SELECT event_type, COUNT(*) FROM war_event WHERE created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR) GROUP BY event_type"))
-					{
-						while (rs.next())
-						{
-							final String t = rs.getString(1);
-							final int n = rs.getInt(2);
-							if ("PK".equals(t))
-							{
-								pk += n;
-							}
-							else if ("MASS_BATTLE".equals(t))
-							{
-								mass += n;
-							}
-						}
-					}
-					// engine clan_wars has no status column: a row = an active war pair
-					try (java.sql.ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM clan_wars WHERE wantspeace1=0 AND wantspeace2=0"))
-					{
-						while (rs.next())
-						{
-							wars = rs.getInt(1);
-						}
-					}
-				}
-			}
-			// M38: clan power vector from the REAL clans (the stand map saw one
-			// flat clan on this world — gini 0.00 with 27 living clans, the
-			// anti-snowball fully blind). Clanless bots carry no clan power.
-			final java.util.Map<Integer, Integer> counts = new java.util.TreeMap<>();
-			for (Map.Entry<Long, Player> e : hotBots().entrySet())
-			{
-				final Player p = e.getValue();
-				if ((p != null) && (p.getClanId() > 0))
-				{
-					counts.merge(Integer.valueOf(p.getClanId()), 1, Integer::sum);
-				}
-			}
-			final double[] power = new double[counts.size()];
-			int pi = 0;
-			for (Integer n : counts.values())
-			{
-				power[pi++] = n;
-			}
+			final int[] pkMassWars = warEventCounts();
+			final double[] power = clanPowerVector();
 			// Wi 5.3: adena in circulation (m0) = member wallets + clan chests
-			long m0 = 0;
-			for (Player hp : hotBots().values())
-			{
-				m0 += hp.getAdena();
-			}
-			if (BotAiConfig.EVENT_LOG_ENABLED)
-			{
-				try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
-					java.sql.Statement st = c.createStatement();
-					java.sql.ResultSet rs = st.executeQuery("SELECT COALESCE(SUM(adena),0) FROM war_chest"))
-				{
-					while (rs.next())
-					{
-						m0 += rs.getLong(1);
-					}
-				}
-				catch (Throwable ignored)
-				{
-				}
-			}
+			final long m0 = walletAdena() + (BotAiConfig.EVENT_LOG_ENABLED ? warChestAdena() : 0L);
 			_econM0 = m0;
 			// M38: the incident rate is the real kill count of the last hour
 			// (pruned in passing; deque stays exact between cycles).
@@ -2016,28 +1976,125 @@ public final class BotAiBootstrap
 				_pvpKillMs.pollFirst();
 			}
 			final int incidents1h = pvpIncidentsPerHour(nowMs);
-			final com.livingworlds.botai.director.WorldMetrics.Snapshot snap = new com.livingworlds.botai.director.WorldMetrics.Snapshot(com.livingworlds.botai.director.WorldMetrics.gini(power), power, incidents1h, incidents1h, pk, mass, wars, 0, hotBots().size() / 100.0);
+			final com.livingworlds.botai.director.WorldMetrics.Snapshot snap = new com.livingworlds.botai.director.WorldMetrics.Snapshot(com.livingworlds.botai.director.WorldMetrics.gini(power), power, incidents1h, incidents1h, pkMassWars[0], pkMassWars[1], pkMassWars[2], 0, hotBots().size() / 100.0);
 			_lastIncidentsPerHour = incidents1h;
 			LOGGER.info("BotAi director: gini=" + String.format("%.2f", snap.gini) + " clans=" + power.length + " inc/h=" + snap.incidentsPerHour + " mass24=" + snap.massBattles24h + " wars=" + snap.activeWars);
 			appendDirectorJournal(snap);
 			for (com.livingworlds.botai.director.WorldDirector.Action a : _director.decide(snap))
 			{
-				LOGGER.info("BotAi director: action " + a.type + " clan=" + a.clanId + (a.target.isEmpty() ? "" : " target=" + a.target));
-				if (a.type == com.livingworlds.botai.director.WorldDirector.ActionType.THREAT_BRIEF)
-				{
-					try
-					{
-						_threatClans.add(Integer.parseInt(a.target));
-					}
-					catch (NumberFormatException ignored)
-					{
-					}
-				}
+				applyDirectorAction(a);
 			}
 		}
 		catch (Throwable t)
 		{
 			LOGGER.warning("BotAi director tick failed: " + t);
+		}
+	}
+
+	/** 24h war_event totals (pk, mass) + active engine war pairs, straight from MySQL. */
+	private static int[] warEventCounts() throws java.sql.SQLException
+	{
+		int pk = 0, mass = 0, wars = 0;
+		if (BotAiConfig.EVENT_LOG_ENABLED)
+		{
+			try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+				java.sql.Statement st = c.createStatement())
+			{
+				try (java.sql.ResultSet rs = st.executeQuery("SELECT event_type, COUNT(*) FROM war_event WHERE created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR) GROUP BY event_type"))
+				{
+					while (rs.next())
+					{
+						final String t = rs.getString(1);
+						final int n = rs.getInt(2);
+						if ("PK".equals(t))
+						{
+							pk += n;
+						}
+						else if ("MASS_BATTLE".equals(t))
+						{
+							mass += n;
+						}
+					}
+				}
+				// engine clan_wars has no status column: a row = an active war pair
+				try (java.sql.ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM clan_wars WHERE wantspeace1=0 AND wantspeace2=0"))
+				{
+					while (rs.next())
+					{
+						wars = rs.getInt(1);
+					}
+				}
+			}
+		}
+		return new int[]
+		{
+			pk, mass, wars
+		};
+	}
+
+	/** M38: clan power vector from the REAL clans (the stand map saw one
+	 * flat clan on this world — gini 0.00 with 27 living clans, the
+	 * anti-snowball fully blind). Clanless bots carry no clan power. */
+	private static double[] clanPowerVector()
+	{
+		final java.util.Map<Integer, Integer> counts = new java.util.TreeMap<>();
+		for (Map.Entry<Long, Player> e : hotBots().entrySet())
+		{
+			final Player p = e.getValue();
+			if ((p != null) && (p.getClanId() > 0))
+			{
+				counts.merge(Integer.valueOf(p.getClanId()), 1, Integer::sum);
+			}
+		}
+		final double[] power = new double[counts.size()];
+		int pi = 0;
+		for (Integer n : counts.values())
+		{
+			power[pi++] = n;
+		}
+		return power;
+	}
+
+	private static long walletAdena()
+	{
+		long m0 = 0;
+		for (Player hp : hotBots().values())
+		{
+			m0 += hp.getAdena();
+		}
+		return m0;
+	}
+
+	private static long warChestAdena()
+	{
+		long sum = 0L;
+		try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+			java.sql.Statement st = c.createStatement();
+			java.sql.ResultSet rs = st.executeQuery("SELECT COALESCE(SUM(adena),0) FROM war_chest"))
+		{
+			while (rs.next())
+			{
+				sum += rs.getLong(1);
+			}
+		}
+		catch (Throwable ignored)
+		{
+		}
+		return sum;
+	}
+
+	private static void applyDirectorAction(com.livingworlds.botai.director.WorldDirector.Action a)
+	{
+		LOGGER.info("BotAi director: action " + a.type + " clan=" + a.clanId + (a.target.isEmpty() ? "" : " target=" + a.target));
+		if (a.type == com.livingworlds.botai.director.WorldDirector.ActionType.THREAT_BRIEF)
+		{
+			try
+			{
+				_threatClans.add(Integer.parseInt(a.target));
+			}
+			catch (NumberFormatException ignored)
+			{
+			}
 		}
 	}
 

@@ -967,38 +967,38 @@ private int _withdrawCount;
 
 	private PartyVitals partyVitals(Party party, Player player)
 	{
+		if (party == null)
+		{
+			final int soloHp = player.isDead() ? 0 : pct(player.getCurrentHp(), player.getMaxHp());
+			return new PartyVitals(1, soloHp, player.isDead() ? 0 : 1, soloHp, true);
+		}
+		return foldPartyVitals(party);
+	}
+
+	private PartyVitals foldPartyVitals(Party party)
+	{
 		int hpSum = 0;
 		int members = 0;
 		int lowest = 100;
 		int alive = 0;
 		boolean leaderAlive = true;
-		if (party != null)
+		for (Player member : party.getMembers())
 		{
-			for (Player member : party.getMembers())
+			if (member == null)
 			{
-				if (member == null)
-				{
-					continue;
-				}
-				members++;
-				hpSum += pct(member.getCurrentHp(), member.getMaxHp());
-				if (!member.isDead())
-				{
-					alive++;
-					lowest = Math.min(lowest, pct(member.getCurrentHp(), member.getMaxHp()));
-				}
-				if (party.getLeader() == member)
-				{
-					leaderAlive = !member.isDead();
-				}
+				continue;
 			}
-		}
-		else
-		{
-			members = 1;
-			hpSum = player.isDead() ? 0 : pct(player.getCurrentHp(), player.getMaxHp());
-			alive = player.isDead() ? 0 : 1;
-			lowest = hpSum;
+			members++;
+			hpSum += pct(member.getCurrentHp(), member.getMaxHp());
+			if (!member.isDead())
+			{
+				alive++;
+				lowest = Math.min(lowest, pct(member.getCurrentHp(), member.getMaxHp()));
+			}
+			if (party.getLeader() == member)
+			{
+				leaderAlive = !member.isDead();
+			}
 		}
 		return new PartyVitals(members, hpSum, alive, lowest, leaderAlive);
 	}
