@@ -488,10 +488,13 @@ stand, travel, ultimatum, windows, withdraw-divert, zone, zerg-evasion` — ~80 
 | 5. Assembly-time масс-битв, hot-триггеры по типам | парсинг `mass: battle START … assembly Ns` и `hot: reason=` (Features) |
 | 6. Гистограмма occupancy якорей | топ-8 прибытий ZONE_ENTER за 2ч (Features) |
 
-Также в Features: retreat-причины (hp/leader/outnumbered), воронка засады
-(rolls→classified→converted), chain-cap топ-рецидивисты, council-воронка
-(applied/fallback/rejected из council_decision), geo/GK/zerg/keep-warm/merc-счётчики за 24ч.
-Первая находка новых метрик: 89% сигналов отхода — от численного превосходства (outnumbered), не от HP.
+Также в Features: retreat-причины (hp/leader/outnumbered — эпизоды по rising edge,
+M40), воронка засады (rolls→classified→converted), chain-cap топ-рецидивисты,
+council-воронка (applied/fallback/rejected из council_decision),
+geo/GK/zerg/keep-warm/merc-счётчики за 24ч.
+Урок M40: первая версия retreat-счётчика тикала каждый тик здоровой партии и
+клеймила спокойствие как «outnumbered» (356k за 12 мин) — доля причины теперь
+считается только по реальным эпизодам отхода.
 
 ---
 

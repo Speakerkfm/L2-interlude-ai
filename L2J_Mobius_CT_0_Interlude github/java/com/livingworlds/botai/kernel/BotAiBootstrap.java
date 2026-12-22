@@ -2358,6 +2358,8 @@ public final class BotAiBootstrap
 		/** Wi 2.6: current §4.4 goal and the farm anchor picked for the level. */
 		private com.livingworlds.botai.mind.Goal _goal = com.livingworlds.botai.mind.Goal.FARM_SPOT;
 		/** M39: gauge bookkeeping for the FSM-state and goal histograms. */
+		/** M40: rising-edge memory for the retreat-episode counter. */
+		private boolean _retreatWas;
 		private CombatState _stateGauge;
 		private CombatState _statePrevPrev;
 		private com.livingworlds.botai.mind.Goal _goalGauge;
@@ -2681,7 +2683,10 @@ public final class BotAiBootstrap
 		private void rescanTarget(Player player)
 		{
 			final List<TargetFacts> candidates = BotAiConfig.ASSIST_SELF_TEST ? syntheticCandidates(_id, _l1Tick) : realCandidates(player);
-			_lastEnemyCount = (int) candidates.stream().filter(c -> c.hostility() != HostilityReason.NONE).count();
+			// M40: only enemies within sight of the fight count — the zerg at
+			// 2000 units is not "outnumbering" this party (89% of retreat
+			// signals were exactly that phantom).
+			_lastEnemyCount = (int) candidates.stream().filter(c -> (c.hostility() != HostilityReason.NONE) && (c.distance() <= BotAiConfig.RETREAT_ENEMY_SIGHT)).count();
 			final TargetFacts best = L1TargetScoring.pickBest(candidates.stream(), L1TargetScoring.fromConfig(), BotAiConfig.MIN_PVP_LEVEL, BotAiConfig.ATTENTION_RADIUS).orElse(null);
 			_bestTarget = best;
 			updatePursuit(player, best);
@@ -3194,20 +3199,27 @@ public final class BotAiBootstrap
 			}
 			else if (members > 0)
 			{
-				// M39: which source pushed the party over the edge (first-true)
-				if ((hpSum / members) < BotAiConfig.RETREAT_HP_PCT)
+				final boolean retreat = RetreatSignal.shouldRetreat(hpSum / members, leaderAlive, alive, _lastEnemyCount);
+				// M40: count retreat EPISODES by source (rising edge) — the M39
+				// version ticked on every healthy party, labelling calm as
+				// "outnumbered" (356k in 12 min of almost-peaceful boot).
+				if (retreat && !_retreatWas)
 				{
-					_retreatHp.incrementAndGet();
+					if ((hpSum / members) < BotAiConfig.RETREAT_HP_PCT)
+					{
+						_retreatHp.incrementAndGet();
+					}
+					else if (!leaderAlive)
+					{
+						_retreatLeader.incrementAndGet();
+					}
+					else
+					{
+						_retreatOutnumbered.incrementAndGet();
+					}
 				}
-				else if (!leaderAlive)
-				{
-					_retreatLeader.incrementAndGet();
-				}
-				else
-				{
-					_retreatOutnumbered.incrementAndGet();
-				}
-				b.retreatSignal(RetreatSignal.shouldRetreat(hpSum / members, leaderAlive, alive, _lastEnemyCount));
+				_retreatWas = retreat;
+				b.retreatSignal(retreat);
 			}
 			return b.build();
 		}

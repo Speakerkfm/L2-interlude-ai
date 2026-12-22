@@ -121,7 +121,14 @@ public class BotAiConfig
 	public static int HEAL_START_PCT = 30;
 	public static int HEAL_STOP_PCT = 70;
 	public static int RETREAT_HP_PCT = 35;
-	public static double RETREAT_ENEMY_ADVANTAGE = 1.5;
+	/** M40: 1.5 counted every legal target in the 2500-unit attention radius —
+	 * in a zerg zone passers-by permanently pushed whole parties into the
+	 * sticky RETREAT walk (89% of all retreat signals were "outnumbered").
+	 * 2.0 against enemies that are actually within sight of the fight. */
+	public static double RETREAT_ENEMY_ADVANTAGE = 2.0;
+	/** M40: only enemies this close to the party count for the advantage
+	 * check (the fight you are in, not the zerg you can see). */
+	public static int RETREAT_ENEMY_SIGHT = 900;
 	public static int REGROUP_MIN_ALIVE = 6;
 	public static int OVERKILL_LIMIT = 3;
 	public static int ENGAGE_JITTER_MIN_MS = 200;
@@ -405,6 +412,7 @@ public class BotAiConfig
 		HEAL_STOP_PCT = r.getInt("healStopPct", HEAL_STOP_PCT);
 		RETREAT_HP_PCT = r.getInt("retreatHpPct", RETREAT_HP_PCT);
 		RETREAT_ENEMY_ADVANTAGE = r.getDouble("retreatEnemyAdvantage", RETREAT_ENEMY_ADVANTAGE);
+		RETREAT_ENEMY_SIGHT = r.getInt("retreatEnemySight", RETREAT_ENEMY_SIGHT);
 		REGROUP_MIN_ALIVE = r.getInt("regroupMinAlive", REGROUP_MIN_ALIVE);
 		OVERKILL_LIMIT = r.getInt("overkillLimit", OVERKILL_LIMIT);
 		ENGAGE_JITTER_MIN_MS = r.getInt("engageJitterMinMs", ENGAGE_JITTER_MIN_MS);
