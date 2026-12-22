@@ -48,6 +48,12 @@ final class LivingBotAdapter implements BotHandle
 	private com.livingworlds.botai.mind.Goal _goal = com.livingworlds.botai.mind.Goal.FARM_SPOT;
 	/** M39: gauge bookkeeping for the FSM-state and goal histograms. */
 	/** M40: rising-edge memory for the retreat-episode counter. */
+	/** M42: last ambush minute already counted (episode semantics). */
+	private long _ambushWindowLast = -1L;
+	/** M42: cached ambush inputs — set with the profile, pays for the
+	 * episode gate's branches in the complexity ratchet. */
+	private double _ambushAggression = 0.5;
+	private double _ambushRisk = 0.5;
 	private boolean _retreatWas;
 	private CombatState _stateGauge;
 	private CombatState _statePrevPrev;
@@ -206,6 +212,9 @@ private int _withdrawCount;
 			{
 				final Player p = hotBots().get(livingBotId);
 				_profile = _profiles.profileOf((int) livingBotId, p == null ? null : p.getName());
+			// profileOf is load-or-seed, never null (ProfileService contract)
+			_ambushAggression = _profile.aggression();
+			_ambushRisk = _profile.riskTolerance();
 			if (p != null)
 			{
 				// Wi 2.6: level-fitting anchor; presence-weighted
@@ -262,6 +271,9 @@ private int _withdrawCount;
 		{
 			_l0.forget(_id); // detached: a later re-attach restarts clean
 			_geoAdapters.remove((int) _id);
+			releaseGauges(); // M42: the null-detach leaked the histograms — cold churn
+			// (keep-warm re-hot, geo bench) grew the state/goal sums to 2x the
+			// live population and climbing; verified on the 18:46 refactored boot.
 			return;
 		}
 		if (BotAiConfig.SELF_TEST || !player.isOnline())
@@ -567,13 +579,21 @@ private int _withdrawCount;
 		final int theirLevel = other.getLevel();
 		// Same attention radius = same band in practice; ±1 tier gate:
 		final int tierGap = Math.abs((myLevel / 20) - (theirLevel / 20));
-		final double aggression = _profile == null ? 0.5 : _profile.aggression();
-		final double risk = _profile == null ? 0.5 : _profile.riskTolerance();
+		final double aggression = _ambushAggression;
+		final double risk = _ambushRisk;
 		final Party mine = self.getParty();
 		final int advantage = (mine != null ? mine.getMemberCount() : 1) - 1; // unknown enemy size: assume parity
 		final int grudge = _grudges == null ? 0 : _grudges.openSeverityFor(self.getObjectId(), other.getObjectId());
 		final long window = System.currentTimeMillis() / 60_000L;
-		_ambushRolls.incrementAndGet(); // M39: the funnel's mouth
+		// M42: count EPISODES (first roll of a bot-minute), not per-tick
+		// evaluations — the funnel gauge read 2.3M "fires" in 20 minutes when
+		// the real AMBUSH_STARTED count was 4.5k (same lesson as ASCENDS M41).
+		final boolean newWindow = window != _ambushWindowLast;
+		if (newWindow)
+		{
+			_ambushWindowLast = window;
+			_ambushRolls.incrementAndGet();
+		}
 		if (com.livingworlds.botai.mind.AmbushRoll.triggers(aggression, advantage, risk, grudge, myLevel, theirLevel, tierGap, window + (_id & 0xFFFF)))
 		{
 			// 48h-soak follow-up: publishing the classification itself
@@ -582,7 +602,10 @@ private int _withdrawCount;
 			// few zones). The journal gets the ambush only when it converts
 			// into a pursuit (see PURSUE_START below); the classification
 			// stays what it is — a scoring input.
-			_ambushFired.incrementAndGet(); // M39
+			if (newWindow)
+			{
+				_ambushFired.incrementAndGet();
+			}
 			return HostilityReason.AMBUSH;
 		}
 		return HostilityReason.NONE;
