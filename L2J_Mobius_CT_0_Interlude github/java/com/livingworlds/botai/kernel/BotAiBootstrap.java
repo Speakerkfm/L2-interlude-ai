@@ -137,6 +137,10 @@ public final class BotAiBootstrap
 	private static final java.util.Deque<Long> _pvpKillMs = new java.util.concurrent.ConcurrentLinkedDeque<>();
 	/** M38: per-anchor kill timestamps (capped) — the grinder filter for hot wakes. */
 	private static final java.util.Map<String, java.util.Deque<Long>> _anchorKillMs = new java.util.concurrent.ConcurrentHashMap<>();
+	/** M41: murder episode {ascendMs, kills} by bot id — survives adapter
+	 * re-creation (keep-warm churn re-ASCENDed the same karma 42 times a
+	 * boot, hiding the true marathon length behind a fresh 'since' each time). */
+	private static final java.util.Map<Long, long[]> _murderEpisode = new java.util.concurrent.ConcurrentHashMap<>();
 	// ---- M39: feature observability — the structured gauges l2admin renders ----
 	/** Current FSM-state histogram over live adapters (released on detach). */
 	private static final java.util.Map<CombatState, java.util.concurrent.atomic.AtomicInteger> _fsmStates = new java.util.concurrent.ConcurrentHashMap<>();
@@ -2448,6 +2452,8 @@ public final class BotAiBootstrap
 		 * goal is clearing the location of foreign players; nothing overrides
 		 * it and only the murderer's own death ends it (karma -> 0). */
 		private boolean _murderer;
+		/** M41: rampage lapsed — the killer farms while red instead of chasing. */
+		private boolean _murderLapsed;
 		private long _murderAscendMs;
 		private int _murderKills;
 		/** M10: hunt-travel watchdog — check cadence, last pos, stall strikes, GK cooldown. */
@@ -2605,7 +2611,29 @@ public final class BotAiBootstrap
 				_murderer = true;
 				_murderAscendMs = now;
 				_murderKills = 0;
-				LOGGER.info("BotAi murderer: bot=" + player.getName() + " ASCENDS (karma=" + player.getKarma() + ") — rampage until death");
+				final long[] episode = _murderEpisode.computeIfAbsent(Long.valueOf(_id), k -> new long[]
+				{
+					now, 0L
+				});
+				// M41: one ASCENDS line per karma episode — adapter re-creation
+				// (keep-warm churn) must not re-announce a running rampage.
+				if (episode[0] == now)
+				{
+					LOGGER.info("BotAi murderer: bot=" + player.getName() + " ASCENDS (karma=" + player.getKarma() + ") — rampage until death");
+				}
+			}
+			// M41 circuit breaker: a rampage that has claimed nothing for
+			// MURDERER_LAPSE_MIN is a ghost chase, not a purge — the killer
+			// lapses into hermitry (normal rotation while red; KarmaPolicy
+			// keeps him out of towns). A claim re-arms the rampage instantly.
+			if (_murderer)
+			{
+				final long[] episode = _murderEpisode.get(Long.valueOf(_id));
+				_murderLapsed = (episode != null) && (episode[1] == 0L) && ((now - episode[0]) >= BotAiConfig.MURDERER_LAPSE_MIN * 60_000L);
+			}
+			else
+			{
+				_murderLapsed = false;
 			}
 			if (now - _l1LastMs >= BotAiConfig.L1_PERIOD_MS)
 			{
@@ -2628,13 +2656,15 @@ public final class BotAiBootstrap
 				// target rotation.
 				if (_murderer && (t.state() == CombatState.DEAD) && (_lastState != CombatState.DEAD))
 				{
+					LOGGER.info("BotAi murderer: bot=" + player.getName() + " FELL after " + ((System.currentTimeMillis() - _murderAscendMs) / 1000L) + "s and " + _murderKills + " kill(s)" + (_murderLapsed ? " (lapsed hermit)" : "") + " — karma cleared, normal rotation");
 					_murderer = false;
+					_murderLapsed = false;
+					_murderEpisode.remove(Long.valueOf(_id));
 					player.setKarma(0);
 					// M35c: persist the zero at once — the periodic character
 					// save lags minutes, and a restart before it would resurrect
 					// the rampage from the stale DB karma.
 					player.storeMe();
-					LOGGER.info("BotAi murderer: bot=" + player.getName() + " FELL after " + ((System.currentTimeMillis() - _murderAscendMs) / 1000L) + "s and " + _murderKills + " kill(s) — karma cleared, normal rotation");
 					_murderKills = 0;
 				}
 				event(_lastState == CombatState.DEAD ? null : transitionEvent(t.state()), 0);
@@ -2799,8 +2829,9 @@ public final class BotAiBootstrap
 				}
 				// M35: the murderer attacks EVERY foreign player in reach — the
 				// purge goal outranks march protections, ambush economy and
-				// legality alike, and only death changes it.
-				if (_murderer)
+				// legality alike, and only death changes it. M41: a lapsed
+				// hermit is an ordinary red bot — normal legality applies.
+				if (_murderer && !_murderLapsed)
 				{
 					reason = HostilityReason.MURDER;
 				}
@@ -2808,7 +2839,7 @@ public final class BotAiBootstrap
 			});
 			// M35: a murderer never holds fire — zerg evasion is a mood the
 			// rampage does not have.
-			if (!_murderer && (player.getParty() == null) && (partiesNear.size() >= BotAiConfig.PVP_SOLO_PRESSURE_PARTIES))
+			if ((!_murderer || _murderLapsed) && (player.getParty() == null) && (partiesNear.size() >= BotAiConfig.PVP_SOLO_PRESSURE_PARTIES))
 			{
 				_soloPressureMs = System.currentTimeMillis();
 				candidates.clear();
@@ -2899,7 +2930,7 @@ public final class BotAiBootstrap
 			// clear the intended id must not restart the chain, and a one-tick
 			// glimpse must not reset it either — the chain only ends when the bot
 			// is fully disengaged (no id AND no pursuit latch) or the cap fires.
-			if (!_murderer && ((_intendedTargetId != 0) || _pursuing))
+			if ((!_murderer || _murderLapsed) && ((_intendedTargetId != 0) || _pursuing))
 			{
 				if (_pursuitChainTargetId == 0L)
 				{
@@ -2942,8 +2973,19 @@ public final class BotAiBootstrap
 			final long elapsed = (_lastSeenAtMs == 0) ? Long.MAX_VALUE : (System.currentTimeMillis() - _lastSeenAtMs);
 			final int pursuitCap = com.livingworlds.botai.mind.TraitTuning.pursuitMaxSec(_profile);
 			// M35: a fleeing victim does not tire the murderer out — caps and
-			// break-offs are for mortals.
-			final Pursuit.Verdict v = _murderer ? Pursuit.Verdict.CONTINUE : Pursuit.decide(false, _pursuing || (_lastSeenAtMs > 0), elapsed, pursuitCap);
+			// break-offs are for mortals. M41: tireless is not endless — one
+			// chase may run MURDERER_PURSUIT_MAX_SEC, then the rampage
+			// switches victims instead of ghost-chasing a runner forever;
+			// a lapsed hermit is a mortal with normal caps and cooldowns.
+			final Pursuit.Verdict v;
+			if (_murderer && !_murderLapsed)
+			{
+				v = ((_lastSeenAtMs > 0) && (elapsed > BotAiConfig.MURDERER_PURSUIT_MAX_SEC * 1000L)) ? Pursuit.Verdict.BREAK : Pursuit.Verdict.CONTINUE;
+			}
+			else
+			{
+				v = Pursuit.decide(false, _pursuing || (_lastSeenAtMs > 0), elapsed, pursuitCap);
+			}
 			if ((v == Pursuit.Verdict.CONTINUE) && (_lastSeenPos != null))
 			{
 				if (!_pursuing)
@@ -2977,11 +3019,11 @@ public final class BotAiBootstrap
 			_focusAdopted = false;
 			// M28: during the post-break cooldown the bot acquires no new
 			// hostile — the goal layer finally gets a turn (farming, travel).
-				if ((ownBest != null) && (_murderer || (System.currentTimeMillis() >= _pursuitCooldownUntilMs)))
+				if ((ownBest != null) && ((_murderer && !_murderLapsed) || (System.currentTimeMillis() >= _pursuitCooldownUntilMs)))
 				{
 					counterInc(_hostPicked, ownBest.hostility()); // M39: what actually drives PvP
 				}
-			_intendedTargetId = ((ownBest != null) && (_murderer || (System.currentTimeMillis() >= _pursuitCooldownUntilMs))) ? ownBest.targetId() : 0;
+			_intendedTargetId = ((ownBest != null) && ((_murderer && !_murderLapsed) || (System.currentTimeMillis() >= _pursuitCooldownUntilMs))) ? ownBest.targetId() : 0;
 			final long partyKey = partyKeyOf(player, _id);
 			if (partyKey == 0)
 			{
@@ -3385,7 +3427,8 @@ public final class BotAiBootstrap
 			// M35: a murderer has exactly one goal — clearing the location of
 			// foreign players. No farming, no travel, no ultimatums, no hunts:
 			// combat acquisition (MURDER reason) and pursuit do the rest.
-			if (_murderer)
+			// M41: a lapsed hermit returns to the normal goal rotation while red.
+			if (_murderer && !_murderLapsed)
 			{
 				return;
 			}
@@ -4592,6 +4635,11 @@ public final class BotAiBootstrap
 						if (_murderer)
 						{
 							_murderKills++;
+							final long[] episode = _murderEpisode.get(Long.valueOf(_id));
+							if (episode != null)
+							{
+								episode[1]++; // M41: a claim re-arms the rampage (lapse lifts next tick)
+							}
 							LOGGER.info("BotAi murderer: bot=" + player.getName() + " claims " + target.getName() + " (karma=" + player.getKarma() + ", kills=" + _murderKills + ")");
 						}
 					}

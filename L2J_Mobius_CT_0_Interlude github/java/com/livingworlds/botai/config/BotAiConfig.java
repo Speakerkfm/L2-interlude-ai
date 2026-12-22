@@ -235,6 +235,16 @@ public class BotAiConfig
 	 * whose only goal is clearing the location of players until its death
 	 * (death zeroes karma and ends the rampage). */
 	public static boolean MURDERER_ENABLED = true;
+	/** M41: a rampage with zero claims after this many minutes lapses into
+	 * hermitry — the killer farms far away while red (KarmaPolicy keeps him
+	 * out of towns) instead of ghost-chasing runners forever. A claim re-arms
+	 * the rampage; death still clears karma (Quorodoth: karma frozen 40+ min,
+	 * 42 re-ascends, 0 victims). */
+	public static int MURDERER_LAPSE_MIN = 10;
+	/** M41: tireless does not mean endless — one chase may last this long,
+	 * then the rampage switches victims (murderers were 47% of slice pursuit
+	 * lines, mostly 'lost, chasing' ghost loops). */
+	public static int MURDERER_PURSUIT_MAX_SEC = 90;
 	public static int CONTEST_WITHDRAW_BENCH_MIN = 10;
 	public static int CONTEST_WITHDRAW_BENCH_STRIKES = 3;
 	public static int CONTEST_WITHDRAW_MIGRATE = 3;
@@ -492,6 +502,8 @@ public class BotAiConfig
 		RB_HUNT_TOTAL_CAP_MIN = r.getInt("rbHuntTotalCapMin", RB_HUNT_TOTAL_CAP_MIN);
 		HOT_WAKE_GRINDER_KILLS = r.getInt("hotWakeGrinderKills", HOT_WAKE_GRINDER_KILLS);
 		MURDERER_ENABLED = r.getBoolean("murdererEnabled", MURDERER_ENABLED);
+		MURDERER_LAPSE_MIN = r.getInt("murdererLapseMin", MURDERER_LAPSE_MIN);
+		MURDERER_PURSUIT_MAX_SEC = r.getInt("murdererPursuitMaxSec", MURDERER_PURSUIT_MAX_SEC);
 		CONTEST_WITHDRAW_BENCH_MIN = r.getInt("contestWithdrawBenchMin", CONTEST_WITHDRAW_BENCH_MIN);
 		CONTEST_WITHDRAW_BENCH_STRIKES = r.getInt("contestWithdrawBenchStrikes", CONTEST_WITHDRAW_BENCH_STRIKES);
 		CONTEST_WITHDRAW_MIGRATE = r.getInt("contestWithdrawMigrate", CONTEST_WITHDRAW_MIGRATE);
