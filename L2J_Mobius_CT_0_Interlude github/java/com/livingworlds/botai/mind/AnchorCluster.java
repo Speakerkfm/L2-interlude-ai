@@ -35,4 +35,44 @@ public final class AnchorCluster
 		}
 		return out;
 	}
+
+	/** The anchor's region tag: the name without its trailing tower/nest
+	 * number — "cruma-tower-8" -> "cruma-tower". The cruma chain outspans
+	 * any sane radius, so leaving an anchor must exclude the whole named
+	 * region, not just the radius cluster (M44: evictions herded 1:1 back
+	 * into the belt, tower-8 -> tower-2, 92% of world kills stayed cruma). */
+	public static String regionOf(String name)
+	{
+		final int cut = name.lastIndexOf('-');
+		return (cut > 0) && isTailNumber(name, cut + 1) ? name.substring(0, cut) : name;
+	}
+
+	/** The exclusion set for LEAVING {@code home}: its radius cluster plus
+	 * every anchor of the same region. Deaths still accumulate per radius
+	 * cluster (M43); only the exit path widens to the region. */
+	public static Set<String> leaving(List<Anchor> anchors, Anchor home, int radius)
+	{
+		final Set<String> out = around(anchors, home, radius);
+		final String region = regionOf(home.name());
+		for (Anchor a : anchors)
+		{
+			if (regionOf(a.name()).equals(region))
+			{
+				out.add(a.name());
+			}
+		}
+		return out;
+	}
+
+	private static boolean isTailNumber(String s, int from)
+	{
+		for (int i = from; i < s.length(); i++)
+		{
+			if (!Character.isDigit(s.charAt(i)))
+			{
+				return false;
+			}
+		}
+		return s.length() > from;
+	}
 }

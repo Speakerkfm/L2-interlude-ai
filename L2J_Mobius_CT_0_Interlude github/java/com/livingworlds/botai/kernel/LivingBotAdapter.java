@@ -1276,10 +1276,11 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		}
 		_evictNextMs = now + 60_000L;
 		final String benchedName = _anchor.name();
-		// M43: evict out of the CLUSTER — re-picking the next tower over
-		// (1547 units away) kept the crowd inside the belt. Strict mode keeps
-		// the stay-put philosophy when nothing out-of-cluster fits the level.
-		if (repickAnchor(player, com.livingworlds.botai.mind.AnchorCluster.around(_anchors, _anchor, BotAiConfig.PVP_VICTIM_CLUSTER_RADIUS), false))
+		// M43/M44: evict out of the whole REGION (radius cluster + same-named
+		// belt) — re-picking the next tower over, or the chain's far end,
+		// kept the crowd inside cruma (92% of world kills). Strict mode keeps
+		// the stay-put philosophy when nothing out-of-region fits the level.
+		if (repickAnchor(player, com.livingworlds.botai.mind.AnchorCluster.leaving(_anchors, _anchor, BotAiConfig.PVP_VICTIM_CLUSTER_RADIUS), false))
 		{
 			LOGGER.info("BotAi travel: bot=" + player.getName() + " evicted from benched " + benchedName + ", re-picked " + _anchor.name());
 		}
@@ -1984,10 +1985,12 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		{
 			markAnchorBad(_anchor.name(), System.currentTimeMillis());
 			LOGGER.info("BotAi anti-camp: bot=" + player.getName() + " migrates off " + _anchor.name() + " (+" + (cluster.size() - 1) + " anchor cluster, " + BotAiConfig.PVP_VICTIM_MIGRATE_DEATHS + " deaths in " + BotAiConfig.PVP_VICTIM_CAMP_WINDOW_MIN + "min)");
-			// D3: migrate AWAY, not to the nearest (same) anchor. When nothing
-			// out-of-cluster fits the level, the bot stays — the documented
-			// strict-ladder philosophy; markAnchorBad's TTL stops the ping-pong.
-			repickAnchor(player, cluster, true);
+			// D3/M44: migrate AWAY — out of the whole region, not just the
+			// radius cluster (the cruma chain outspans 4k; tower-hopping kept
+			// 92% of kills in the belt). When nothing out-of-region fits the
+			// level, the bot stays — the documented strict-ladder philosophy;
+			// markAnchorBad's TTL stops the ping-pong.
+			repickAnchor(player, com.livingworlds.botai.mind.AnchorCluster.leaving(_anchors, _anchor, BotAiConfig.PVP_VICTIM_CLUSTER_RADIUS), true);
 		}
 	}
 
@@ -2056,10 +2059,6 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 			// Global bench next: contesting a busy anchor still beats farming
 			// nothing — but never one this bot personally failed on.
 			pool = anchorPool(level, exclude, nowMs, false);
-		}
-		if (allowBenched && pool.isEmpty())
-		{
-			pool = anchorPool(level, exclude, nowMs, false); // any other anchor at all beats standing forever
 		}
 		if (pool.isEmpty())
 		{

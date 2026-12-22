@@ -43,6 +43,16 @@ public class AnchorClusterTest
 		check("tower-5 cluster = the belt", belt.equals(Set.of("cruma-tower-5", "cruma-tower-8", "cruma-tower-9")));
 		check("tower-8 same identity", id(AnchorCluster.around(anchors, t8, r)).equals(id(belt)));
 		check("distant anchor is alone", AnchorCluster.around(anchors, anchors.get(3), r).equals(Set.of("ant-nest-2")));
+		// M44 region: leaving excludes the whole named belt, even beyond the
+		// radius (tower-2 at the chain's far end), never other regions
+		check("region strips the tail number", AnchorCluster.regionOf("cruma-tower-8").equals("cruma-tower"));
+		check("no tail number stays whole", AnchorCluster.regionOf("cruma-tower").equals("cruma-tower"));
+		final Anchor t2 = new Anchor("cruma-tower-2", 30, 50, 1.0, 17000, 111000, -3000); // ~5.7k from tower-5: outside the radius
+		final List<Anchor> chain = new ArrayList<>(anchors);
+		chain.add(t2);
+		check("leaving covers the far end of the belt", AnchorCluster.leaving(chain, t5, r).contains("cruma-tower-2"));
+		check("leaving still excludes other regions", !AnchorCluster.leaving(chain, t5, r).contains("ant-nest-2"));
+		check("leaving includes the radius cluster", AnchorCluster.leaving(chain, t5, r).containsAll(Set.of("cruma-tower-5", "cruma-tower-8", "cruma-tower-9")));
 
 		// deaths across the belt accumulate on the cluster identity
 		final VictimCamp v = new VictimCamp(3, 30);
