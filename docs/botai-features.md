@@ -349,6 +349,10 @@ INTEL_DELAY (разведка не мгновенна), TTL выпавших п�
 лог: `BotAi presence: anchors=N busy2+=M` каждый цикл.
 
 ### 7.6 Охоты на РБ (Wi 4.2/4.3 + M5-M37)
+**R2 2026-12-22**: lifecycle-состояние (охоты/бенчи/кулдауны/engage/rejoin-backoff)
+и решения — в `director/RbHuntLedger`, юнит-пин `RbHuntLedgerTest` (кейсы M5/M9/M33/M37/F2);
+ядро (`BotAiBootstrap` хелперы + `huntFor` адаптера) собирает факты и применяет эффекты,
+форматы логов не менялись.
 Конвейер (тик 60с): сбор живых целей (RB 20–76 из RaidBossSpawnManager + GrandBoss'ы,
 кроме EPIC_UNREACHABLE) → фильтры: benched (вайп → 1ч бенч; M37-истечение → 10мин/1ч),
 M36 zerg-blocked (≥5 чужих партий в 4к → пропуск окна), кулдаун партии 90 мин,

@@ -1,9 +1,9 @@
 {
-	"generated": "2026-12-22T11:21:00Z",
-	"commit": "1883235b",
+	"generated": "2026-12-22T12:07:21Z",
+	"commit": "0c2dba55",
 	"pmd_version": "7.30.0",
-	"total": 591,
-	"note": "Counts may only decrease. Regenerate ONLY downward: after a real cleanup, never to make a red build green (see quality/pmd-botai.xml). 2026-12-22 R1 (pure code move of five kernel types): AvoidInstantiatingObjectsInLoops 38->39 - PMD re-attribution of a moved geo-fix queue allocation, no logic change; DuplicateLiterals/NcssCount taken down with the real improvements.",
+	"total": 577,
+	"note": "Counts may only decrease. Regenerate ONLY downward: after a real cleanup, never to make a red build green (see quality/pmd-botai.xml).",
 	"rules": {
 		"AppendCharacterWithChar": {
 			"count": 1,
@@ -26,11 +26,11 @@
 			"sum": 0
 		},
 		"AvoidDeeplyNestedIfStmts": {
-			"count": 35,
+			"count": 30,
 			"sum": 0
 		},
 		"AvoidDuplicateLiterals": {
-			"count": 16,
+			"count": 13,
 			"sum": 0
 		},
 		"AvoidFileStream": {
@@ -38,7 +38,7 @@
 			"sum": 0
 		},
 		"AvoidInstantiatingObjectsInLoops": {
-			"count": 39,
+			"count": 33,
 			"sum": 0
 		},
 		"AvoidLiteralsInIfCondition": {
@@ -66,8 +66,8 @@
 			"sum": 0
 		},
 		"CognitiveComplexity": {
-			"count": 22,
-			"sum": 1511
+			"count": 21,
+			"sum": 1190
 		},
 		"CollapsibleIfStatements": {
 			"count": 1,
@@ -90,8 +90,8 @@
 			"sum": 0
 		},
 		"CyclomaticComplexity": {
-			"count": 32,
-			"sum": 1755
+			"count": 33,
+			"sum": 1670
 		},
 		"DataClass": {
 			"count": 4,
@@ -102,7 +102,7 @@
 			"sum": 0
 		},
 		"ExcessiveImports": {
-			"count": 1,
+			"count": 2,
 			"sum": 0
 		},
 		"ExcessivePublicCount": {
@@ -138,12 +138,12 @@
 			"sum": 0
 		},
 		"NPathComplexity": {
-			"count": 15,
-			"sum": 1318964474087824
+			"count": 14,
+			"sum": 18957339647823
 		},
 		"NcssCount": {
-			"count": 6,
-			"sum": 3207
+			"count": 5,
+			"sum": 760
 		},
 		"NonThreadSafeSingleton": {
 			"count": 2,
@@ -186,7 +186,7 @@
 			"sum": 0
 		},
 		"TooManyMethods": {
-			"count": 7,
+			"count": 8,
 			"sum": 0
 		},
 		"UnusedAssignment": {

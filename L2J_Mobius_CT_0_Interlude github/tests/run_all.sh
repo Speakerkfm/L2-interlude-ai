@@ -38,13 +38,14 @@ PROD_SOURCES=(
 # Plain while-read, not mapfile: the dev Mac runs bash 3.2, where mapfile does not
 # exist - it killed this whole suite from 17 Dec until 22 Dec. Excluded is the
 # runtime scaffold: BotAiBootstrap + the kernel classes extracted from it in R1
-# (LivingBotAdapter, GeoHealerPass reach engine/Bootstrap statics; Hunt, MassState,
+# (LivingBotAdapter, GeoHealerPass reach engine/Bootstrap statics; MassState and
 # HotFacts are their uncovered state carriers) plus ClanCrests/MercCommand
-# (engine imports) - none of them are standalone-harness material.
+# (engine imports). director/Hunt.java is IN the set since R2: RbHuntLedger and
+# its harness construct it nonstop.
 BOTAI_GAMEFREE=()
 while IFS= read -r f; do
 	BOTAI_GAMEFREE+=("$f")
-done < <(find java/com/livingworlds/botai -name "*.java" ! -name "BotAiBootstrap.java" ! -name "LivingBotAdapter*.java" ! -name "GeoHealerPass.java" ! -name "Hunt.java" ! -name "MassState.java" ! -name "HotFacts.java" ! -name "MercCommand.java" ! -name "ClanCrests.java" | sort)
+done < <(find java/com/livingworlds/botai -name "*.java" ! -path "*/kernel/BotAiBootstrap.java" ! -path "*/kernel/LivingBotAdapter.java" ! -path "*/kernel/GeoHealerPass.java" ! -path "*/kernel/MassState.java" ! -path "*/kernel/HotFacts.java" ! -path "*/social/MercCommand.java" ! -path "*/social/ClanCrests.java" | sort)
 PROD_SOURCES+=("${BOTAI_GAMEFREE[@]}")
 PROD_SOURCES+=(
 	"java/org/l2jmobius/commons/util/ConfigUpdates.java"
@@ -262,6 +263,8 @@ JAVA_MAIN_CLASSES=(
 	"ContestPunishTest"
 	"CouncilDecisionDaoTest"
 	"VictimCampTest"
+	# R2 2026-12-22: the hunt lifecycle ledger extracted from rbHuntTick.
+	"RbHuntLedgerTest"
 	"SpotContestTest"
 	"FactionTest"
 	"RbPlanTest"

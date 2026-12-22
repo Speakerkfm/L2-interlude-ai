@@ -87,12 +87,17 @@ def main():
 			if entry["count"]:
 				regressions.append("NEW rule fired: %s x%d" % (rule, entry["count"]))
 			continue
+		if rule in COMPLEXITY_RULES:
+			# Splits raise the count while cutting the sum - the sum is the gate.
+			if entry["sum"] > base.get("sum", 0):
+				regressions.append("%s: summed metric %d -> %d" % (rule, base.get("sum", 0), entry["sum"]))
+			elif entry["sum"] < base.get("sum", 0):
+				improvements.append("%s: summed metric %d -> %d (count %d -> %d)" % (rule, base.get("sum", 0), entry["sum"], base["count"], entry["count"]))
+			continue
 		if entry["count"] > base["count"]:
 			regressions.append("%s: %d -> %d findings" % (rule, base["count"], entry["count"]))
 		elif entry["count"] < base["count"]:
 			improvements.append("%s: %d -> %d" % (rule, base["count"], entry["count"]))
-		if rule in COMPLEXITY_RULES and entry["sum"] > base.get("sum", 0):
-			regressions.append("%s: summed metric %d -> %d" % (rule, base.get("sum", 0), entry["sum"]))
 
 	for line in improvements:
 		print("  improved  %s (consider re-baselining downward)" % line)

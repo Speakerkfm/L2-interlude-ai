@@ -1,5 +1,7 @@
 package com.livingworlds.botai.kernel;
 
+import com.livingworlds.botai.director.Hunt;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -453,7 +455,7 @@ private int _withdrawCount;
 			// M20: the whole MARCH is protected, not just the engaged tick —
 			// the Queen Ant approach corridor (ant-nest zerg) ambushed
 			// marchers at ~7k out until the crawl died (Joraeltha).
-			if (((reason == HostilityReason.AMBUSH) || (reason == HostilityReason.SPOT_CONTEST) || (reason == HostilityReason.PK_HUNT)) && (huntMarchActive(p) || _rbEngaged.contains(Long.valueOf(partyKeyOf(p, botIdOf(p))))))
+			if (((reason == HostilityReason.AMBUSH) || (reason == HostilityReason.SPOT_CONTEST) || (reason == HostilityReason.PK_HUNT)) && (huntMarchActive(p) || _rbLedger.engaged(partyKeyOf(p, botIdOf(p)))))
 			{
 				reason = HostilityReason.NONE;
 			}
@@ -1017,8 +1019,7 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 	/** M6: does this bot's party carry a live hunt right now? */
 	private boolean huntMarchActive(Player player)
 	{
-		final long pk = partyKeyOf(player, _id);
-		return _hunts.containsKey(Long.valueOf(pk)) || _hunts.containsKey(Long.valueOf(player.getObjectId()));
+		return _rbLedger.active(partyKeyOf(player, _id)) || _rbLedger.active(player.getObjectId());
 	}
 
 	private Hunt huntFor(Player player)
@@ -1028,11 +1029,11 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		// objectId missed the map entry — the abandon then re-logged on
 		// every tick (Lyror: 291 lines in one hour).
 		long key = partyKeyOf(player, _id);
-		Hunt hunt = _hunts.get(key);
+		Hunt hunt = _rbLedger.huntOf(key);
 		if (hunt == null)
 		{
 			key = player.getObjectId();
-			hunt = _hunts.get(key);
+			hunt = _rbLedger.huntOf(key);
 		}
 		if (hunt == null)
 		{
@@ -1044,9 +1045,8 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 			if (hunt.members().isEmpty())
 			{
 				// No member snapshot (legacy entry): abandon as before.
-				if (_hunts.remove(key) != null)
+				if (_rbLedger.remove(key) != null)
 				{
-					_rbEngaged.remove(key);
 					LOGGER.info("BotAi rb-hunt: party of " + player.getName() + " broke below raid minimum (" + members + " members) — hunt abandoned");
 				}
 			}
@@ -1070,16 +1070,14 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 						}
 					}
 				}
-				final Long mig = com.livingworlds.botai.director.RbPlan.migrateHuntTarget(key, hunt.members(), com.livingworlds.botai.config.BotAiConfig.RB_HUNT_MIN_MEMBERS, live, _hunts.keySet());
-			if ((mig != null) && (_hunts.remove(key) != null))
-			{
-				_rbEngaged.remove(key);
-				_hunts.put(mig, hunt);
-				_hfMigrated.incrementAndGet(); // M39
-				// M19: the new carrier's members stay engine-hot.
-				pinHuntMembers(hunt.members(), true);
-				LOGGER.info("BotAi rb-hunt: party=" + key + " thinned, hunt eagerly migrated to party=" + mig + " (" + hunt.anchorKey() + ")");
-			}
+				final Long mig = com.livingworlds.botai.director.RbPlan.migrateHuntTarget(key, hunt.members(), com.livingworlds.botai.config.BotAiConfig.RB_HUNT_MIN_MEMBERS, live, _rbLedger.keys());
+				if ((mig != null) && _rbLedger.rekey(key, mig.longValue(), hunt))
+				{
+					_hfMigrated.incrementAndGet(); // M39
+					// M19: the new carrier's members stay engine-hot.
+					pinHuntMembers(hunt.members(), true);
+					LOGGER.info("BotAi rb-hunt: party=" + key + " thinned, hunt eagerly migrated to party=" + mig + " (" + hunt.anchorKey() + ")");
+				}
 			}
 			// The shell itself stops marching (no suicide solo raids).
 			return null;
@@ -1313,7 +1311,7 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 				{
 					return;
 				}
-				final Hunt theirHunt = _hunts.get(partyKeyOf(p, botIdOf(p)));
+				final Hunt theirHunt = _rbLedger.huntOf(partyKeyOf(p, botIdOf(p)));
 				if ((theirHunt != null) && (theirHunt.bossId() == hunt.bossId()))
 				{
 					rival[0] = partyKeyOf(p, botIdOf(p));

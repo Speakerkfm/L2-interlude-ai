@@ -7,6 +7,8 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
+import com.livingworlds.botai.director.Hunt;
+import com.livingworlds.botai.director.RbHuntLedger;
 
 import org.l2jmobius.gameserver.ai.Intention;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
@@ -64,14 +66,8 @@ public final class BotAiBootstrap
 	static com.livingworlds.botai.director.PresenceRegistry _presence;
 	static com.livingworlds.botai.social.SpotClaims _claims;
 	static com.livingworlds.botai.persistence.WarEventDao _warEvents;
-	static final java.util.Map<Long, Hunt> _hunts = new java.util.concurrent.ConcurrentHashMap<>();
-	/** M33: recruit objectId -> consecutive silent joinParty failures. */
-	private static final java.util.Map<Long, Integer> _rejoinFailCount = new java.util.concurrent.ConcurrentHashMap<>();
-	/** M33: recruit objectId -> retry-after ms (3 silent failures = 5min backoff). */
-	private static final java.util.Map<Long, Long> _rejoinFailUntil = new java.util.concurrent.ConcurrentHashMap<>();
-	private static final java.util.Map<Long, Long> _rbLastEnd = new java.util.concurrent.ConcurrentHashMap<>();
-	private static final java.util.Map<String, Long> _rbBenched = new java.util.concurrent.ConcurrentHashMap<>();
-	static final java.util.Set<Long> _rbEngaged = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+	/** R2: the hunt lifecycle state machine (director/RbHuntLedger); the kernel applies effects. */
+	static final com.livingworlds.botai.director.RbHuntLedger _rbLedger = new com.livingworlds.botai.director.RbHuntLedger();
 	private static final java.util.Set<Integer> _epicIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	static final java.util.Map<Long, Long> _pkPatrols = new java.util.concurrent.ConcurrentHashMap<>();
 	static final java.util.Map<Long, Long> _pkPatrolEnd = new java.util.concurrent.ConcurrentHashMap<>();
@@ -363,7 +359,7 @@ public final class BotAiBootstrap
 			LOGGER.info(metrics.toString());
 			// M39: structured feature gauges — parsed by gen-dashboard into the
 			// l2admin "BotAi features" page. Gauges = current, counters = since boot.
-			final StringBuilder hunts = new StringBuilder("BotAi hunts: active=" + _hunts.size() + "/" + BotAiConfig.RB_HUNT_MAX_CONCURRENT);
+			final StringBuilder hunts = new StringBuilder("BotAi hunts: active=" + _rbLedger.size() + "/" + BotAiConfig.RB_HUNT_MAX_CONCURRENT);
 			hunts.append(" assigned=").append(_hfAssigned.get()).append(" engaged=").append(_hfEngaged.get());
 			hunts.append(" killed=").append(_hfKilled.get()).append(" closed=").append(_hfClosed.get());
 			hunts.append(" expiredIdle=").append(_hfExpiredIdle.get()).append(" expiredStale=").append(_hfExpiredStale.get());
@@ -718,6 +714,13 @@ public final class BotAiBootstrap
 		return n == 0 ? null : n;
 	}
 
+	/**
+	 * Wi 4.2/4.3 (§9.2): the 60s raid-hunt cycle. R2 (2026-12-22): the
+	 * lifecycle state and decisions live in director/RbHuntLedger
+	 * (unit-pinned by RbHuntLedgerTest against the M5-M37 episodes); this
+	 * side collects engine facts and applies effects - every log line is
+	 * byte-stable for the dashboard parsers.
+	 */
 	private static void rbHuntTick()
 	{
 		// M31: one-shot crest assignment once the clan table is up.
@@ -734,417 +737,440 @@ public final class BotAiBootstrap
 			// M5: party key -> member objectIds, for hunt migration when the
 			// engine reshuffles organic parties under a live hunt.
 			final Map<Long, java.util.Set<Long>> liveMembers = new java.util.HashMap<>();
-			for (Map.Entry<Long, Player> e : hotBots().entrySet())
-			{
-				final Player p = e.getValue();
-				if ((p == null) || !p.isOnline() || p.isDead())
-				{
-					continue;
-				}
-				final long pk = LivingBotAdapter.partyKeyOf(p, e.getKey());
-				refs.putIfAbsent(pk, new com.livingworlds.botai.director.RbPlan.PartyRef(pk, p.getLevel(), p.getX(), p.getY(), p.getZ(), true, p.getParty() != null ? p.getParty().getMemberCount() : 1));
-				if (p.getParty() != null)
-				{
-					final java.util.Set<Long> ids = liveMembers.computeIfAbsent(Long.valueOf(pk), k -> new java.util.HashSet<>());
-					for (Player m : p.getParty().getMembers())
-					{
-						ids.add(Long.valueOf(m.getObjectId()));
-					}
-				}
-			}
-			// finish/wipe pass; M5 migrations apply after the loop (no CME)
-			final java.util.List<Object[]> huntMigrations = new java.util.ArrayList<>();
-			for (var it = _hunts.entrySet().iterator(); it.hasNext();)
-			{
-				final var a = it.next();
-				final Hunt hunt = a.getValue();
-				// Wi 5.7 monitoring: first contact with the boss = engage.
-				if (_warEvents != null)
-				{
-					final Long pk = a.getKey();
-					if (!_rbEngaged.contains(pk))
-					{
-						for (Map.Entry<Long, Player> he : hotBots().entrySet())
-						{
-							final Player hp = he.getValue();
-							if ((hp == null) || (hp.getTarget() == null))
-							{
-								continue;
-							}
-							final int tb = hp.getTarget().getId();
-							if ((tb == hunt.bossId()) && (LivingBotAdapter.partyKeyOf(hp, he.getKey()) == pk))
-							{
-							_rbEngaged.add(pk);
-							_hfEngaged.incrementAndGet(); // M39
-							if (hunt.assignedAt() > 0)
-							{
-								_hfMarchMs.addAndGet(System.currentTimeMillis() - hunt.assignedAt());
-								_hfMarchN.incrementAndGet();
-							}
-							final String engLeader = partyLeaderOf(pk);
-								_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-engage" : "rb-engage") + (engLeader == null ? "" : " by " + engLeader));
-								LOGGER.info("BotAi " + (hunt.epic() ? "epic-engage" : "rb-engage") + ": party=" + pk + " fights " + hunt.name());
-								break;
-							}
-						}
-					}
-				}
-				// M13: keep the hunting party alive — the engine's errand
-				// planner pulls members out one by one and the quorum dies at
-				// the boss's door. Re-join online snapshot members who are not
-				// held by another party (max 2 per pass, no stampede).
-				if (!hunt.members().isEmpty())
-				{
-					Party carry = null;
-					for (Map.Entry<Long, Player> ce : hotBots().entrySet())
-					{
-						final Player cp = ce.getValue();
-						if ((cp != null) && (LivingBotAdapter.partyKeyOf(cp, ce.getKey()) == a.getKey()) && (cp.getParty() != null))
-						{
-							carry = cp.getParty();
-							break;
-						}
-					}
-					if (carry != null)
-					{
-						final java.util.Set<Long> current = new java.util.HashSet<>();
-						for (Player m : carry.getMembers())
-						{
-							current.add(Long.valueOf(m.getObjectId()));
-						}
-						if (current.size() < hunt.members().size())
-						{
-							final java.util.Set<Long> online = new java.util.HashSet<>();
-							final java.util.Set<Long> elsewhere = new java.util.HashSet<>();
-							for (Map.Entry<Long, Player> oe : hotBots().entrySet())
-							{
-								final Player op = oe.getValue();
-								if ((op == null) || !op.isOnline() || op.isDead())
-								{
-									continue;
-								}
-								online.add(Long.valueOf(op.getObjectId()));
-								if ((op.getParty() != null) && (op.getParty() != carry))
-								{
-									elsewhere.add(Long.valueOf(op.getObjectId()));
-								}
-							}
-							for (Long rid : com.livingworlds.botai.director.RbPlan.stabilizeRecruits(hunt.members(), current, online, elsewhere, 2))
-							{
-								// M33: a recruit that silently failed to join three
-								// times is left alone for a while.
-								final Long failUntil = _rejoinFailUntil.get(rid);
-								if ((failUntil != null) && (now < failUntil.longValue()))
-								{
-									continue;
-								}
-								for (Map.Entry<Long, Player> re : hotBots().entrySet())
-								{
-									final Player rp = re.getValue();
-									if ((rp != null) && (rp.getObjectId() == rid.longValue()) && (rp.getParty() == null))
-									{
-										rp.joinParty(carry);
-										if (rp.getParty() == carry)
-										{
-											_rejoinFailCount.remove(rid);
-											LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " re-joins " + rp.getName() + " for " + hunt.anchorKey());
-										}
-										else
-										{
-											// M33: joinParty is void — verify the outcome.
-											// The unconditional log claimed 57 re-joins for
-											// party 268474819 while nothing ever changed.
-											final int fails = _rejoinFailCount.merge(rid, Integer.valueOf(1), Integer::sum);
-											if (fails >= 3)
-											{
-												_rejoinFailCount.remove(rid);
-												_rejoinFailUntil.put(rid, Long.valueOf(now + 300_000L));
-												LOGGER.warning("BotAi rb-hunt: party=" + a.getKey() + " recruit " + rp.getName() + " failed to re-join x3 for " + hunt.anchorKey() + " — backing off 5min");
-											}
-										}
-										break;
-									}
-								}
-							}
-						}
-					}
-				}
-				// F2 (Coreus episode, 2026-12-18): a dissolved party drops its
-				// hunt quietly; a boss slain by others closes it WITHOUT credit.
-				final boolean bossDead = hunt.epic() ? !epicAliveCheck(hunt) : !rbAliveCheck(hunt);
-				final boolean seen = partySeen(a.getKey());
-				com.livingworlds.botai.director.RbPlan.HuntEnd end = com.livingworlds.botai.director.RbPlan.finish(seen, bossDead, seen && partyAllDead(a.getKey()), _rbEngaged.contains(a.getKey()));
-				// M37: expiry only when no event won — a 61-minute kill still
-				// gets its credit.
-				if (end == com.livingworlds.botai.director.RbPlan.HuntEnd.KEEP)
-				{
-					end = com.livingworlds.botai.director.RbPlan.deadlineEnd(_rbEngaged.contains(a.getKey()), now - hunt.assignedAt());
-				}
-				switch (end)
-				{
-					case DROP_ORPHAN:
-						// M5: the engine reshuffles organic parties wholesale —
-						// hand the hunt to the live party that kept the core
-						// instead of killing a 10-minute march with a 2-minute
-						// party key.
-						final Long mig = com.livingworlds.botai.director.RbPlan.migrateHuntTarget(a.getKey(), hunt.members(), com.livingworlds.botai.config.BotAiConfig.RB_HUNT_MIN_MEMBERS, liveMembers, _hunts.keySet());
-						if (mig != null)
-						{
-							huntMigrations.add(new Object[] { mig, hunt });
-							_rbEngaged.remove(a.getKey());
-							_hfMigrated.incrementAndGet(); // M39
-							LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " dissolved, hunt migrated to party=" + mig + " (" + hunt.anchorKey() + ")");
-						}
-						else
-						{
-							_hfDropped.incrementAndGet(); // M39
-							it.remove();
-							_rbEngaged.remove(a.getKey());
-							// M19: hunt over — members may go engine-cold again.
-							pinHuntMembers(hunt.members(), false);
-							LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " dissolved, hunt dropped (" + hunt.anchorKey() + ")");
-						}
-						break;
-					case CLOSE_NO_CREDIT:
-						it.remove();
-						_hfClosed.incrementAndGet(); // M39
-						_rbEngaged.remove(a.getKey());
-						// M19: hunt over — members may go engine-cold again.
-						pinHuntMembers(hunt.members(), false);
-						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " closed, boss slain elsewhere (" + hunt.anchorKey() + ")");
-						break;
-					case CREDIT_KILL:
-						_hfKilled.incrementAndGet(); // M39
-						if (_warEvents != null)
-						{
-							final String killLeader = partyLeaderOf(a.getKey());
-							_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 3, hunt.name(), (hunt.epic() ? "epic-kill" : "rb-kill") + (killLeader == null ? "" : " by " + killLeader));
-						}
-						LOGGER.info("BotAi " + (hunt.epic() ? "epic-kill" : "rb-kill") + ": party=" + a.getKey() + " slew " + hunt.name() + " (" + hunt.anchorKey() + ")");
-						_rbLastEnd.put(a.getKey(), now);
-						it.remove();
-						_rbEngaged.remove(a.getKey());
-						// M19: hunt over — members may go engine-cold again.
-						pinHuntMembers(hunt.members(), false);
-						break;
-					case WIPE_BENCH:
-						_hfWiped.incrementAndGet(); // M39
-						if (_warEvents != null)
-						{
-							final String wipeLeader = partyLeaderOf(a.getKey());
-							_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-wipe" : "rb-wipe") + (wipeLeader == null ? "" : " by " + wipeLeader));
-						}
-						_rbBenched.put(hunt.anchorKey(), now + 3_600_000L);
-						_rbLastEnd.put(a.getKey(), now);
-						it.remove();
-						_rbEngaged.remove(a.getKey());
-						// M19: hunt over — members may go engine-cold again.
-						pinHuntMembers(hunt.members(), false);
-						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " wiped on " + hunt.anchorKey() + ", benched 1h");
-						break;
-					case EXPIRE_IDLE:
-						_hfExpiredIdle.incrementAndGet(); // M39
-						if (_warEvents != null)
-						{
-							_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-expire" : "rb-expire") + " idle");
-						}
-						it.remove();
-						_rbEngaged.remove(a.getKey());
-						_rbLastEnd.put(a.getKey(), now);
-						_rbBenched.put(hunt.anchorKey(), now + 600_000L);
-						// M19: hunt over — members may go engine-cold again.
-						pinHuntMembers(hunt.members(), false);
-						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " never reached " + hunt.anchorKey() + " within " + BotAiConfig.RB_HUNT_ENGAGE_DEADLINE_MIN + "min — hunt expired, boss benched 10min");
-						break;
-					case EXPIRE_STALE:
-						_hfExpiredStale.incrementAndGet(); // M39
-						if (_warEvents != null)
-						{
-							_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-expire" : "rb-expire") + " stale");
-						}
-						it.remove();
-						_rbEngaged.remove(a.getKey());
-						_rbLastEnd.put(a.getKey(), now);
-						_rbBenched.put(hunt.anchorKey(), now + 3_600_000L);
-						pinHuntMembers(hunt.members(), false);
-						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " fight on " + hunt.anchorKey() + " ran past " + BotAiConfig.RB_HUNT_TOTAL_CAP_MIN + "min — hunt expired, boss benched 1h");
-						break;
-					default:
-						break;
-				}
-			}
-			// assignment pass: lower-band RB spawns
-			final java.util.List<Object[]> aliveTargets = new java.util.ArrayList<>();
-			// Hunt coordinates go stale the moment a boss moves — refresh from
-			// the live npc every tick so chunked travel walks at the boss, not
-			// at its assignment-time position (evidence: distance to Queen Ant
-			// grew +2k/min while the bot was walking).
-			for (var hEntry : _hunts.entrySet())
-			{
-				final Hunt h = hEntry.getValue();
-				if (h.epic())
-				{
-					for (org.l2jmobius.gameserver.model.WorldObject wo : World.getInstance().getVisibleObjects())
-					{
-						if ((wo instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss gb) && (gb.getId() == h.bossId()) && !gb.isDead())
-						{
-							hEntry.setValue(new Hunt(h.bossId(), h.anchorKey(), gb.getName(), h.level(), gb.getX(), gb.getY(), gb.getZ(), true, h.members(), h.assignedAt()));
-							break;
-						}
-					}
-				}
-				else
-				{
-					final var sp = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getSpawns().get(h.bossId());
-					final var n = (sp != null) ? sp.getLastSpawn() : null;
-					if ((n != null) && !n.isDead())
-					{
-						hEntry.setValue(new Hunt(h.bossId(), h.anchorKey(), n.getName(), h.level(), n.getX(), n.getY(), n.getZ(), false, h.members(), h.assignedAt()));
-					}
-				}
-			}
-			// M5: apply hunt migrations collected by the finish pass.
-			for (Object[] mv : huntMigrations)
-			{
-				_hunts.put((Long) mv[0], (Hunt) mv[1]);
-				// M19: the new carrier's members are pinned too.
-				pinHuntMembers(((Hunt) mv[1]).members(), true);
-			}
-			// assignment pass: grand bosses from the world (Wi 4.3)
-			if (BotAiConfig.EPIC_HUNT_ENABLED)
-			{
-				_epicIds.clear();
-				for (org.l2jmobius.gameserver.model.WorldObject wo : World.getInstance().getVisibleObjects())
-				{
-					if (wo instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss gb)
-					{
-						// M21: scripted-entrance epics are unreachable on foot.
-						if (com.livingworlds.botai.config.BotAiConfig.EPIC_UNREACHABLE.contains(Integer.valueOf(gb.getId())))
-						{
-							continue;
-						}
-						_epicIds.add(gb.getId());
-						if (!gb.isDead())
-						{
-							aliveTargets.add(new Object[]
-							{
-								gb.getId(), "epic-" + gb.getId(), gb.getName(), Integer.valueOf(gb.getLevel()), Integer.valueOf(gb.getX()), Integer.valueOf(gb.getY()), Integer.valueOf(gb.getZ()), Boolean.TRUE
-							});
-						}
-					}
-				}
-			}
-			if (BotAiConfig.RB_HUNT_ENABLED)
-			{
-				final var spawns = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getSpawns();
-				for (Map.Entry<Integer, org.l2jmobius.gameserver.model.spawns.Spawn> e : spawns.entrySet())
-				{
-					final int bossId = e.getKey();
-					final var npc = e.getValue().getLastSpawn();
-					if ((npc == null) || npc.isDead())
-					{
-						continue;
-					}
-					final int level = e.getValue().getTemplate().getLevel();
-					if ((level < 20) || (level > 76))
-					{
-						continue;
-					}
-					aliveTargets.add(new Object[]
-					{
-						bossId, "rb-" + bossId, npc.getName(), Integer.valueOf(level), Integer.valueOf(npc.getX()), Integer.valueOf(npc.getY()), Integer.valueOf(npc.getZ()), Boolean.FALSE
-					});
-				}
-			}
-			int concurrent = _hunts.size();
-			for (Object[] t : aliveTargets)
-			{
-				if (concurrent >= BotAiConfig.RB_HUNT_MAX_CONCURRENT)
-				{
-					break;
-				}
-				final int bossId = (Integer) t[0];
-				final String key = (String) t[1];
-				final String name = (String) t[2];
-				final int level = (Integer) t[3];
-				final boolean epic = (Boolean) t[7];
-				if (!com.livingworlds.botai.director.RbPlan.benched(key, now, _rbBenched))
-				{
-					continue;
-				}
-				// M36: a boss camped in a foreign zerg grinds hunt parties down
-				// before the DPS race is won — park it for this window.
-				final java.util.Set<Long> foreign = new java.util.HashSet<>();
-				for (Map.Entry<Long, Player> fe : hotBots().entrySet())
-				{
-					final Player fp = fe.getValue();
-					if ((fp == null) || !fp.isOnline() || fp.isDead())
-					{
-						continue;
-					}
-					final long dx = fp.getX() - ((Integer) t[4]).intValue();
-					final long dy = fp.getY() - ((Integer) t[5]).intValue();
-					if ((dx * dx + dy * dy) < 16_000_000L) // 4000 units
-					{
-						final long fpk = LivingBotAdapter.partyKeyOf(fp, fe.getKey());
-						if ((fpk != 0) && !_hunts.containsKey(fpk))
-						{
-							foreign.add(Long.valueOf(fpk));
-						}
-					}
-				}
-				if (com.livingworlds.botai.director.RbPlan.zergBlocked(foreign.size(), BotAiConfig.RB_ZERG_PARTIES))
-				{
-					continue;
-				}
-				final int cap = epic ? BotAiConfig.EPIC_MAX_PARTIES : BotAiConfig.RB_HUNT_MAX_PARTIES;
-				final int radius = epic ? BotAiConfig.EPIC_HUNT_RADIUS : BotAiConfig.RB_HUNT_RADIUS;
-				long assignedHere = _hunts.values().stream().filter(h -> h.bossId() == bossId).count();
-				if (assignedHere >= cap)
-				{
-					continue;
-				}
-				final com.livingworlds.botai.director.RbPlan.RbTarget target = new com.livingworlds.botai.director.RbPlan.RbTarget(bossId, name, level, (Integer) t[4], (Integer) t[5], (Integer) t[6]);
-				final java.util.List<com.livingworlds.botai.director.RbPlan.PartyRef> free = new java.util.ArrayList<>();
-				for (Map.Entry<Long, com.livingworlds.botai.director.RbPlan.PartyRef> r : refs.entrySet())
-				{
-					if (_hunts.containsKey(r.getKey()) || !com.livingworlds.botai.director.RbPlan.cooldownOk(r.getKey(), now, _rbLastEnd))
-					{
-						continue;
-					}
-					free.add(r.getValue());
-				}
-				final var picked = com.livingworlds.botai.director.RbPlan.pickParties(target, free, cap - (int) assignedHere, radius, 7, _claims.holderParties(now));
-				for (Long pk : picked)
-				{
-					// M5: snapshot the member ids — parties reshuffle, the hunt
-					// must survive by identity, not by key.
-					final java.util.Set<Long> snapshot = liveMembers.get(pk);
-					_hunts.put(pk, new Hunt(bossId, key, name, level, target.x(), target.y(), target.z(), epic, snapshot == null ? java.util.Set.of() : java.util.Set.copyOf(snapshot), now));
-					_hfAssigned.incrementAndGet(); // M39
-					// M19: marchers stay engine-hot for the whole hunt.
-					pinHuntMembers(snapshot, true);
-					concurrent++;
-					assignedHere++;
-					if (_warEvents != null)
-					{
-						// Wi 5.7 monitoring: full boss lifecycle in war_event
-						// (assign -> engage -> kill/wipe), not just the kill.
-						// spot = boss NAME (anchor keys like rb-25092 read as ids
-						// on the dashboard); note carries the party leader.
-						final Integer size = partySizeOf(pk);
-						final String leader = partyLeaderOf(pk);
-						_warEvents.record(epic ? "EPIC" : "RAID_BOSS", null, null, null, null, size == null ? 2 : size, name, (epic ? "epic-assign" : "rb-assign") + (leader == null ? "" : " by " + leader));
-					}
-					LOGGER.info("BotAi rb-hunt: party=" + pk + " assigned " + key + " (" + name + ", lv" + level + ")" + (assignedHere == 1 ? " single" : " contested"));
-				}
-			}
+			collectPartyFacts(refs, liveMembers);
+			huntMaintainPass(now, liveMembers);
+			refreshHuntCoordinates();
+			assignPass(now, refs, liveMembers, scanAliveTargets());
 		}
 		catch (Throwable t)
 		{
 			// A throwing periodic task is cancelled silently by the executor.
 			LOGGER.warning("BotAi rb hunt tick failed: " + t);
 		}
+	}
+
+	/** Party refs (leader view) and member-id snapshots over the hot roster. */
+	private static void collectPartyFacts(Map<Long, com.livingworlds.botai.director.RbPlan.PartyRef> refs, Map<Long, java.util.Set<Long>> liveMembers)
+	{
+		for (Map.Entry<Long, Player> e : hotBots().entrySet())
+		{
+			final Player p = e.getValue();
+			if ((p == null) || !p.isOnline() || p.isDead())
+			{
+				continue;
+			}
+			final long pk = LivingBotAdapter.partyKeyOf(p, e.getKey());
+			refs.putIfAbsent(Long.valueOf(pk), new com.livingworlds.botai.director.RbPlan.PartyRef(pk, p.getLevel(), p.getX(), p.getY(), p.getZ(), true, p.getParty() != null ? p.getParty().getMemberCount() : 1));
+			if (p.getParty() != null)
+			{
+				final java.util.Set<Long> ids = liveMembers.computeIfAbsent(Long.valueOf(pk), k -> new java.util.HashSet<>());
+				for (Player m : p.getParty().getMembers())
+				{
+					ids.add(Long.valueOf(m.getObjectId()));
+				}
+			}
+		}
+	}
+
+	/** Finish/wipe/expiry/migration pass over the live hunts (the ledger decides). */
+	private static void huntMaintainPass(long now, Map<Long, java.util.Set<Long>> liveMembers)
+	{
+		// M5 migrations apply after the pass (no CME, and a second dissolving
+		// hunt in the same pass must see the first migration as busy).
+		final java.util.List<Object[]> huntMigrations = new java.util.ArrayList<>();
+		for (Long key : _rbLedger.keys())
+		{
+			final Hunt hunt = _rbLedger.huntOf(key.longValue());
+			if (hunt == null)
+			{
+				continue;
+			}
+			engageScan(key.longValue(), hunt);
+			rejoinPass(key.longValue(), hunt, now);
+			endHunt(key.longValue(), hunt, now, liveMembers, huntMigrations);
+		}
+		for (Object[] mv : huntMigrations)
+		{
+			_rbLedger.put((Long) mv[0], (Hunt) mv[1]);
+			// M19: the new carrier's members are pinned too.
+			pinHuntMembers(((Hunt) mv[1]).members(), true);
+		}
+	}
+
+	/**
+	 * Wi 5.7 monitoring: first contact with the boss = engage (once per hunt).
+	 * Preserved: engagement is only recorded while war_events persistence is up.
+	 */
+	private static void engageScan(long key, Hunt hunt)
+	{
+		if ((_warEvents == null) || _rbLedger.engaged(key))
+		{
+			return;
+		}
+		if (!partyTargetsBoss(key, hunt.bossId()) || !_rbLedger.tryEngage(key))
+		{
+			return;
+		}
+		_hfEngaged.incrementAndGet(); // M39
+		if (hunt.assignedAt() > 0)
+		{
+			_hfMarchMs.addAndGet(System.currentTimeMillis() - hunt.assignedAt());
+			_hfMarchN.incrementAndGet();
+		}
+		final String engLeader = partyLeaderOf(key);
+		recordHuntEvent(hunt, 2, (hunt.epic() ? "epic-engage" : "rb-engage") + (engLeader == null ? "" : " by " + engLeader));
+		LOGGER.info("BotAi " + (hunt.epic() ? "epic-engage" : "rb-engage") + ": party=" + key + " fights " + hunt.name());
+	}
+
+	/** Does any hot bot of this party target the boss right now? */
+	private static boolean partyTargetsBoss(long key, int bossId)
+	{
+		for (Map.Entry<Long, Player> he : hotBots().entrySet())
+		{
+			final Player hp = he.getValue();
+			if ((hp == null) || (hp.getTarget() == null))
+			{
+				continue;
+			}
+			if ((hp.getTarget().getId() == bossId) && (LivingBotAdapter.partyKeyOf(hp, he.getKey()) == key))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * M13: the engine's errand planner pulls hunting-party members out one by
+	 * one and the quorum dies at the boss's door. Re-join online snapshot
+	 * members who are not held by another party (max 2 per pass, no stampede).
+	 */
+	private static void rejoinPass(long key, Hunt hunt, long now)
+	{
+		if (hunt.members().isEmpty())
+		{
+			return;
+		}
+		final Party carry = findCarry(key);
+		if (carry == null)
+		{
+			return;
+		}
+		final java.util.Set<Long> current = new java.util.HashSet<>();
+		for (Player m : carry.getMembers())
+		{
+			current.add(Long.valueOf(m.getObjectId()));
+		}
+		if (current.size() >= hunt.members().size())
+		{
+			return;
+		}
+		final java.util.Set<Long> online = new java.util.HashSet<>();
+		final java.util.Set<Long> elsewhere = new java.util.HashSet<>();
+		for (Map.Entry<Long, Player> oe : hotBots().entrySet())
+		{
+			final Player op = oe.getValue();
+			if ((op == null) || !op.isOnline() || op.isDead())
+			{
+				continue;
+			}
+			online.add(Long.valueOf(op.getObjectId()));
+			if ((op.getParty() != null) && (op.getParty() != carry))
+			{
+				elsewhere.add(Long.valueOf(op.getObjectId()));
+			}
+		}
+		for (Long rid : com.livingworlds.botai.director.RbPlan.stabilizeRecruits(hunt.members(), current, online, elsewhere, 2))
+		{
+			// M33: a recruit that silently failed to join three times is
+			// left alone for a while.
+			if (!_rbLedger.rejoinBlocked(rid.longValue(), now))
+			{
+				tryRejoinRecruit(key, hunt, rid.longValue(), carry, now);
+			}
+		}
+	}
+
+	/** The live engine party currently carrying this hunt key, if any. */
+	private static Party findCarry(long key)
+	{
+		for (Map.Entry<Long, Player> ce : hotBots().entrySet())
+		{
+			final Player cp = ce.getValue();
+			if ((cp != null) && (LivingBotAdapter.partyKeyOf(cp, ce.getKey()) == key) && (cp.getParty() != null))
+			{
+				return cp.getParty();
+			}
+		}
+		return null;
+	}
+
+	/** Join one recruit back into the carry party and bookkeep the M33 outcome. */
+	private static void tryRejoinRecruit(long key, Hunt hunt, long rid, Party carry, long now)
+	{
+		for (Map.Entry<Long, Player> re : hotBots().entrySet())
+		{
+			final Player rp = re.getValue();
+			if ((rp != null) && (rp.getObjectId() == rid) && (rp.getParty() == null))
+			{
+				rp.joinParty(carry);
+				if (rp.getParty() == carry)
+				{
+					_rbLedger.noteRejoinOk(rid);
+					LOGGER.info("BotAi rb-hunt: party=" + key + " re-joins " + rp.getName() + " for " + hunt.anchorKey());
+				}
+				else if (_rbLedger.noteRejoinFailed(rid, now))
+				{
+					// M33: joinParty is void — verify the outcome. The
+					// unconditional log claimed 57 re-joins for party
+					// 268474819 while nothing ever changed.
+					LOGGER.warning("BotAi rb-hunt: party=" + key + " recruit " + rp.getName() + " failed to re-join x3 for " + hunt.anchorKey() + " — backing off 5min");
+				}
+				break;
+			}
+		}
+	}
+
+	/** F2/M37 lifecycle: the ledger applies the state, this applies the effects. */
+	private static void endHunt(long key, Hunt hunt, long now, Map<Long, java.util.Set<Long>> liveMembers, java.util.List<Object[]> huntMigrations)
+	{
+		final boolean bossDead = hunt.epic() ? !epicAliveCheck(hunt) : !rbAliveCheck(hunt);
+		final boolean seen = partySeen(key);
+		final com.livingworlds.botai.director.RbHuntLedger.End end = _rbLedger.end(key, hunt, seen, bossDead, seen && partyAllDead(key), now, liveMembers);
+		switch (end.outcome())
+		{
+			case MIGRATE:
+				huntMigrations.add(new Object[] { end.migrateTo(), hunt });
+				_hfMigrated.incrementAndGet(); // M39
+				LOGGER.info("BotAi rb-hunt: party=" + key + " dissolved, hunt migrated to party=" + end.migrateTo() + " (" + hunt.anchorKey() + ")");
+				break;
+			case DROP_ORPHAN:
+				_hfDropped.incrementAndGet(); // M39
+				// M19: hunt over — members may go engine-cold again.
+				pinHuntMembers(hunt.members(), false);
+				LOGGER.info("BotAi rb-hunt: party=" + key + " dissolved, hunt dropped (" + hunt.anchorKey() + ")");
+				break;
+			case CLOSE_NO_CREDIT:
+				_hfClosed.incrementAndGet(); // M39
+				pinHuntMembers(hunt.members(), false);
+				LOGGER.info("BotAi rb-hunt: party=" + key + " closed, boss slain elsewhere (" + hunt.anchorKey() + ")");
+				break;
+			case CREDIT_KILL:
+				_hfKilled.incrementAndGet(); // M39
+				recordHuntEvent(hunt, 3, (hunt.epic() ? "epic-kill" : "rb-kill") + leaderSuffix(key));
+				LOGGER.info("BotAi " + (hunt.epic() ? "epic-kill" : "rb-kill") + ": party=" + key + " slew " + hunt.name() + " (" + hunt.anchorKey() + ")");
+				break;
+			case WIPE_BENCH:
+				_hfWiped.incrementAndGet(); // M39
+				recordHuntEvent(hunt, 2, (hunt.epic() ? "epic-wipe" : "rb-wipe") + leaderSuffix(key));
+				LOGGER.info("BotAi rb-hunt: party=" + key + " wiped on " + hunt.anchorKey() + ", benched 1h");
+				break;
+			case EXPIRE_IDLE:
+				_hfExpiredIdle.incrementAndGet(); // M39
+				recordHuntEvent(hunt, 2, (hunt.epic() ? "epic-expire" : "rb-expire") + " idle");
+				pinHuntMembers(hunt.members(), false);
+				LOGGER.info("BotAi rb-hunt: party=" + key + " never reached " + hunt.anchorKey() + " within " + BotAiConfig.RB_HUNT_ENGAGE_DEADLINE_MIN + "min — hunt expired, boss benched 10min");
+				break;
+			case EXPIRE_STALE:
+				_hfExpiredStale.incrementAndGet(); // M39
+				recordHuntEvent(hunt, 2, (hunt.epic() ? "epic-expire" : "rb-expire") + " stale");
+				pinHuntMembers(hunt.members(), false);
+				LOGGER.info("BotAi rb-hunt: party=" + key + " fight on " + hunt.anchorKey() + " ran past " + BotAiConfig.RB_HUNT_TOTAL_CAP_MIN + "min — hunt expired, boss benched 1h");
+				break;
+			default:
+				break;
+		}
+	}
+
+	/** Wi 5.7: one war_event row per hunt lifecycle step (dashboard boss feed). */
+	private static void recordHuntEvent(Hunt hunt, int severity, String note)
+	{
+		if (_warEvents != null)
+		{
+			_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, severity, hunt.name(), note);
+		}
+	}
+
+	/** " by <leader>" for war_event notes, empty when the leader is gone. */
+	private static String leaderSuffix(long key)
+	{
+		final String leader = partyLeaderOf(key);
+		return leader == null ? "" : " by " + leader;
+	}
+
+	/**
+	 * Hunt coordinates go stale the moment a boss moves — refresh from the
+	 * live npc every tick so chunked travel walks at the boss, not at its
+	 * assignment-time position (evidence: distance to Queen Ant grew +2k/min
+	 * while the bot was walking).
+	 */
+	private static void refreshHuntCoordinates()
+	{
+		for (Map.Entry<Long, Hunt> hEntry : _rbLedger.entries().entrySet())
+		{
+			final Hunt updated = refreshedHunt(hEntry.getValue());
+			if (updated != null)
+			{
+				_rbLedger.refresh(hEntry.getKey().longValue(), updated);
+			}
+		}
+	}
+
+	/** The hunt with live boss coordinates/name, or null when the boss is gone. */
+	private static Hunt refreshedHunt(Hunt h)
+	{
+		if (h.epic())
+		{
+			for (org.l2jmobius.gameserver.model.WorldObject wo : World.getInstance().getVisibleObjects())
+			{
+				if ((wo instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss gb) && (gb.getId() == h.bossId()) && !gb.isDead())
+				{
+					return new Hunt(h.bossId(), h.anchorKey(), gb.getName(), h.level(), gb.getX(), gb.getY(), gb.getZ(), true, h.members(), h.assignedAt());
+				}
+			}
+		}
+		else
+		{
+			final var sp = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getSpawns().get(h.bossId());
+			final var n = (sp != null) ? sp.getLastSpawn() : null;
+			if ((n != null) && !n.isDead())
+			{
+				return new Hunt(h.bossId(), h.anchorKey(), n.getName(), h.level(), n.getX(), n.getY(), n.getZ(), false, h.members(), h.assignedAt());
+			}
+		}
+		return null;
+	}
+
+	/** Alive hunt targets: grand bosses from the world (Wi 4.3) + lower-band RB spawns. */
+	private static java.util.List<Object[]> scanAliveTargets()
+	{
+		final java.util.List<Object[]> aliveTargets = new java.util.ArrayList<>();
+		if (BotAiConfig.EPIC_HUNT_ENABLED)
+		{
+			scanEpics(aliveTargets);
+		}
+		if (BotAiConfig.RB_HUNT_ENABLED)
+		{
+			scanRbSpawns(aliveTargets);
+		}
+		return aliveTargets;
+	}
+
+	private static void scanEpics(java.util.List<Object[]> aliveTargets)
+	{
+		_epicIds.clear();
+		for (org.l2jmobius.gameserver.model.WorldObject wo : World.getInstance().getVisibleObjects())
+		{
+			if (wo instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss gb)
+			{
+				// M21: scripted-entrance epics are unreachable on foot.
+				if (com.livingworlds.botai.config.BotAiConfig.EPIC_UNREACHABLE.contains(Integer.valueOf(gb.getId())))
+				{
+					continue;
+				}
+				_epicIds.add(Integer.valueOf(gb.getId()));
+				if (!gb.isDead())
+				{
+					aliveTargets.add(new Object[] { gb.getId(), "epic-" + gb.getId(), gb.getName(), Integer.valueOf(gb.getLevel()), Integer.valueOf(gb.getX()), Integer.valueOf(gb.getY()), Integer.valueOf(gb.getZ()), Boolean.TRUE });
+				}
+			}
+		}
+	}
+
+	private static void scanRbSpawns(java.util.List<Object[]> aliveTargets)
+	{
+		final var spawns = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().getSpawns();
+		for (Map.Entry<Integer, org.l2jmobius.gameserver.model.spawns.Spawn> e : spawns.entrySet())
+		{
+			final int bossId = e.getKey().intValue();
+			final var npc = e.getValue().getLastSpawn();
+			if ((npc == null) || npc.isDead())
+			{
+				continue;
+			}
+			final int level = e.getValue().getTemplate().getLevel();
+			if ((level < 20) || (level > 76))
+			{
+				continue; // mass PvP band (§9.1)
+			}
+			aliveTargets.add(new Object[] { Integer.valueOf(bossId), "rb-" + bossId, npc.getName(), Integer.valueOf(level), Integer.valueOf(npc.getX()), Integer.valueOf(npc.getY()), Integer.valueOf(npc.getZ()), Boolean.FALSE });
+		}
+	}
+
+	/** Assignment pass: the ledger filters and creates, this applies pins/feeds/logs. */
+	private static void assignPass(long now, Map<Long, com.livingworlds.botai.director.RbPlan.PartyRef> refs, Map<Long, java.util.Set<Long>> liveMembers, java.util.List<Object[]> aliveTargets)
+	{
+		int concurrent = _rbLedger.size();
+		for (Object[] t : aliveTargets)
+		{
+			if (concurrent >= BotAiConfig.RB_HUNT_MAX_CONCURRENT)
+			{
+				break;
+			}
+			final int bossId = (Integer) t[0];
+			final String key = (String) t[1];
+			final String name = (String) t[2];
+			final int level = (Integer) t[3];
+			final boolean epic = (Boolean) t[7];
+			// M36: a boss camped in a foreign zerg grinds hunt parties down
+			// before the DPS race is won — park it for this window.
+			final int foreign = foreignPartiesNear((Integer) t[4], (Integer) t[5]);
+			if (_rbLedger.benched(key, now) || com.livingworlds.botai.director.RbPlan.zergBlocked(foreign, BotAiConfig.RB_ZERG_PARTIES))
+			{
+				continue;
+			}
+			final int cap = epic ? BotAiConfig.EPIC_MAX_PARTIES : BotAiConfig.RB_HUNT_MAX_PARTIES;
+			final int radius = epic ? BotAiConfig.EPIC_HUNT_RADIUS : BotAiConfig.RB_HUNT_RADIUS;
+			final com.livingworlds.botai.director.RbPlan.RbTarget target = new com.livingworlds.botai.director.RbPlan.RbTarget(bossId, name, level, (Integer) t[4], (Integer) t[5], (Integer) t[6]);
+			for (com.livingworlds.botai.director.RbHuntLedger.Assignment as : _rbLedger.assign(now, target, key, epic, cap, radius, refs, liveMembers, _claims.holderParties(now)))
+			{
+				applyAssignment(key, name, level, epic, as);
+				concurrent++;
+			}
+		}
+	}
+
+	/** Foreign (non-hunting) parties within 4k of the live boss position. */
+	private static int foreignPartiesNear(int x, int y)
+	{
+		final java.util.Set<Long> foreign = new java.util.HashSet<>();
+		for (Map.Entry<Long, Player> fe : hotBots().entrySet())
+		{
+			final Player fp = fe.getValue();
+			if ((fp == null) || !fp.isOnline() || fp.isDead())
+			{
+				continue;
+			}
+			final long dx = fp.getX() - x;
+			final long dy = fp.getY() - y;
+			if ((dx * dx + dy * dy) < 16_000_000L) // 4000 units
+			{
+				final long fpk = LivingBotAdapter.partyKeyOf(fp, fe.getKey());
+				if ((fpk != 0) && !_rbLedger.active(fpk))
+				{
+					foreign.add(Long.valueOf(fpk));
+				}
+			}
+		}
+		return foreign.size();
+	}
+
+	/** Effects of one fresh assignment: gauge, hot pin, war_event feed, log line. */
+	private static void applyAssignment(String key, String name, int level, boolean epic, com.livingworlds.botai.director.RbHuntLedger.Assignment as)
+	{
+		_hfAssigned.incrementAndGet(); // M39
+		// M19: marchers stay engine-hot for the whole hunt.
+		pinHuntMembers(as.hunt().members(), true);
+		if (_warEvents != null)
+		{
+			// Wi 5.7 monitoring: full boss lifecycle in war_event
+			// (assign -> engage -> kill/wipe), not just the kill.
+			// spot = boss NAME (anchor keys like rb-25092 read as ids
+			// on the dashboard); note carries the party leader.
+			final Integer size = partySizeOf(as.partyKey());
+			recordHuntEvent(as.hunt(), size == null ? 2 : size, (epic ? "epic-assign" : "rb-assign") + leaderSuffix(as.partyKey()));
+		}
+		LOGGER.info("BotAi rb-hunt: party=" + as.partyKey() + " assigned " + key + " (" + name + ", lv" + level + ")" + (as.slotOnBoss() == 1 ? " single" : " contested"));
 	}
 
 	/**
