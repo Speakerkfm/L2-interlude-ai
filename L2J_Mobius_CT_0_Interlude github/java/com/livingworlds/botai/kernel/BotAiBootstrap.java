@@ -67,7 +67,7 @@ public final class BotAiBootstrap
 	/** Wi 4.2/4.3 (§9.2): unified hunts (raid bosses + epics). M5: member
 	 * objectIds snapshotted at assign — the engine reshuffles organic parties
 	 * wholesale, and the hunt migrates to whichever live party kept the core. */
-	private record Hunt(int bossId, String anchorKey, String name, int level, int x, int y, int z, boolean epic, java.util.Set<Long> members)
+	private record Hunt(int bossId, String anchorKey, String name, int level, int x, int y, int z, boolean epic, java.util.Set<Long> members, long assignedAt)
 	{
 	}
 	private static final java.util.Map<Long, Hunt> _hunts = new java.util.concurrent.ConcurrentHashMap<>();
@@ -794,7 +794,14 @@ public final class BotAiBootstrap
 				// hunt quietly; a boss slain by others closes it WITHOUT credit.
 				final boolean bossDead = hunt.epic() ? !epicAliveCheck(hunt) : !rbAliveCheck(hunt);
 				final boolean seen = partySeen(a.getKey());
-				switch (com.livingworlds.botai.director.RbPlan.finish(seen, bossDead, seen && partyAllDead(a.getKey()), _rbEngaged.contains(a.getKey())))
+				com.livingworlds.botai.director.RbPlan.HuntEnd end = com.livingworlds.botai.director.RbPlan.finish(seen, bossDead, seen && partyAllDead(a.getKey()), _rbEngaged.contains(a.getKey()));
+				// M37: expiry only when no event won — a 61-minute kill still
+				// gets its credit.
+				if (end == com.livingworlds.botai.director.RbPlan.HuntEnd.KEEP)
+				{
+					end = com.livingworlds.botai.director.RbPlan.deadlineEnd(_rbEngaged.contains(a.getKey()), now - hunt.assignedAt());
+				}
+				switch (end)
 				{
 					case DROP_ORPHAN:
 						// M5: the engine reshuffles organic parties wholesale —
@@ -851,6 +858,31 @@ public final class BotAiBootstrap
 						pinHuntMembers(hunt.members(), false);
 						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " wiped on " + hunt.anchorKey() + ", benched 1h");
 						break;
+					case EXPIRE_IDLE:
+						if (_warEvents != null)
+						{
+							_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-expire" : "rb-expire") + " idle");
+						}
+						it.remove();
+						_rbEngaged.remove(a.getKey());
+						_rbLastEnd.put(a.getKey(), now);
+						_rbBenched.put(hunt.anchorKey(), now + 600_000L);
+						// M19: hunt over — members may go engine-cold again.
+						pinHuntMembers(hunt.members(), false);
+						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " never reached " + hunt.anchorKey() + " within " + BotAiConfig.RB_HUNT_ENGAGE_DEADLINE_MIN + "min — hunt expired, boss benched 10min");
+						break;
+					case EXPIRE_STALE:
+						if (_warEvents != null)
+						{
+							_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-expire" : "rb-expire") + " stale");
+						}
+						it.remove();
+						_rbEngaged.remove(a.getKey());
+						_rbLastEnd.put(a.getKey(), now);
+						_rbBenched.put(hunt.anchorKey(), now + 3_600_000L);
+						pinHuntMembers(hunt.members(), false);
+						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " fight on " + hunt.anchorKey() + " ran past " + BotAiConfig.RB_HUNT_TOTAL_CAP_MIN + "min — hunt expired, boss benched 1h");
+						break;
 					default:
 						break;
 				}
@@ -870,7 +902,7 @@ public final class BotAiBootstrap
 					{
 						if ((wo instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss gb) && (gb.getId() == h.bossId()) && !gb.isDead())
 						{
-							hEntry.setValue(new Hunt(h.bossId(), h.anchorKey(), gb.getName(), h.level(), gb.getX(), gb.getY(), gb.getZ(), true, h.members()));
+							hEntry.setValue(new Hunt(h.bossId(), h.anchorKey(), gb.getName(), h.level(), gb.getX(), gb.getY(), gb.getZ(), true, h.members(), h.assignedAt()));
 							break;
 						}
 					}
@@ -881,7 +913,7 @@ public final class BotAiBootstrap
 					final var n = (sp != null) ? sp.getLastSpawn() : null;
 					if ((n != null) && !n.isDead())
 					{
-						hEntry.setValue(new Hunt(h.bossId(), h.anchorKey(), n.getName(), h.level(), n.getX(), n.getY(), n.getZ(), false, h.members()));
+						hEntry.setValue(new Hunt(h.bossId(), h.anchorKey(), n.getName(), h.level(), n.getX(), n.getY(), n.getZ(), false, h.members(), h.assignedAt()));
 					}
 				}
 			}
@@ -1002,7 +1034,7 @@ public final class BotAiBootstrap
 					// M5: snapshot the member ids — parties reshuffle, the hunt
 					// must survive by identity, not by key.
 					final java.util.Set<Long> snapshot = liveMembers.get(pk);
-					_hunts.put(pk, new Hunt(bossId, key, name, level, target.x(), target.y(), target.z(), epic, snapshot == null ? java.util.Set.of() : java.util.Set.copyOf(snapshot)));
+					_hunts.put(pk, new Hunt(bossId, key, name, level, target.x(), target.y(), target.z(), epic, snapshot == null ? java.util.Set.of() : java.util.Set.copyOf(snapshot), now));
 					// M19: marchers stay engine-hot for the whole hunt.
 					pinHuntMembers(snapshot, true);
 					concurrent++;

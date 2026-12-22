@@ -32,6 +32,8 @@ public final class RbPlan
 		CLOSE_NO_CREDIT,
 		WIPE_BENCH,
 		DROP_ORPHAN,
+		EXPIRE_IDLE,
+		EXPIRE_STALE,
 		KEEP
 	}
 
@@ -159,6 +161,30 @@ public final class RbPlan
 		if (allDead)
 		{
 			return HuntEnd.WIPE_BENCH;
+		}
+		return HuntEnd.KEEP;
+	}
+
+	/**
+	 * M37: finish() only reacts to events (kill, wipe, dissolve) — a party
+	 * that never reaches the boss or never ends its fight leaves the hunt
+	 * squatting a concurrent slot forever. Boot of 2026-12-20: 13 assigned,
+	 * 5 closed by events, the remaining 8 zombies filled MAX_CONCURRENT=8
+	 * within 40 minutes and the assignment loop broke before scanning a
+	 * single boss for the next 36 hours. An idle hunt dies at the engage
+	 * deadline (marches run long — Queen Ant is a 53k-unit walk plus GK
+	 * legs); an engaged hunt dies at the total cap (a fight an hour long
+	 * is not winnable — boss regen beats it, see D4).
+	 */
+	public static HuntEnd deadlineEnd(boolean engaged, long ageMs)
+	{
+		if (!engaged && (ageMs >= BotAiConfig.RB_HUNT_ENGAGE_DEADLINE_MIN * 60_000L))
+		{
+			return HuntEnd.EXPIRE_IDLE;
+		}
+		if (engaged && (ageMs >= BotAiConfig.RB_HUNT_TOTAL_CAP_MIN * 60_000L))
+		{
+			return HuntEnd.EXPIRE_STALE;
 		}
 		return HuntEnd.KEEP;
 	}

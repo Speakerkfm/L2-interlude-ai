@@ -155,6 +155,15 @@ public class RbPlanTest
 		check("m25-orbit-young", !com.livingworlds.botai.director.RbPlan.distanceProgressStale(10_000L, 1544, 1500), "a young best distance gets its window");
 		check("m25-orbit-inrange", !com.livingworlds.botai.director.RbPlan.distanceProgressStale(45_000L, 1400, 1500), "within attack range the attack branch owns the bot");
 
+		// M37: hunts expire — the boot of 2026-12-20 filled all 8 concurrent
+		// slots with zombies (3 engaged-forever, 5 never-arrived) and the
+		// assignment loop broke before scanning a boss for 36 hours.
+		final long m = 60_000L;
+		check("m37-idle-young", com.livingworlds.botai.director.RbPlan.deadlineEnd(false, 29 * m) == com.livingworlds.botai.director.RbPlan.HuntEnd.KEEP, "an idle hunt inside the engage deadline stays");
+		check("m37-idle-expired", com.livingworlds.botai.director.RbPlan.deadlineEnd(false, 31 * m) == com.livingworlds.botai.director.RbPlan.HuntEnd.EXPIRE_IDLE, "a hunt that never engaged expires at the engage deadline");
+		check("m37-stale-young", com.livingworlds.botai.director.RbPlan.deadlineEnd(true, 59 * m) == com.livingworlds.botai.director.RbPlan.HuntEnd.KEEP, "an engaged hunt inside the total cap fights on");
+		check("m37-stale-expired", com.livingworlds.botai.director.RbPlan.deadlineEnd(true, 61 * m) == com.livingworlds.botai.director.RbPlan.HuntEnd.EXPIRE_STALE, "an engaged hunt with no kill expires at the total cap");
+
 		System.out.println(_failures == 0 ? "RbPlanTest OK (0 failures)" : "RbPlanTest FAILED (" + _failures + ")");
 		if (_failures > 0)
 		{

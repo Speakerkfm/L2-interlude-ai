@@ -212,6 +212,13 @@ public class BotAiConfig
 	 * position is skipped for hunt assignment this window (Carnamakos camps
 	 * inside the cruma contest zerg and grinds hunt parties down). */
 	public static int RB_ZERG_PARTIES = 5;
+	/** M37: a hunt that never engaged expires after this many minutes
+	 * (the march window — GK legs plus a 53k-unit epic walk fit inside). */
+	public static int RB_HUNT_ENGAGE_DEADLINE_MIN = 30;
+	/** M37: a hunt that engaged but produced no kill expires at this total
+	 * age from assignment — without expiry, zombie hunts squat every
+	 * concurrent slot and assignment dies until restart. */
+	public static int RB_HUNT_TOTAL_CAP_MIN = 60;
 
 	/** M35 (owner request): karma after a PK turns the killer into a murderer
 	 * whose only goal is clearing the location of players until its death
@@ -469,6 +476,8 @@ public class BotAiConfig
 		CONTEST_PURGE_ABORT_SEC = r.getInt("contestPurgeAbortSec", CONTEST_PURGE_ABORT_SEC);
 		CONTEST_PURGE_COOLDOWN_SEC = r.getInt("contestPurgeCooldownSec", CONTEST_PURGE_COOLDOWN_SEC);
 		RB_ZERG_PARTIES = r.getInt("rbZergParties", RB_ZERG_PARTIES);
+		RB_HUNT_ENGAGE_DEADLINE_MIN = r.getInt("rbHuntEngageDeadlineMin", RB_HUNT_ENGAGE_DEADLINE_MIN);
+		RB_HUNT_TOTAL_CAP_MIN = r.getInt("rbHuntTotalCapMin", RB_HUNT_TOTAL_CAP_MIN);
 		MURDERER_ENABLED = r.getBoolean("murdererEnabled", MURDERER_ENABLED);
 		CONTEST_WITHDRAW_BENCH_MIN = r.getInt("contestWithdrawBenchMin", CONTEST_WITHDRAW_BENCH_MIN);
 		CONTEST_WITHDRAW_BENCH_STRIKES = r.getInt("contestWithdrawBenchStrikes", CONTEST_WITHDRAW_BENCH_STRIKES);
