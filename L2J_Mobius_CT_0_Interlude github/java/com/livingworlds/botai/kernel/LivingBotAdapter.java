@@ -270,9 +270,33 @@ private int _withdrawCount;
 			return; // selftest owns the FSM evidence; Wi 1.1 proved scheduling alone
 		}
 		final long now = System.currentTimeMillis();
-		// M35b: the engine's own PK verdict is karma > 0 — poll it instead
-		// of sampling at kill-scan time (a victim that fought back flips
-		// print-time flags; Dûnumir read 2 white-looking kills, 1 PK).
+		pollMurdererAscend(player, now);
+		pollMurdererLapse(now);
+		if (now - _l1LastMs >= BotAiConfig.L1_PERIOD_MS)
+		{
+			_l1LastMs = now;
+			_l1Tick++;
+			rescanTarget(player); // L1 (Wi 1.3) + focus protocol (Wi 1.4)
+		}
+		final L0CombatFsm.Transition t = _l0.step(_id, buildStimulus(player));
+		if (t.state() != _lastState)
+		{
+			onStateChange(player, t);
+		}
+		retreatSafePoint(player, t);
+		_lastState = t.state();
+		// Wi 2.6: the L2 goal drive — peace-time movement. Without a live
+		// hostile the FSM idles, and idle hot bots stand at their
+		// materialization spots ("Stuck?" findings, Wi 2.5).
+		driveGoal(player, t);
+		execute(player, t);
+	}
+
+	/** M35b: the engine's own PK verdict is karma > 0 — poll it instead
+	 * of sampling at kill-scan time (a victim that fought back flips
+	 * print-time flags; Dûnumir read 2 white-looking kills, 1 PK). */
+	private void pollMurdererAscend(Player player, long now)
+	{
 		if (BotAiConfig.MURDERER_ENABLED && !_murderer && !player.isDead() && (player.getKarma() > 0))
 		{
 			_murderer = true;
@@ -289,10 +313,14 @@ private int _withdrawCount;
 				LOGGER.info("BotAi murderer: bot=" + player.getName() + " ASCENDS (karma=" + player.getKarma() + ") — rampage until death");
 			}
 		}
-		// M41 circuit breaker: a rampage that has claimed nothing for
-		// MURDERER_LAPSE_MIN is a ghost chase, not a purge — the killer
-		// lapses into hermitry (normal rotation while red; KarmaPolicy
-		// keeps him out of towns). A claim re-arms the rampage instantly.
+	}
+
+	/** M41 circuit breaker: a rampage that has claimed nothing for
+	 * MURDERER_LAPSE_MIN is a ghost chase, not a purge — the killer
+	 * lapses into hermitry (normal rotation while red; KarmaPolicy
+	 * keeps him out of towns). A claim re-arms the rampage instantly. */
+	private void pollMurdererLapse(long now)
+	{
 		if (_murderer)
 		{
 			final long[] episode = _murderEpisode.get(Long.valueOf(_id));
@@ -302,55 +330,53 @@ private int _withdrawCount;
 		{
 			_murderLapsed = false;
 		}
-		if (now - _l1LastMs >= BotAiConfig.L1_PERIOD_MS)
+	}
+
+	private void onStateChange(Player player, L0CombatFsm.Transition t)
+	{
+		// M39: state gauge + oscillation (A -> B -> A within two ticks)
+		holdState(t.state());
+		if ((_statePrevPrev == t.state()) && (_lastState != null))
 		{
-			_l1LastMs = now;
-			_l1Tick++;
-			rescanTarget(player); // L1 (Wi 1.3) + focus protocol (Wi 1.4)
+			_oscCount.incrementAndGet();
 		}
-		final L0CombatFsm.Transition t = _l0.step(_id, buildStimulus(player));
-		if (t.state() != _lastState)
+		_statePrevPrev = _lastState;
+		// M35: the rampage ends exactly here — the murderer's death
+		// zeroes karma on the spot and returns the bot to the normal
+		// target rotation.
+		if (_murderer && (t.state() == CombatState.DEAD) && (_lastState != CombatState.DEAD))
 		{
-			// M39: state gauge + oscillation (A -> B -> A within two ticks)
-			holdState(t.state());
-			if ((_statePrevPrev == t.state()) && (_lastState != null))
-			{
-				_oscCount.incrementAndGet();
-			}
-			_statePrevPrev = _lastState;
-			// M35: the rampage ends exactly here — the murderer's death
-			// zeroes karma on the spot and returns the bot to the normal
-			// target rotation.
-			if (_murderer && (t.state() == CombatState.DEAD) && (_lastState != CombatState.DEAD))
-			{
-				LOGGER.info("BotAi murderer: bot=" + player.getName() + " FELL after " + ((System.currentTimeMillis() - _murderAscendMs) / 1000L) + "s and " + _murderKills + " kill(s)" + (_murderLapsed ? " (lapsed hermit)" : "") + " — karma cleared, normal rotation");
-				_murderer = false;
-				_murderLapsed = false;
-				_murderEpisode.remove(Long.valueOf(_id));
-				player.setKarma(0);
-				// M35c: persist the zero at once — the periodic character
-				// save lags minutes, and a restart before it would resurrect
-				// the rampage from the stale DB karma.
-				player.storeMe();
-				_murderKills = 0;
-			}
-			event(_lastState == CombatState.DEAD ? null : transitionEvent(t.state()), 0);
-			if (BotAiConfig.ASSIST_SELF_TEST)
-			{
-				LOGGER.info("BotAi FSM bot=" + player.getName() + " " + _lastState + " -> " + t.state());
-			}
-			if (t.state() == CombatState.ENGAGE)
-			{
-				// §12.4 jitter; Wi 2.2: low-loyalty bots also dawdle before
-				// following the party into the fight (orderDelayMs).
-				// Armed ONCE per ENGAGE entry (was selftest-only and
-				// would have deadlocked had it re-armed every tick).
-				_attackHoldUntilMs = System.currentTimeMillis() + EngageJitter.ms(_id) + com.livingworlds.botai.mind.TraitTuning.orderDelayMs(_profile);
-			}
+			LOGGER.info("BotAi murderer: bot=" + player.getName() + " FELL after " + ((System.currentTimeMillis() - _murderAscendMs) / 1000L) + "s and " + _murderKills + " kill(s)" + (_murderLapsed ? " (lapsed hermit)" : "") + " — karma cleared, normal rotation");
+			_murderer = false;
+			_murderLapsed = false;
+			_murderEpisode.remove(Long.valueOf(_id));
+			player.setKarma(0);
+			// M35c: persist the zero at once — the periodic character
+			// save lags minutes, and a restart before it would resurrect
+			// the rampage from the stale DB karma.
+			player.storeMe();
+			_murderKills = 0;
 		}
+		event(_lastState == CombatState.DEAD ? null : transitionEvent(t.state()), 0);
+		if (BotAiConfig.ASSIST_SELF_TEST)
+		{
+			LOGGER.info("BotAi FSM bot=" + player.getName() + " " + _lastState + " -> " + t.state());
+		}
+		if (t.state() == CombatState.ENGAGE)
+		{
+			// §12.4 jitter; Wi 2.2: low-loyalty bots also dawdle before
+			// following the party into the fight (orderDelayMs).
+			// Armed ONCE per ENGAGE entry (was selftest-only and
+			// would have deadlocked had it re-armed every tick).
+			_attackHoldUntilMs = System.currentTimeMillis() + EngageJitter.ms(_id) + com.livingworlds.botai.mind.TraitTuning.orderDelayMs(_profile);
+		}
+	}
+
+	/** §12.3: pick the safe point once per retreat, keep it until arrival. */
+	private void retreatSafePoint(Player player, L0CombatFsm.Transition t)
+	{
 		if ((t.state() == CombatState.RETREAT) && (_safePoint == null))
 		{
-			// §12.3: pick the safe point once per retreat, keep it until arrival
 			final int[] hostileAt = (_lastHostilePos != null) ? _lastHostilePos : new int[]
 			{
 				player.getX() + 400, player.getY(), player.getZ()
@@ -361,12 +387,6 @@ private int _withdrawCount;
 		{
 			_safePoint = null;
 		}
-		_lastState = t.state();
-		// Wi 2.6: the L2 goal drive — peace-time movement. Without a live
-		// hostile the FSM idles, and idle hot bots stand at their
-		// materialization spots ("Stuck?" findings, Wi 2.5).
-		driveGoal(player, t);
-		execute(player, t);
 	}
 
 	/**
@@ -424,85 +444,7 @@ private int _withdrawCount;
 				return;
 			}
 			partiesNear.add(Long.valueOf(partyKeyOf(p, botIdOf(p))));
-			final boolean contested = (_contestPartyKey != 0) && (System.currentTimeMillis() < _contestUntilMs) && (partyKeyOf(p, botIdOf(p)) == _contestPartyKey);
-			HostilityReason reason = hostilityOf(player, p, contested);
-			// M7 (tightens M6): on a hunt march ONLY self-defense engages.
-			// Suppressing just AMBUSH/SPOT_CONTEST left grudge/war chains
-			// re-freezing the march at crowd density — Orindil acquired a
-			// fresh pursuit target every ~30s and crawled 4 u/s at 15k
-			// from the boss. Anyone already aiming at us stays a target.
-			if ((reason != HostilityReason.NONE) && (p.getTarget() != player) && huntMarchActive(player))
-			{
-				reason = HostilityReason.NONE;
-			}
-			// M15 (Torgar gank 13:13:23): opportunistic picks also stay off
-			// the MEMBERS of a party currently fighting its boss — a 3-man
-			// ambush slew the hunt leader two minutes into the Karuta
-			// fight and the hunt dissolved without ever wiping. Meaningful
-			// reasons (grudge/war) still apply.
-			// M20: the whole MARCH is protected, not just the engaged tick —
-			// the Queen Ant approach corridor (ant-nest zerg) ambushed
-			// marchers at ~7k out until the crawl died (Joraeltha).
-			if (((reason == HostilityReason.AMBUSH) || (reason == HostilityReason.SPOT_CONTEST) || (reason == HostilityReason.PK_HUNT)) && (huntMarchActive(p) || _rbLedger.engaged(partyKeyOf(p, botIdOf(p)))))
-			{
-				reason = HostilityReason.NONE;
-			}
-			if (reason == HostilityReason.NONE)
-			{
-				// Wi 4.6 (§9.4): Ketra/Varka axis — opposing factions on
-				// their own anchors are enemies without war formalities.
-				if (BotAiConfig.FACTION_AXIS_ENABLED
-					&& com.livingworlds.botai.social.FactionAxis.inFactionZone(_presenceAnchor)
-					&& com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.of(standClanOf(_id)), com.livingworlds.botai.social.FactionAxis.of(standClanOf(botIdOf(p)))))
-				{
-					reason = HostilityReason.FACTION_ENEMY;
-				}
-				// Wi 4.5: map-based clan war — membership is the deterministic
-				// map, Player.getClanId() is 0 for phantoms (setClan lesson).
-				final MassState msL1 = _mass;
-				if ((msL1 != null) && msL1.active)
-				{
-					final int myC = standClanOf(_id);
-					final int theirC = standClanOf(botIdOf(p));
-					if (((myC == msL1.clanA) && (theirC == msL1.clanB)) || ((myC == msL1.clanB) && (theirC == msL1.clanA)))
-					{
-						reason = HostilityReason.CLAN_WAR;
-					}
-				}
-				// Wi 4.4 (§9.6): an active PK patrol may hunt a white
-				// single/weak party — deliberate aggression, flag on us.
-				if (pkHuntActive() && com.livingworlds.botai.mind.PkPlan.victimOk(p.getLevel(), p.getParty() != null ? p.getParty().getMemberCount() : 1, player.getLevel(), p.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.TOWN) || p.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.PEACE)))
-				{
-					reason = HostilityReason.PK_HUNT;
-				}
-				// Owner 2026-12-18: a punitive hunt our party opened on a weak spot
-				// demander — deliberate aggression on a white target, karma on us.
-				if (com.livingworlds.botai.social.ContestPunish.huntedBy(botIdOf(p), partyKeyOf(player, _id), System.currentTimeMillis()))
-				{
-					reason = HostilityReason.PK_HUNT;
-				}
-				// The same hunt is a location purge: every foreign player on
-				// the hunted anchor is fair game while the window is open.
-				if (com.livingworlds.botai.social.ContestPunish.huntedHere(_presenceAnchor, partyKeyOf(player, _id), System.currentTimeMillis()))
-				{
-					reason = HostilityReason.PK_HUNT;
-				}
-			}
-			if (reason == HostilityReason.NONE)
-			{
-				// §9.7: a foreign party in range can still be ambushed
-				// "just because" — one roll per minute window per party.
-				reason = ambushIfRolled(player, p);
-			}
-			// M35: the murderer attacks EVERY foreign player in reach — the
-			// purge goal outranks march protections, ambush economy and
-			// legality alike, and only death changes it. M41: a lapsed
-			// hermit is an ordinary red bot — normal legality applies.
-			if (_murderer && !_murderLapsed)
-			{
-				reason = HostilityReason.MURDER;
-			}
-			candidates.add(new TargetFacts(p.getObjectId(), p.getLevel(), gearTierOf(p), classWeightOf(p), (int) player.calculateDistance2D(p), pct(p.getCurrentHp(), p.getMaxHp()), reason, false, p.getObjectId() == leaderTargetId, false));
+			candidates.add(candidateOf(player, p, leaderTargetId));
 		});
 		// M35: a murderer never holds fire — zerg evasion is a mood the
 		// rampage does not have.
@@ -517,6 +459,105 @@ private int _withdrawCount;
 			}
 		}
 		return candidates;
+	}
+
+	/** One visible player -> one scored candidate with its hostility verdict. */
+	private TargetFacts candidateOf(Player player, Player p, long leaderTargetId)
+	{
+		final boolean contested = (_contestPartyKey != 0) && (System.currentTimeMillis() < _contestUntilMs) && (partyKeyOf(p, botIdOf(p)) == _contestPartyKey);
+		HostilityReason reason = marchProtected(player, p, hostilityOf(player, p, contested));
+		if (reason == HostilityReason.NONE)
+		{
+			reason = escalateNone(player, p);
+		}
+		if (reason == HostilityReason.NONE)
+		{
+			// §9.7: a foreign party in range can still be ambushed
+			// "just because" — one roll per minute window per party.
+			reason = ambushIfRolled(player, p);
+		}
+		// M35: the murderer attacks EVERY foreign player in reach — the
+		// purge goal outranks march protections, ambush economy and
+		// legality alike, and only death changes it. M41: a lapsed
+		// hermit is an ordinary red bot — normal legality applies.
+		if (_murderer && !_murderLapsed)
+		{
+			reason = HostilityReason.MURDER;
+		}
+		return new TargetFacts(p.getObjectId(), p.getLevel(), gearTierOf(p), classWeightOf(p), (int) player.calculateDistance2D(p), pct(p.getCurrentHp(), p.getMaxHp()), reason, false, p.getObjectId() == leaderTargetId, false);
+	}
+
+	/** M7 (tightens M6): on a hunt march ONLY self-defense engages.
+	 * Suppressing just AMBUSH/SPOT_CONTEST left grudge/war chains
+	 * re-freezing the march at crowd density — Orindil acquired a
+	 * fresh pursuit target every ~30s and crawled 4 u/s at 15k
+	 * from the boss. Anyone already aiming at us stays a target.
+	 * M15 (Torgar gank 13:13:23): opportunistic picks also stay off
+	 * the MEMBERS of a party currently fighting its boss — a 3-man
+	 * ambush slew the hunt leader two minutes into the Karuta
+	 * fight and the hunt dissolved without ever wiping. Meaningful
+	 * reasons (grudge/war) still apply.
+	 * M20: the whole MARCH is protected, not just the engaged tick —
+	 * the Queen Ant approach corridor (ant-nest zerg) ambushed
+	 * marchers at ~7k out until the crawl died (Joraeltha). */
+	private HostilityReason marchProtected(Player player, Player p, HostilityReason reason)
+	{
+		if ((reason != HostilityReason.NONE) && (p.getTarget() != player) && huntMarchActive(player))
+		{
+			return HostilityReason.NONE;
+		}
+		if (((reason == HostilityReason.AMBUSH) || (reason == HostilityReason.SPOT_CONTEST) || (reason == HostilityReason.PK_HUNT)) && (huntMarchActive(p) || _rbLedger.engaged(partyKeyOf(p, botIdOf(p)))))
+		{
+			return HostilityReason.NONE;
+		}
+		return reason;
+	}
+
+	/** The §4.3 escalations for a player the base verdict cleared. Later
+	 * writers win, exactly as the old inline chain did (a mass war
+	 * overrides a faction verdict, a punitive hunt overrides both). */
+	private HostilityReason escalateNone(Player player, Player p)
+	{
+		HostilityReason reason = HostilityReason.NONE;
+		// Wi 4.6 (§9.4): Ketra/Varka axis — opposing factions on
+		// their own anchors are enemies without war formalities.
+		if (BotAiConfig.FACTION_AXIS_ENABLED
+			&& com.livingworlds.botai.social.FactionAxis.inFactionZone(_presenceAnchor)
+			&& com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.of(standClanOf(_id)), com.livingworlds.botai.social.FactionAxis.of(standClanOf(botIdOf(p)))))
+		{
+			reason = HostilityReason.FACTION_ENEMY;
+		}
+		// Wi 4.5: map-based clan war — membership is the deterministic
+		// map, Player.getClanId() is 0 for phantoms (setClan lesson).
+		final MassState msL1 = _mass;
+		if ((msL1 != null) && msL1.active)
+		{
+			final int myC = standClanOf(_id);
+			final int theirC = standClanOf(botIdOf(p));
+			if (((myC == msL1.clanA) && (theirC == msL1.clanB)) || ((myC == msL1.clanB) && (theirC == msL1.clanA)))
+			{
+				reason = HostilityReason.CLAN_WAR;
+			}
+		}
+		// Wi 4.4 (§9.6): an active PK patrol may hunt a white
+		// single/weak party — deliberate aggression, flag on us.
+		if (pkHuntActive() && com.livingworlds.botai.mind.PkPlan.victimOk(p.getLevel(), p.getParty() != null ? p.getParty().getMemberCount() : 1, player.getLevel(), p.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.TOWN) || p.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.PEACE)))
+		{
+			reason = HostilityReason.PK_HUNT;
+		}
+		// Owner 2026-12-18: a punitive hunt our party opened on a weak spot
+		// demander — deliberate aggression on a white target, karma on us.
+		if (com.livingworlds.botai.social.ContestPunish.huntedBy(botIdOf(p), partyKeyOf(player, _id), System.currentTimeMillis()))
+		{
+			reason = HostilityReason.PK_HUNT;
+		}
+		// The same hunt is a location purge: every foreign player on
+		// the hunted anchor is fair game while the window is open.
+		if (com.livingworlds.botai.social.ContestPunish.huntedHere(_presenceAnchor, partyKeyOf(player, _id), System.currentTimeMillis()))
+		{
+			reason = HostilityReason.PK_HUNT;
+		}
+		return reason;
 	}
 
 	/** Wi 2.5 (§9.7): the spontaneous-skirmish coin; logs + publishes once per trigger. */
@@ -590,13 +631,38 @@ private int _withdrawCount;
 	{
 		final long nowMs = System.currentTimeMillis();
 		final boolean visible = (best != null) && (best.targetId() == _intendedTargetId);
-		// M30/M32: a flickering target refreshes the sighting clock forever —
-		// budget the whole chain and force the break-off path (with its
-		// M28 cooldown) when it runs out. M32 closes the escape found by the
-		// 25-bot slice (Ithis: 155 pursue lines, zero caps): focus ticks that
-		// clear the intended id must not restart the chain, and a one-tick
-		// glimpse must not reset it either — the chain only ends when the bot
-		// is fully disengaged (no id AND no pursuit latch) or the cap fires.
+		if (chainBudgetTick(player, nowMs))
+		{
+			return;
+		}
+		if (visible)
+		{
+			noteSighting(player, nowMs);
+			return;
+		}
+		final long elapsed = (_lastSeenAtMs == 0) ? Long.MAX_VALUE : (System.currentTimeMillis() - _lastSeenAtMs);
+		final int pursuitCap = com.livingworlds.botai.mind.TraitTuning.pursuitMaxSec(_profile);
+		final Pursuit.Verdict v = pursuitVerdict(elapsed, pursuitCap);
+		if ((v == Pursuit.Verdict.CONTINUE) && (_lastSeenPos != null))
+		{
+			chaseArm(player);
+		}
+		else if (_pursuing)
+		{
+			chaseBreak(player, pursuitCap);
+		}
+	}
+
+	/** M30/M32: a flickering target refreshes the sighting clock forever —
+	 * budget the whole chain and force the break-off path (with its
+	 * M28 cooldown) when it runs out. M32 closes the escape found by the
+	 * 25-bot slice (Ithis: 155 pursue lines, zero caps): focus ticks that
+	 * clear the intended id must not restart the chain, and a one-tick
+	 * glimpse must not reset it either — the chain only ends when the bot
+	 * is fully disengaged (no id AND no pursuit latch) or the cap fires.
+	 * True = the chain cap fired, the tick is done. */
+	private boolean chainBudgetTick(Player player, long nowMs)
+	{
 		if ((!_murderer || _murderLapsed) && ((_intendedTargetId != 0) || _pursuing))
 		{
 			if (_pursuitChainTargetId == 0L)
@@ -616,69 +682,70 @@ private int _withdrawCount;
 				_intendedTargetId = 0;
 				_attackedTargetId = 0;
 				_pursuitChainTargetId = 0L;
-				return;
+				return true;
 			}
 		}
 		else
 		{
 			_pursuitChainTargetId = 0L;
 		}
-		if (visible)
+		return false;
+	}
+
+	private void noteSighting(Player player, long nowMs)
+	{
+		_lastSeenAtMs = nowMs;
+		_lastSeenPos = (_lastHostilePos != null) ? _lastHostilePos : new int[]
 		{
-			_lastSeenAtMs = nowMs;
-			_lastSeenPos = (_lastHostilePos != null) ? _lastHostilePos : new int[]
-			{
-				player.getX() + 400, player.getY(), player.getZ()
-			};
-			if (_pursuing)
-			{
-				_pursuing = false;
-				_pursuitLogged = false;
-			}
-			return;
-		}
-		final long elapsed = (_lastSeenAtMs == 0) ? Long.MAX_VALUE : (System.currentTimeMillis() - _lastSeenAtMs);
-		final int pursuitCap = com.livingworlds.botai.mind.TraitTuning.pursuitMaxSec(_profile);
-		// M35: a fleeing victim does not tire the murderer out — caps and
-		// break-offs are for mortals. M41: tireless is not endless — one
-		// chase may run MURDERER_PURSUIT_MAX_SEC, then the rampage
-		// switches victims instead of ghost-chasing a runner forever;
-		// a lapsed hermit is a mortal with normal caps and cooldowns.
-		final Pursuit.Verdict v;
-		if (_murderer && !_murderLapsed)
-		{
-			v = ((_lastSeenAtMs > 0) && (elapsed > BotAiConfig.MURDERER_PURSUIT_MAX_SEC * 1000L)) ? Pursuit.Verdict.BREAK : Pursuit.Verdict.CONTINUE;
-		}
-		else
-		{
-			v = Pursuit.decide(false, _pursuing || (_lastSeenAtMs > 0), elapsed, pursuitCap);
-		}
-		if ((v == Pursuit.Verdict.CONTINUE) && (_lastSeenPos != null))
-		{
-			if (!_pursuing)
-			{
-				_pursuing = true;
-			}
-			if (!_pursuitLogged)
-			{
-				_pursuitLogged = true;
-				LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " lost, chasing last seen position");
-				event(com.livingworlds.botai.events.BotEventType.PURSUE_START, _intendedTargetId);
-				// the ambush becomes a world fact only now that it moved
-				if ((_bestTarget != null) && (_bestTarget.hostility() == HostilityReason.AMBUSH))
-				{
-					event(com.livingworlds.botai.events.BotEventType.AMBUSH_STARTED, _intendedTargetId);
-				}
-			}
-		}
-		else if (_pursuing)
+			player.getX() + 400, player.getY(), player.getZ()
+		};
+		if (_pursuing)
 		{
 			_pursuing = false;
 			_pursuitLogged = false;
-			_pursuitCooldownUntilMs = System.currentTimeMillis() + BotAiConfig.PURSUIT_COOLDOWN_MS;
-			LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " broke off (pursuitMaxSec=" + pursuitCap + ", cooldown " + (BotAiConfig.PURSUIT_COOLDOWN_MS / 1000) + "s)");
-			event(com.livingworlds.botai.events.BotEventType.PURSUE_BREAK, _intendedTargetId);
 		}
+	}
+
+	/** M35: a fleeing victim does not tire the murderer out — caps and
+	 * break-offs are for mortals. M41: tireless is not endless — one
+	 * chase may run MURDERER_PURSUIT_MAX_SEC, then the rampage
+	 * switches victims instead of ghost-chasing a runner forever;
+	 * a lapsed hermit is a mortal with normal caps and cooldowns. */
+	private Pursuit.Verdict pursuitVerdict(long elapsed, int pursuitCap)
+	{
+		if (_murderer && !_murderLapsed)
+		{
+			return ((_lastSeenAtMs > 0) && (elapsed > BotAiConfig.MURDERER_PURSUIT_MAX_SEC * 1000L)) ? Pursuit.Verdict.BREAK : Pursuit.Verdict.CONTINUE;
+		}
+		return Pursuit.decide(false, _pursuing || (_lastSeenAtMs > 0), elapsed, pursuitCap);
+	}
+
+	private void chaseArm(Player player)
+	{
+		if (!_pursuing)
+		{
+			_pursuing = true;
+		}
+		if (!_pursuitLogged)
+		{
+			_pursuitLogged = true;
+			LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " lost, chasing last seen position");
+			event(com.livingworlds.botai.events.BotEventType.PURSUE_START, _intendedTargetId);
+			// the ambush becomes a world fact only now that it moved
+			if ((_bestTarget != null) && (_bestTarget.hostility() == HostilityReason.AMBUSH))
+			{
+				event(com.livingworlds.botai.events.BotEventType.AMBUSH_STARTED, _intendedTargetId);
+			}
+		}
+	}
+
+	private void chaseBreak(Player player, int pursuitCap)
+	{
+		_pursuing = false;
+		_pursuitLogged = false;
+		_pursuitCooldownUntilMs = System.currentTimeMillis() + BotAiConfig.PURSUIT_COOLDOWN_MS;
+		LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + _intendedTargetId + " broke off (pursuitMaxSec=" + pursuitCap + ", cooldown " + (BotAiConfig.PURSUIT_COOLDOWN_MS / 1000) + "s)");
+		event(com.livingworlds.botai.events.BotEventType.PURSUE_BREAK, _intendedTargetId);
 	}
 
 	private void applyFocusProtocol(Player player, TargetFacts ownBest)
@@ -686,16 +753,28 @@ private int _withdrawCount;
 		_focusAdopted = false;
 		// M28: during the post-break cooldown the bot acquires no new
 		// hostile — the goal layer finally gets a turn (farming, travel).
-			if ((ownBest != null) && ((_murderer && !_murderLapsed) || (System.currentTimeMillis() >= _pursuitCooldownUntilMs)))
-			{
-				counterInc(_hostPicked, ownBest.hostility()); // M39: what actually drives PvP
-			}
-		_intendedTargetId = ((ownBest != null) && ((_murderer && !_murderLapsed) || (System.currentTimeMillis() >= _pursuitCooldownUntilMs))) ? ownBest.targetId() : 0;
+		if (acquisitionAllowed(ownBest))
+		{
+			counterInc(_hostPicked, ownBest.hostility()); // M39: what actually drives PvP
+		}
+		_intendedTargetId = acquisitionAllowed(ownBest) ? ownBest.targetId() : 0;
 		final long partyKey = partyKeyOf(player, _id);
 		if (partyKey == 0)
 		{
 			return; // party-less bots have no one to obey
 		}
+		adoptFocusCall(player, partyKey, ownBest);
+		overkillGuard(partyKey, ownBest);
+	}
+
+	/** M28/murderer gate: the rampage ignores the cooldown; mortals obey it. */
+	private boolean acquisitionAllowed(TargetFacts ownBest)
+	{
+		return (ownBest != null) && ((_murderer && !_murderLapsed) || (System.currentTimeMillis() >= _pursuitCooldownUntilMs));
+	}
+
+	private void adoptFocusCall(Player player, long partyKey, TargetFacts ownBest)
+	{
 		final boolean isLeader = BotAiConfig.ASSIST_SELF_TEST ? (_id % 3) == 0 : (player.getParty() != null) && (player.getParty().getLeader() == player);
 		if (isLeader && (ownBest != null))
 		{
@@ -711,8 +790,12 @@ private int _withdrawCount;
 			_focusAdopted = true;
 			_intendedTargetId = call.targetObjectId();
 		}
-		// §12.4 overkill: no more than OVERKILL_LIMIT attackers per target;
-		// the surplus attacker keeps its own (next-best) target instead.
+	}
+
+	/** §12.4 overkill: no more than OVERKILL_LIMIT attackers per target;
+	 * the surplus attacker keeps its own (next-best) target instead. */
+	private void overkillGuard(long partyKey, TargetFacts ownBest)
+	{
 		if (_intendedTargetId != 0)
 		{
 			final FocusBus.Focus ownCall = _focusBus.current(partyKey);
@@ -845,7 +928,20 @@ private int _withdrawCount;
 
 	private CombatStimulus buildStimulus(Player player)
 	{
-		final CombatStimulus.Builder b = CombatStimulus.builder()
+		final CombatStimulus.Builder b = selfStimulus(player);
+		// Hostility comes from the L1 scan above (Wi 1.3); focus from the
+		// assist protocol (Wi 1.4): adoption flag or L1 leader-target match;
+		// retreat + safe point from §12.3 (Wi 1.5).
+		final PartyVitals v = partyVitals(player.getParty(), player);
+		b.partyLowestHpPct(v.lowest()).partyAliveCount(v.alive());
+		applyRetreatSignal(b, v, player.getParty());
+		return b.build();
+	}
+
+	/** Distills this bot's own state into the FSM stimulus; Wi 2.4 karma verdict gates hostileNearby. */
+	private CombatStimulus.Builder selfStimulus(Player player)
+	{
+		return CombatStimulus.builder()
 			.isDead(player.isDead())
 			.selfHpPct(pct(player.getCurrentHp(), player.getMaxHp()))
 			.selfMpPct(pct(player.getCurrentMp(), player.getMaxMp()))
@@ -862,10 +958,15 @@ private int _withdrawCount;
 			.atSafePoint(arrivedAtSafePoint(player))
 			.pursuing(_pursuing)
 			.retreatHpPct(_profile == null ? 0 : Math.round(com.livingworlds.botai.mind.TraitTuning.retreatHpPct(_profile) * 100));
-		// Hostility comes from the L1 scan above (Wi 1.3); focus from the
-		// assist protocol (Wi 1.4): adoption flag or L1 leader-target match;
-		// retreat + safe point from §12.3 (Wi 1.5).
-		final Party party = player.getParty();
+	}
+
+	/** The party HP fold behind the §12.3 retreat signal; a solo bot is a party of one. */
+	private record PartyVitals(int members, int hpSum, int alive, int lowest, boolean leaderAlive)
+	{
+	}
+
+	private PartyVitals partyVitals(Party party, Player player)
+	{
 		int hpSum = 0;
 		int members = 0;
 		int lowest = 100;
@@ -899,26 +1000,30 @@ private int _withdrawCount;
 			alive = player.isDead() ? 0 : 1;
 			lowest = hpSum;
 		}
-		b.partyLowestHpPct(lowest).partyAliveCount(alive);
+		return new PartyVitals(members, hpSum, alive, lowest, leaderAlive);
+	}
+
+	private void applyRetreatSignal(CombatStimulus.Builder b, PartyVitals v, Party party)
+	{
 		if (BotAiConfig.ASSIST_SELF_TEST && (party == null) && (Math.floorMod(_id, 7) % 2 == 0))
 		{
 			// wounded synthetic party: forces the §12.3 HP source of the
 			// retreat signal so the RETREAT -> REGROUP edge is observable
 			b.retreatSignal(true);
 		}
-		else if (members > 0)
+		else if (v.members() > 0)
 		{
-			final boolean retreat = RetreatSignal.shouldRetreat(hpSum / members, leaderAlive, alive, _lastEnemyCount);
+			final boolean retreat = RetreatSignal.shouldRetreat(v.hpSum() / v.members(), v.leaderAlive(), v.alive(), _lastEnemyCount);
 			// M40: count retreat EPISODES by source (rising edge) — the M39
 			// version ticked on every healthy party, labelling calm as
 			// "outnumbered" (356k in 12 min of almost-peaceful boot).
 			if (retreat && !_retreatWas)
 			{
-				if ((hpSum / members) < BotAiConfig.RETREAT_HP_PCT)
+				if ((v.hpSum() / v.members()) < BotAiConfig.RETREAT_HP_PCT)
 				{
 					_retreatHp.incrementAndGet();
 				}
-				else if (!leaderAlive)
+				else if (!v.leaderAlive())
 				{
 					_retreatLeader.incrementAndGet();
 				}
@@ -930,7 +1035,6 @@ private int _withdrawCount;
 			_retreatWas = retreat;
 			b.retreatSignal(retreat);
 		}
-		return b.build();
 	}
 
 	private boolean arrivedAtSafePoint(Player player)
@@ -1040,37 +1144,48 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 			}
 			else
 			{
-				// M9 (eager migration): waiting for the key to die costs a
-				// full assign-scan cycle — meanwhile the splinter party
-				// thinks the hunt is gone and GK-jumps off to farm anchors
-				// (Tordoth: +75k units away from the boss in 135s). Migrate
-				// NOW to the live party that kept the core.
-				final java.util.Map<Long, java.util.Set<Long>> live = new java.util.HashMap<>();
-				for (Map.Entry<Long, Player> he : hotBots().entrySet())
-				{
-					final Player hp = he.getValue();
-					if ((hp != null) && hp.isOnline() && (hp.getParty() != null))
-					{
-						final java.util.Set<Long> ids = live.computeIfAbsent(Long.valueOf(LivingBotAdapter.partyKeyOf(hp, he.getKey())), k -> new java.util.HashSet<>());
-						for (Player m : hp.getParty().getMembers())
-						{
-							ids.add(Long.valueOf(m.getObjectId()));
-						}
-					}
-				}
-				final Long mig = com.livingworlds.botai.director.RbPlan.migrateHuntTarget(key, hunt.members(), com.livingworlds.botai.config.BotAiConfig.RB_HUNT_MIN_MEMBERS, live, _rbLedger.keys());
-				if ((mig != null) && _rbLedger.rekey(key, mig.longValue(), hunt))
-				{
-					_hfMigrated.incrementAndGet(); // M39
-					// M19: the new carrier's members stay engine-hot.
-					pinHuntMembers(hunt.members(), true);
-					LOGGER.info("BotAi rb-hunt: party=" + key + " thinned, hunt eagerly migrated to party=" + mig + " (" + hunt.anchorKey() + ")");
-				}
+				migrateThinnedHunt(key, hunt);
 			}
 			// The shell itself stops marching (no suicide solo raids).
 			return null;
 		}
 		return hunt;
+	}
+
+	/** M9 (eager migration): waiting for the key to die costs a
+	 * full assign-scan cycle — meanwhile the splinter party
+	 * thinks the hunt is gone and GK-jumps off to farm anchors
+	 * (Tordoth: +75k units away from the boss in 135s). Migrate
+	 * NOW to the live party that kept the core. */
+	private void migrateThinnedHunt(long key, Hunt hunt)
+	{
+		final Long mig = com.livingworlds.botai.director.RbPlan.migrateHuntTarget(key, hunt.members(), com.livingworlds.botai.config.BotAiConfig.RB_HUNT_MIN_MEMBERS, livePartiesOf(), _rbLedger.keys());
+		if ((mig != null) && _rbLedger.rekey(key, mig.longValue(), hunt))
+		{
+			_hfMigrated.incrementAndGet(); // M39
+			// M19: the new carrier's members stay engine-hot.
+			pinHuntMembers(hunt.members(), true);
+			LOGGER.info("BotAi rb-hunt: party=" + key + " thinned, hunt eagerly migrated to party=" + mig + " (" + hunt.anchorKey() + ")");
+		}
+	}
+
+	/** partyKey -> live member objectIds across all hot parties. */
+	private static java.util.Map<Long, java.util.Set<Long>> livePartiesOf()
+	{
+		final java.util.Map<Long, java.util.Set<Long>> live = new java.util.HashMap<>();
+		for (Map.Entry<Long, Player> he : hotBots().entrySet())
+		{
+			final Player hp = he.getValue();
+			if ((hp != null) && hp.isOnline() && (hp.getParty() != null))
+			{
+				final java.util.Set<Long> ids = live.computeIfAbsent(Long.valueOf(LivingBotAdapter.partyKeyOf(hp, he.getKey())), k -> new java.util.HashSet<>());
+				for (Player m : hp.getParty().getMembers())
+				{
+					ids.add(Long.valueOf(m.getObjectId()));
+				}
+			}
+		}
+		return live;
 	}
 
 	/** Wi 2.6 §4.4: re-evaluate the goal, travel to the farm anchor, farm monsters. */
@@ -1152,31 +1267,9 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 			return;
 		}
 		final com.livingworlds.botai.mind.Goal next = com.livingworlds.botai.mind.GoapLite.pickGoal(new com.livingworlds.botai.mind.GoalFacts(1.0, 0, 0, 0, pct(player.getCurrentHp(), player.getMaxHp()), 0, _profile == null ? 0.5 : _profile.aggression(), (_bestTarget != null) ? 1.0 : 0.0, anchorDistance(player) / 10));
-		if ((next == com.livingworlds.botai.mind.Goal.FARM_SPOT) && !_anchors.isEmpty())
+		if (next == com.livingworlds.botai.mind.Goal.FARM_SPOT)
 		{
-			// §9.8: occupancy-aware re-choice; own party excluded
-			final var occ = _presence == null ? java.util.Map.<String, Integer>of() : _presence.snapshot(now).occupancyExcept(partyKeyOf(player, _id));
-			// 48h-soak fix: this layer ignored the travel layer's
-			// bad/benched anchors and re-picked the unreachable spot
-			// on every reeval — a pathfinding loop (GeoNode churn).
-			java.util.List<com.livingworlds.botai.mind.Anchor> usable = _anchors;
-			if (!_badAnchorsUntil.isEmpty() || !ANCHOR_STRIKES.isEmpty())
-			{
-				usable = new java.util.ArrayList<>();
-				for (com.livingworlds.botai.mind.Anchor a : _anchors)
-				{
-					if (!anchorBad(a.name(), now) && !isBenched(a.name()))
-					{
-						usable.add(a);
-					}
-				}
-			}
-			final var candidate = usable.isEmpty() ? null : com.livingworlds.botai.mind.SpotPicker.pick(usable, player.getLevel(), occ, player.getX(), player.getY(), player.getZ());
-			if ((candidate != null) && (_anchor == null || !candidate.name().equals(_anchor.name())))
-			{
-				_anchor = candidate;
-				LOGGER.info("BotAi goal: bot=" + player.getName() + " re-picks anchor " + candidate.name() + " (occupancy " + occ.getOrDefault(candidate.name(), 0) + ")");
-			}
+			farmAnchorReeval(player, now);
 		}
 		if ((next != _goal) || !_goalPublished)
 		{
@@ -1185,6 +1278,37 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 			_goalPublished = true;
 			_goalChangedMs = now;
 			_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, next.ordinal()));
+		}
+	}
+
+	/** §9.8: occupancy-aware re-choice of the farm anchor (own party excluded). */
+	private void farmAnchorReeval(Player player, long now)
+	{
+		if (_anchors.isEmpty())
+		{
+			return;
+		}
+		final var occ = _presence == null ? java.util.Map.<String, Integer>of() : _presence.snapshot(now).occupancyExcept(partyKeyOf(player, _id));
+		// 48h-soak fix: this layer ignored the travel layer's
+		// bad/benched anchors and re-picked the unreachable spot
+		// on every reeval — a pathfinding loop (GeoNode churn).
+		java.util.List<com.livingworlds.botai.mind.Anchor> usable = _anchors;
+		if (!_badAnchorsUntil.isEmpty() || !ANCHOR_STRIKES.isEmpty())
+		{
+			usable = new java.util.ArrayList<>();
+			for (com.livingworlds.botai.mind.Anchor a : _anchors)
+			{
+				if (!anchorBad(a.name(), now) && !isBenched(a.name()))
+				{
+					usable.add(a);
+				}
+			}
+		}
+		final var candidate = usable.isEmpty() ? null : com.livingworlds.botai.mind.SpotPicker.pick(usable, player.getLevel(), occ, player.getX(), player.getY(), player.getZ());
+		if ((candidate != null) && (_anchor == null || !candidate.name().equals(_anchor.name())))
+		{
+			_anchor = candidate;
+			LOGGER.info("BotAi goal: bot=" + player.getName() + " re-picks anchor " + candidate.name() + " (occupancy " + occ.getOrDefault(candidate.name(), 0) + ")");
 		}
 	}
 
@@ -1292,6 +1416,34 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 	private void huntContest(Player player, Hunt hunt, long now)
 	{
 		final long myParty = partyKeyOf(player, _id);
+		final long rival = rivalHuntParty(player, hunt);
+		if (rival == 0)
+		{
+			return;
+		}
+		if ((_claims != null) && _claims.openUltimatum(hunt.anchorKey(), myParty, rival, now))
+		{
+			LOGGER.info("BotAi rb-contest: party=" + myParty + " vs party=" + rival + " at " + hunt.anchorKey() + " (" + hunt.name() + ")");
+			for (Player b : hotBots().values())
+			{
+				final long bp = partyKeyOf(b, botIdOf(b));
+				if ((bp == rival) || (bp == myParty))
+				{
+					b.sendMessage("[Рейд] " + hunt.name() + ": не мешайте!");
+				}
+			}
+		}
+		_contestPartyKey = rival;
+		_contestUntilMs = now + 120_000L;
+		// B-fix (Kelyr episode, 2026-12-18): no return — both parties race the
+		// boss (as live L2 does); the contest window above arms L1, which fires
+		// when it is not zerg-suppressed. The old return deadlocked two
+		// suppressed parties into a silent stand-off.
+	}
+
+	/** The visible party hunting OUR boss right now (0 = none). */
+	private long rivalHuntParty(Player player, Hunt hunt)
+	{
 		final long[] rival = new long[1];
 		World.getInstance().forEachVisibleObjectInRange(player, Player.class, 2000, p ->
 		{
@@ -1305,28 +1457,7 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 				rival[0] = partyKeyOf(p, botIdOf(p));
 			}
 		});
-		if (rival[0] == 0)
-		{
-			return;
-		}
-		if ((_claims != null) && _claims.openUltimatum(hunt.anchorKey(), myParty, rival[0], now))
-		{
-			LOGGER.info("BotAi rb-contest: party=" + myParty + " vs party=" + rival[0] + " at " + hunt.anchorKey() + " (" + hunt.name() + ")");
-			for (Player b : hotBots().values())
-			{
-				final long bp = partyKeyOf(b, botIdOf(b));
-				if ((bp == rival[0]) || (bp == myParty))
-				{
-					b.sendMessage("[Рейд] " + hunt.name() + ": не мешайте!");
-				}
-			}
-		}
-		_contestPartyKey = rival[0];
-		_contestUntilMs = now + 120_000L;
-		// B-fix (Kelyr episode, 2026-12-18): no return — both parties race the
-		// boss (as live L2 does); the contest window above arms L1, which fires
-		// when it is not zerg-suppressed. The old return deadlocked two
-		// suppressed parties into a silent stand-off.
+		return rival[0];
 	}
 
 	/** Attack the boss (PvE path; farmNearestMonster skips isRaid). */
@@ -1723,6 +1854,35 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		LOGGER.info("BotAi geo: nudge bot=" + player.getName());
 	}
 
+	/** The Wi 5.6 s2 escape compass: 8 directions, tried at 256 then 512 units. */
+	private static final int[][] ESCAPE_DIRS =
+	{
+		{
+			1, 0
+		},
+		{
+			-1, 0
+		},
+		{
+			0, 1
+		},
+		{
+			0, -1
+		},
+		{
+			1, 1
+		},
+		{
+			1, -1
+		},
+		{
+			-1, 1
+		},
+		{
+			-1, -1
+		}
+	};
+
 	/** Wi 5.6 s2: learned escape vector first, then 8 compass candidates in
 	 * non-blacklisted cells; getValidLocation validates Z. The >100-unit
 	 * guard rejects the "cell beside the player" degenerate result (the
@@ -1735,78 +1895,46 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		}
 		final int cx = player.getX() / 512;
 		final int cy = player.getY() / 512;
-		final int[][] cands = new int[17][];
-		int n = 0;
 		final int[] learned = _geoLearned.bestEscape(cx, cy);
-		if (learned != null)
+		if ((learned != null) && tryEscapeJump(player, learned[0], learned[1], cx, cy, true))
 		{
-			cands[n++] = learned;
+			return true;
 		}
-		final int[][] dirs =
-		{
-			{
-				1, 0
-			},
-			{
-				-1, 0
-			},
-			{
-				0, 1
-			},
-			{
-				0, -1
-			},
-			{
-				1, 1
-			},
-			{
-				1, -1
-			},
-			{
-				-1, 1
-			},
-			{
-				-1, -1
-			}
-		};
-		for (int k = 0; (k < 2) && (n < cands.length); k++)
+		for (int k = 0; k < 2; k++)
 		{
 			final int len = (k == 0) ? 256 : 512;
-			for (int[] d : dirs)
+			for (int[] d : ESCAPE_DIRS)
 			{
-				if (n >= cands.length)
+				if (tryEscapeJump(player, d[0] * len, d[1] * len, cx, cy, false))
 				{
-					break;
+					return true;
 				}
-				cands[n++] = new int[]
-				{
-					d[0] * len, d[1] * len
-				};
-			}
-		}
-		for (int i = 0; i < n; i++)
-		{
-			final int dx = cands[i][0];
-			final int dy = cands[i][1];
-			final int tx = player.getX() + dx;
-			final int ty = player.getY() + dy;
-			if (_geoLearned.stuckBlocked(tx / 512, ty / 512, System.currentTimeMillis(), BotAiConfig.GEO_STUCK_TTL_MIN * 60_000L))
-			{
-				continue; // known wedge — do not jump out of one tree into the next
-			}
-			final Location valid = GeoEngine.getInstance().getValidLocation(player, new Location(tx, ty, player.getZ()));
-			if ((valid != null) && (Math.abs(valid.getX() - player.getX()) + Math.abs(valid.getY() - player.getY()) > 100))
-			{
-				final long escNow = System.currentTimeMillis();
-				_travel.noteEscape(cx, cy, dx, dy, escNow, player.getX(), player.getY());
-				player.teleToLocation(valid, false);
-				LOGGER.info("BotAi geo: escape bot=" + player.getName() + " cell=" + cx + "|" + cy + " vec=" + dx + "," + dy + ((i == 0) && (learned != null) ? " (learned)" : ""));
-				return true;
 			}
 		}
 		return false;
 	}
 
+	private boolean tryEscapeJump(Player player, int dx, int dy, int cx, int cy, boolean learned)
+	{
+		final int tx = player.getX() + dx;
+		final int ty = player.getY() + dy;
+		if (_geoLearned.stuckBlocked(tx / 512, ty / 512, System.currentTimeMillis(), BotAiConfig.GEO_STUCK_TTL_MIN * 60_000L))
+		{
+			return false; // known wedge — do not jump out of one tree into the next
+		}
+		final Location valid = GeoEngine.getInstance().getValidLocation(player, new Location(tx, ty, player.getZ()));
+		if ((valid != null) && (Math.abs(valid.getX() - player.getX()) + Math.abs(valid.getY() - player.getY()) > 100))
+		{
+			final long escNow = System.currentTimeMillis();
+			_travel.noteEscape(cx, cy, dx, dy, escNow, player.getX(), player.getY());
+			player.teleToLocation(valid, false);
+			LOGGER.info("BotAi geo: escape bot=" + player.getName() + " cell=" + cx + "|" + cy + " vec=" + dx + "," + dy + (learned ? " (learned)" : ""));
+			return true;
+		}
+		return false;
+	}
+
+	// keep the Wi 5.6 javadoc below attached to onMyDeath
 	/** N deaths at one anchor in the window (whoever dealt them) — migrate. */
 	private void onMyDeath(Player player)
 	{
@@ -1895,37 +2023,17 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		// personally banned, return false: the caller farms in place until
 		// the TTLs expire instead of grinding the wall forever.
 		final long nowMs = System.currentTimeMillis();
-		final java.util.List<com.livingworlds.botai.mind.Anchor> pool = new java.util.ArrayList<>();
 		final int level = player.getLevel();
-		for (com.livingworlds.botai.mind.Anchor a : _anchors)
-		{
-			if ((level < a.minLevel()) || (level > a.maxLevel()) || anchorBad(a.name(), nowMs) || isBenched(a.name()) || a.name().equals(exclude))
-			{
-				continue;
-			}
-			pool.add(a);
-		}
+		java.util.List<com.livingworlds.botai.mind.Anchor> pool = anchorPool(level, exclude, nowMs, true, true);
 		if (allowBenched && pool.isEmpty())
 		{
 			// Global bench next: contesting a busy anchor still beats farming
 			// nothing — but never one this bot personally failed on.
-			for (com.livingworlds.botai.mind.Anchor a : _anchors)
-			{
-				if ((level >= a.minLevel()) && (level <= a.maxLevel()) && !anchorBad(a.name(), nowMs) && !a.name().equals(exclude))
-				{
-					pool.add(a);
-				}
-			}
+			pool = anchorPool(level, exclude, nowMs, true, false);
 		}
 		if (allowBenched && pool.isEmpty())
 		{
-			for (com.livingworlds.botai.mind.Anchor a : _anchors)
-			{
-				if (!anchorBad(a.name(), nowMs) && !a.name().equals(exclude))
-				{
-					pool.add(a); // any other anchor at all beats standing forever
-				}
-			}
+			pool = anchorPool(level, exclude, nowMs, false, false); // any other anchor at all beats standing forever
 		}
 		if (pool.isEmpty())
 		{
@@ -1933,6 +2041,21 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		}
 		_anchor = com.livingworlds.botai.mind.SpotPicker.pick(pool, level, java.util.Map.of(), player.getX(), player.getY(), player.getZ());
 		return true;
+	}
+
+	/** One rung of the relaxation ladder: level window, personal ban, (optionally) the global bench. */
+	private java.util.List<com.livingworlds.botai.mind.Anchor> anchorPool(int level, String exclude, long nowMs, boolean levelWindow, boolean skipBenched)
+	{
+		final java.util.List<com.livingworlds.botai.mind.Anchor> pool = new java.util.ArrayList<>();
+		for (com.livingworlds.botai.mind.Anchor a : _anchors)
+		{
+			if ((levelWindow && ((level < a.minLevel()) || (level > a.maxLevel()))) || anchorBad(a.name(), nowMs) || (skipBenched && isBenched(a.name())) || a.name().equals(exclude))
+			{
+				continue;
+			}
+			pool.add(a);
+		}
+		return pool;
 	}
 
 	/** Wi 2.7: nearest-anchor tracking, throttled to once a second; feeds the registry on transitions. */
@@ -2047,6 +2170,12 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		{
 			return;
 		}
+		contestDemand(player, anchorKey, claim, myParty, now);
+	}
+
+	/** The ultimatum itself: utility decides fight or withdraw. */
+	private void contestDemand(Player player, String anchorKey, com.livingworlds.botai.social.SpotClaims.Claim claim, long myParty, long now)
+	{
 		final Party mine = player.getParty();
 		final int mySize = mine != null ? mine.getMemberCount() : 1;
 		final double strengthRatio = (double) (player.getLevel() * mySize) / (double) Math.max(1, claim.level() * claim.size());
@@ -2070,42 +2199,47 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		}
 		else
 		{
-			// §9.1: withdraw — farm a different anchor.
-			markAnchorBad(anchorKey, System.currentTimeMillis());
-			// Owner 2026-12-18: every weak withdrawal strikes the anchor globally —
-			// repeated ones bench it for everyone for a while, diverting the stream.
-			com.livingworlds.botai.social.ContestPunish.withdrawStrike(anchorKey, now);
-			// Chronic withdrawer: personal counter survives the global strike
-			// window (Moris demanded every ~10 min forever, ratio 0.61 — never
-			// punished, never benched). N strikes -> migrate away for good.
-			if (anchorKey.equals(_withdrawAnchor))
-			{
-				_withdrawCount++;
-			}
-			else
-			{
-				_withdrawAnchor = anchorKey;
-				_withdrawCount = 1;
-			}
-			if (_withdrawCount >= BotAiConfig.CONTEST_WITHDRAW_MIGRATE)
-			{
-				_withdrawCount = 0;
-				LOGGER.info("BotAi travel: bot=" + player.getName() + " is a chronic withdrawer of " + anchorKey + " — migrating");
-			}
-			// M28b: position forensics — Fenormir read 266624 units to a Cruma
-			// anchor right after a withdraw repick; the corruption source is
-			// invisible without knowing where the bot stood at the divert.
-			LOGGER.info("BotAi withdraw-divert: bot=" + player.getName() + " at=" + player.getX() + "," + player.getY() + "," + player.getZ() + " leaves " + anchorKey + " (ratio=" + String.format("%.2f", strengthRatio) + ")");
-			repickAnchor(player);
-			// Owner 2026-12-18: the holder may answer a weak demand with a punitive PK hunt.
-			if (com.livingworlds.botai.social.ContestPunish.shouldPunish(strengthRatio, Math::random))
-			{
-				com.livingworlds.botai.social.ContestPunish.hunt(claim.partyKey(), _id, now);
-				// Owner 2026-12-18: the hunt is a location purge — the holder
-				// party clears the whole anchor of foreign players.
-				com.livingworlds.botai.social.ContestPunish.huntLocation(claim.partyKey(), anchorKey, now);
-				LOGGER.info("BotAi punish: holder party=" + claim.partyKey() + " opens a purge hunt on " + anchorKey + " — first target bot=" + player.getName() + " (id=" + _id + ", ratio=" + String.format("%.2f", strengthRatio) + ")");
-			}
+			contestWithdraw(player, anchorKey, claim, strengthRatio, now);
+		}
+	}
+
+	/** §9.1: withdraw — farm a different anchor (with the punitive-hunt answer). */
+	private void contestWithdraw(Player player, String anchorKey, com.livingworlds.botai.social.SpotClaims.Claim claim, double strengthRatio, long now)
+	{
+		markAnchorBad(anchorKey, System.currentTimeMillis());
+		// Owner 2026-12-18: every weak withdrawal strikes the anchor globally —
+		// repeated ones bench it for everyone for a while, diverting the stream.
+		com.livingworlds.botai.social.ContestPunish.withdrawStrike(anchorKey, now);
+		// Chronic withdrawer: personal counter survives the global strike
+		// window (Moris demanded every ~10 min forever, ratio 0.61 — never
+		// punished, never benched). N strikes -> migrate away for good.
+		if (anchorKey.equals(_withdrawAnchor))
+		{
+			_withdrawCount++;
+		}
+		else
+		{
+			_withdrawAnchor = anchorKey;
+			_withdrawCount = 1;
+		}
+		if (_withdrawCount >= BotAiConfig.CONTEST_WITHDRAW_MIGRATE)
+		{
+			_withdrawCount = 0;
+			LOGGER.info("BotAi travel: bot=" + player.getName() + " is a chronic withdrawer of " + anchorKey + " — migrating");
+		}
+		// M28b: position forensics — Fenormir read 266624 units to a Cruma
+		// anchor right after a withdraw repick; the corruption source is
+		// invisible without knowing where the bot stood at the divert.
+		LOGGER.info("BotAi withdraw-divert: bot=" + player.getName() + " at=" + player.getX() + "," + player.getY() + "," + player.getZ() + " leaves " + anchorKey + " (ratio=" + String.format("%.2f", strengthRatio) + ")");
+		repickAnchor(player);
+		// Owner 2026-12-18: the holder may answer a weak demand with a punitive PK hunt.
+		if (com.livingworlds.botai.social.ContestPunish.shouldPunish(strengthRatio, Math::random))
+		{
+			com.livingworlds.botai.social.ContestPunish.hunt(claim.partyKey(), _id, now);
+			// Owner 2026-12-18: the hunt is a location purge — the holder
+			// party clears the whole anchor of foreign players.
+			com.livingworlds.botai.social.ContestPunish.huntLocation(claim.partyKey(), anchorKey, now);
+			LOGGER.info("BotAi punish: holder party=" + claim.partyKey() + " opens a purge hunt on " + anchorKey + " — first target bot=" + player.getName() + " (id=" + _id + ", ratio=" + String.format("%.2f", strengthRatio) + ")");
 		}
 	}
 

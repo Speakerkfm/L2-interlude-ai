@@ -1,8 +1,8 @@
 {
-	"generated": "2026-12-22T12:46:42Z",
-	"commit": "7cdee9f0",
+	"generated": "2026-12-22T12:59:07Z",
+	"commit": "62a150a1",
 	"pmd_version": "7.30.0",
-	"total": 541,
+	"total": 512,
 	"note": "Counts may only decrease. Regenerate ONLY downward: after a real cleanup, never to make a red build green (see quality/pmd-botai.xml).",
 	"rules": {
 		"AppendCharacterWithChar": {
@@ -14,7 +14,7 @@
 			"sum": 0
 		},
 		"AssignmentInOperand": {
-			"count": 15,
+			"count": 13,
 			"sum": 0
 		},
 		"AvoidBranchingStatementAsLastInLoop": {
@@ -26,7 +26,7 @@
 			"sum": 0
 		},
 		"AvoidDeeplyNestedIfStmts": {
-			"count": 8,
+			"count": 3,
 			"sum": 0
 		},
 		"AvoidDuplicateLiterals": {
@@ -38,7 +38,7 @@
 			"sum": 0
 		},
 		"AvoidInstantiatingObjectsInLoops": {
-			"count": 30,
+			"count": 29,
 			"sum": 0
 		},
 		"AvoidLiteralsInIfCondition": {
@@ -66,8 +66,8 @@
 			"sum": 0
 		},
 		"CognitiveComplexity": {
-			"count": 18,
-			"sum": 538
+			"count": 8,
+			"sum": 235
 		},
 		"CollapsibleIfStatements": {
 			"count": 1,
@@ -90,8 +90,8 @@
 			"sum": 0
 		},
 		"CyclomaticComplexity": {
-			"count": 36,
-			"sum": 1505
+			"count": 31,
+			"sum": 1416
 		},
 		"DataClass": {
 			"count": 5,
@@ -138,8 +138,8 @@
 			"sum": 0
 		},
 		"NPathComplexity": {
-			"count": 11,
-			"sum": 43557
+			"count": 5,
+			"sum": 17640
 		},
 		"NcssCount": {
 			"count": 2,
