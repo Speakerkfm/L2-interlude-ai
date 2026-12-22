@@ -27,7 +27,9 @@ JAVA_BIN="$JAVA_HOME/bin/java"
 # Optional local secrets, gitignored: BOTAI_LLM_API_KEY and friends. The
 # engine reads BOTAI_LLM_API_KEY from the environment (never the tracked ini).
 if [ -f "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.env.local" ]; then
+	set -a # every assignment in the secrets file exports to the launched JVM
 	. "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.env.local"
+	set +a
 fi
 
 LOGIN_PORT=9014
