@@ -37,9 +37,18 @@ flowchart TD
 - **Асинхронность LLM** (§5.3): тик уходит дальше, ответ приходит позже.
 - **Детерминизм вместо рандома**: splitmix-хэши (Discipline, EngageJitter, AmbushRoll.coin,
   FactionAxis, PkPlan) — одно и то же решение в одном окне, воспроизводимость.
-- **Периодика живёт в одном 60-сек лямбда-цикле** (`BotAiBootstrap:291`) с `catch Throwable`
-  на каждый блок — падение одного блока не убивает цикл (урок 48h-soak: OOME убил
-  `scheduleWithFixedDelay` навсегда).
+- **Периодика живёт в одном 60-сек свипе** (`BotAiBootstrap.periodicSweep`, R8 2026-12-22
+  вынесен из лямбды init) с `catch Throwable` на каждый блок — падение одного блока не
+  убивает цикл (урок 48h-soak: OOME убил `scheduleWithFixedDelay` навсегда).
+- **Statics остаются statics** (оценка R9 2026-12-22): `BotAiBootstrap` — осознанный
+  single-JVM синглтон в стиле L2J (как `World`/`GameServer`): поля инициализируются
+  один раз в `synchronized init()`, жизненный цикл = жизнь сервера. Перевод в instance-сервисы
+  дал бы чисто косметический DI без изменения поведения, но потребовал бы растворить
+  R1-мостик `import static BotAiBootstrap.*` у четырёх kernel-классов и протащить
+  контекст через `TickRoster`/адаптер/`GeoHealerPass` — churn против замороженного
+  лог-контракта. `MutableStaticState` исключён из PMD-ruleset именно поэтому (S1);
+  решение пересматривается, если появится второй инстанс BotAi в одном JVM (его нет
+  в планах).
 
 ---
 
