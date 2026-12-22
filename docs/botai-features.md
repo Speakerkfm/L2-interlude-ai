@@ -1,9 +1,12 @@
 # BotAi — инвентаризация фич, логика и мониторинг
 
-Дата: 2026-12-22. Источник: код `java/com/livingworlds/botai/` (11 456 строк, 86 файлов),
+Дата: 2026-12-22 (сверено после quality-кампании R1–R10b и M38–M42). Источник: код
+`java/com/livingworlds/botai/` (**12 890 строк, 94 файла, 12 пакетов**),
 TDD `l2-livingworlds-pvp-ai-bots-tdd.md`, журнал `agent-journal.md`, живой стенд
 (500 ботов, сервер dev-stand). Статусы проверки: **live** — подтверждено на живом стенде
 (события в логе), **test** — покрыто харнессом `tests/run_all.sh`, **code** — только чтение кода.
+Гейты качества (PMD-рачет + регрессия) обязательны: `scripts/quality-check.sh`,
+`tests/run_all.sh`, хуки `scripts/hooks/` (см. AGENTS.md).
 
 ---
 
@@ -63,7 +66,7 @@ flowchart TD
 | Utility-скоринг цели | L1 | L1TargetScoring, TargetFacts | Wi 1.3 | test |
 | Фокус-протокол партии | L1 | FocusBus | Wi 1.4 | test+live |
 | Дисциплина/джиттер (анти-«идеальный бот») | L1 | Discipline, EngageJitter | Wi 1.2/§12 | test |
-| Погоня + цепочки капов | L1 | Pursuit + Bootstrap M28/M30/M31 | Wi 1.6, M28-31 | live |
+| Погоня + цепочки капов | L1 | Pursuit + LivingBotAdapter M28/M30/M31/M41 | Wi 1.6, M28-31 | live |
 | GOAP-lite выбор цели жизни | **L2** | GoapLite, GoalFacts, Goal | Wi 2.6 | test |
 | Выбор фарма-спота | L2 | SpotPicker, Anchor | Wi 2.6 | test+live |
 | Засада (§9.7) | L2 | AmbushRoll | Wi 2.5 | test+live |
@@ -85,12 +88,12 @@ flowchart TD
 | Cold→hot триггеры (7 шт) | L4 | HotTriggers | Wi 5.8 | live |
 | Масс-битвы (§12.5) | L4 | MassPlan | Wi 4.5 | live |
 | Реестр присутствия (§9.8.1) | L4 | PresenceRegistry | Wi 2.7 | live |
-| Охоты на РБ (§9.2) | L4 | RbPlan + Bootstrap | Wi 4.2, M5-M37 | live |
-| Эпик-раши | L4 | RbPlan (epic) + Bootstrap | Wi 4.3 | live |
+| Охоты на РБ (§9.2) | L4 | director/RbHuntLedger + ядро | Wi 4.2, M5-M37 | live |
+| Эпик-раши | L4 | RbHuntLedger (epic) + ядро | Wi 4.3 | live |
 | Самообучающаяся геодата | L4 | GeoHealer/Learned/Router | Wi 4.10/5.6 | live |
 | Экономика войны (§11) | L4 | EconomyFlow + econ tick | Wi 5.3 | live |
-| Убийца (karma→rampage) | сквозная | Bootstrap | M35a/b/c | live |
-| Zerg-evasion | сквозная | Bootstrap | M36 | live |
+| Убийца (karma→rampage) | сквозная | LivingBotAdapter | M35a/b/c, M41 | live |
+| Zerg-evasion | сквозная | LivingBotAdapter | M36 | live |
 | LLM-шлюз | инфра | llm/ | Wi 3.1 | live |
 | Keep-warm ростера | инфра | Bootstrap | Wi 2.9b | live |
 | Персистентность | инфра | persistence/ | Wi 2.1 | live |
@@ -128,11 +131,11 @@ flowchart TD
 - `log/BotAi-ticks.txt`: `L0 count/p50/p95/max/overruns` (TickMonitor) → дашборд p95.
 - Событийный журнал `BotAi-events.jsonl` (RETREAT, REGROUP, POTION…).
 
-**Потенциально добавить.**
-- Гистограмма распределения состояний (сколько ботов в ENGAGE/KITE/RETREAT сейчас) —
-  одна строка в минутной периодике; покажет патологию «все в RETREAT».
-- Счётчик осцилляций (переходы A→B→A за N сек) — детектор дребезга FSM.
-- Причина входа в RETREAT (hp vs retreatSignal vs лидер мёртв) — сейчас причина невидима.
+**Реализовано (M39/M40).** Гистограмма состояний (`BotAi states:`, бары на Features),
+осцилляции (`osc=`), причины отхода (`BotAi retreat: hp/leader/outnumbered` — эпизоды
+по rising edge; M40: 2.0×преимущество, в счёт идут только враги в 900 юнитах).
+**Потенциально добавить.** Распределение по парам переходов (какие A→B доминируют
+в osc) — сейчас осцилляции без разбивки.
 
 **Корректность.** Харнесы Wi 1.2 + selftest-скрипты (6 сценариев через реальные переходы).
 Риск: карта состояний FSM растёт без `forget()` при detach — в адаптере detach есть;
@@ -182,13 +185,9 @@ PK_HUNT и FACTION_ENEMY — зарезервированы, классифик�
 - `BotAi attack: bot=…` / `BotAi disengage:` — вход/выход из боя.
 - `BotAi kill: bot=… slew player=… victimFlag/victimKarma/killerKarma…` — полный контекст килла.
 
-**Потенциально добавить.**
-- Счётчик отказов claim по оверкиллу (FocusBus.denied) — сейчас отказ невидим, а это
-  прямой индикатор перегруза фокуса.
-- Распределение HostilityReason у выбранных целей (сколько целей из обиды/войны/флага) —
-  одна строка счётчиков; покажет, что реально двигает PvP.
-- Средний скоринговый зазор best/second — монотонность выбора.
-- Частота chain-cap на бота (топ-10) — рецидивисты погонь.
+**Реализовано (M39).** `focusDenied` в строке `goals:`, распределение HostilityReason
+выбранных целей (`BotAi hostility:`), топ рецидивистов chain-cap на Features.
+**Потенциально добавить.** Средний скоринговый зазор best/second — монотонность выбора.
 
 **Корректность.** Логика фильтра/скоринга покрыта `L1ScoringTest`, легальность —
 `HostilityClassifierTest`, фокус — `FocusBusTest`, дисциплина — `DisciplineTest`.
@@ -215,6 +214,9 @@ CONTEST_SPOT/EPIC_RUSH/RAID_BOSS из enum недостижимы из pickGoal 
 (M26a: дистанция — реальная цена). Гейт уровня [+3 перелёт]. Тай-брейк: ближе → меньше имя.
 D5 (в адаптере): персональные баны якорей с TTL 60с (анти-пинг-понг Ashel: 104
 fail-repick/3 мин), fail-repick кулдаун, шторм 3-х застреваний за 10 мин → прямой arrival.
+R3 2026-12-22: состояние перехода к якорю — в `mind/AnchorTravel` (страйки, гейт
+у якоря, окно repick), марш охот — в `mind/HuntMarch` (орбита M25, страйки M10,
+GK-вердикт, cadence M21/M22a); оба — game-free стейт-машины с харнессами.
 
 ### 5.3 Засада (`AmbushRoll`, §9.7)
 Гейты: уровень ≥20, tierGap ≤ BAND_PROXIMITY_AMBUSH. Эффективная агрессия:
@@ -250,12 +252,10 @@ lerp по профилю: retreatHpPct 15–55 (aggr), pursuitMaxSec 6–16 (ris
 - `BotAi pk-patrol:`, `BotAi anti-camp:`.
 - Дашборд behavior: goal churn (GOAL_CHANGE/бот), top1 зона, zerg-share киллов.
 
-**Потенциально добавить.**
-- Распределение выбранных Goal (сколько ботов в FARM/AVENGE/TRADE) — сейчас цель видна
-  только построчно в логе; агрегат одной строкой закрыл бы вопрос «мир чем занят».
-- Воронка засады: rolls → hostility AMBUSH → атака → килл (сейчас виден только итог).
-- Причина смены спота (конкуренция/дистанция/бан) — в логе только факт.
-- Гистограмма occupancy якорей (есть presence-anchors строка, но без топ-N).
+**Реализовано (M39/M42).** Гистограмма Goal (`BotAi goals:`), воронка засады
+в эпизодах (`ambushRolls`/`ambushFired` = бот-минуты; M42: раньше считали тики —
+2.3M «срабатываний» за 20 мин), топ-8 occupancy якорей на Features.
+**Потенциально добавить.** Причина смены спота (конкуренция/дистанция/бан) — в логе факт.
 
 **Корректность.** `GoapLite`/`SpotPicker`/`AmbushRoll`/`PkPlan`/`KarmaPolicy`/`VictimCamp`
 — харнессы зелёные. Риски (code): AmbushRoll cooldown в «окнах», а не мс — контракт
@@ -310,14 +310,10 @@ MIN_WAR_MEMBERS, клан ≥3 уровня, нет войны, казна ≥ W
 - KPI дашборда: wars (активные), grudges (открытые), chests (сумма казн), grudgeTop.
 - `BotAi llm: provider unreachable (…)` / `token budget over 80%` / degraded-строки.
 
-**Потенциально добавить.**
-- Воронка совета: вызваны → LLM ok → parse ok → applied/fallback/rejected — сейчас
-  это собирается только вручную из council_decision; агрегат в KPI-строку.
-- Латентность LLM-ответов (p50/p95) — в llm_call_log нет колонки duration.
-- Спор-статистика ультиматумов: открыто → fight/withdraw → punish → kill (сейчас
-  разрозненные форматы трёх логов).
-- Сеттл-аудит наёмников: paid/запрошено/отказано (сейчас только сумма в логе merc).
-- Причина вето Guardrails топ-N (какая пре-условие чаще всех).
+**Реализовано (M39).** Воронка совета (applied/fallback/rejected из council_decision
+на Features), латентность LLM (`llm_call_log.duration_ms`, p50/p95 на Features).
+**Потенциально добавить.** Спор-статистика ультиматумов (открыто → fight/withdraw →
+punish → kill), сеттл-аудит наёмников (paid/отказано), причина вето Guardrails топ-N.
 
 **Корректность.** Council-цикл живой (записи в council_decision есть, fallback-режим при
 429 от шлюза наблюдался 20-22 дек). Риски (code): CouncilLedger `lastCallMs` один на все
@@ -329,11 +325,17 @@ FactionAxis привязан к префиксам имён якорей (сло
 
 ## 7. L4 — директор мира (`director/`)
 
-### 7.1 WorldDirector + WorldMetrics (Wi 5.1)
+### 7.1 WorldDirector + WorldMetrics (Wi 5.1 + M38)
 Снежок: gini(clanPower) > giniAlert → THREAT_BRIEF всем средним против топа + HOT_SPOT
 слабейшему (один слот события). Спокойствие: дефицит mass-битв → DOUBLE_WAR; низкий
 encounterRate → RUMOR. M0 (денежная масса) и gini пишутся в `BotAi-director.jsonl`.
 KPI killShareAlert — только алерт, никогда автолимит (§10.4, решение владельца).
+**M38 (правда о мире)**: `incidents` = реальные bot-vs-bot киллы последнего часа
+(деки с пруном), а не vendetta-only SKIRMISH из war_event (раньше 42 реальных килла
+за 15 мин считались как inc/h=0 → KPI_TOPUP голодал вечно и будил холодных ботов в
+мясорубку); `clanPower` — по `Player.getClanId()` реальных кланов (была стендовая
+карта: gini=0.00 при 27 кланах). Верифицировано: inc/h 26→50, KPI_TOPUP 91/15мин→0,
+geo-demote 266/15мин→0.
 
 ### 7.2 Окна активности (Wi 4.8)
 PRIME (mass-битвы разрешены только здесь), NIGHT (sleepShare ботов, lower-band density
@@ -343,8 +345,10 @@ PRIME (mass-битвы разрешены только здесь), NIGHT (sleep
 ### 7.3 Cold→hot триггеры (Wi 5.8, 7 из 17)
 Приоритет WAR_RESERVE > AVENGE > RAID_CALL > KPI_TOPUP > ECONOMY > ZONE > TIER;
 бюджет пробуждений за цикл, пер-бот кулдаун 10 мин. Факты: KPI_TOPUP по снапшоту
-директора, WAR_RESERVE по масс-вызову, остальные — ядра доказаны юнитом, факты в проде.
-Лог: `BotAi hot: reason=…`.
+директора (M38: по реальным киллам), WAR_RESERVE по масс-вызову, остальные — ядра
+доказаны юнитом, факты в проде. **M38**: hot-wake не будит холодных ботов, чей якорь —
+мясорубка (≥6 киллов/10 мин, `hotWakeGrinderKills`). Лог: `BotAi hot: reason=…`
+(Counts по типам — Features, M39).
 
 ### 7.4 Масс-битвы (Wi 4.5)
 shouldCall (война + ≥2 партий с обеих сторон + парный кулдаун 240 мин) → rally по
@@ -405,17 +409,10 @@ canCompensate (казна платит только выше war reserve). Ло�
 - Windows/hot/mass/presence — выше.
 - Экономика: `econ:`, KPI chests, behavior.egini.
 
-**Потенциально добавить.**
-- **Охоты — воронка**: assigned → engaged → killed/expired/wiped (сейчас только
-  rb-expire-события M37; агрегат assign→engage конверсии в KPI-строку закрыл бы
-  вопрос «почему не доезжают» одним взглядом).
-- Средняя длительность марша assign→engage (p50) — прямая метрика здоровья конвейера.
-- Число живых охот прямо сейчас (`_hunts.size()`) — до M37 это была невидимая величина,
-  из-за неё конвейер и умер; добавить в минутную events-строку.
-- Директор: длительность snowball-режимов (сколько циклов подряд gini>alert).
-- Гео: доля GK-jump против пройденных рёбер (индикатор покрытия графа).
-- Масс-битвы: assembly time (есть KPI 15 мин, лога фактического нет), потери сторон.
-- Hot-триггеры: срабатывания по типам (сейчас только `hot: reason=`).
+**Реализовано (M39).** Воронка охот (`BotAi hunts:` active/max + assigned→…→migrated,
+карточки L4 на Features), marchAvgMin, hot-триггеры по типам, assembly p50 масс-битв.
+**Потенциально добавить.** Длительность snowball-режимов (циклов подряд gini>alert),
+доля GK-jump против пройденных рёбер, потери сторон масс-битв.
 
 **Корректность.** Охоты — самая выверенная подсистема (M5-M37, каждый фикс
 live-верифицирован окнами наблюдения; M37: 13 назначений/5 закрытий/8 зомби → после
@@ -427,23 +424,26 @@ GeoRouter O(A²)-BFS (масштаб якорей мал — ок); PresenceRegi
 
 ---
 
-## 8. Сквозные механики ядра (Bootstrap)
+## 8. Сквозные механики ядра (BotAiBootstrap + LivingBotAdapter)
 
-### 8.1 Убийца (M35a/b/c) — live
+### 8.1 Убийца (M35a/b/c + M41) — live
 karma > 0 (движковый вердикт PK, опрос каждый тик — M35b) → ASCENDS: единственная цель —
 зачистка локации от чужих (своя партия пощажена), MURDER бьёт марш-защиты/zerg-evasion/
-амбуш-экономику, капы погони сняты. Смерть → FELL: karma=0 + storeMe() немедленно
-(M35c — периодический сейв отстаёт минутами, рестарт воскрешал rampage из БД).
-Лог: `BotAi murderer: bot=… ASCENDS/claims/FELL …`. Дашборд: красная пилюля MURDERER
-в карточке бота (karma/жертвы/с какого времени).
-Живьём: полный цикл много раз (Lyryr: 2 жертвы за 236с; марафоны 14с–84 мин, 0 жертв
-в глуши). **Потенциально**: перцентили длительности rampage и жертв/восход — сейчас
-только постфактум-строки; счётчик живых убийц в KPI-строку.
+амбуш-экономику. Смерть → FELL: karma=0 + storeMe() немедленно (M35c).
+**M41 (circuit breaker)**: эпизод кармы живёт в статической карте (переживает churn
+адаптера — раньше keep-warm пере-объявлял тот же rampage 42 раза за бут); 0 жертв за
+`murdererLapseMin=10` → rampage гаснет в отшельничество (обычная ротация/легальность/
+zerg-evasion возвращаются, карма чистится только смертью); килл мгновенно ре-армит;
+одна погоня ≤ `murdererPursuitMaxSec=90` (безостановочный ≠ бесконечный). Живьём:
+13 одновременных 0-жертвовых марафонов → после фикса FELL «(lapsed hermit)», ASCENDS
+без спама.
+Лог: `BotAi murderer: bot=… ASCENDS/claims/FELL …`. Дашборд: пилюля MURDERER в карточке
+бота + перцентили life/victims на Features (M39).
 
-### 8.2 Zerg-evasion (M36-часть) — live
+### 8.2 Zerg-evasion (M36-часть + M41) — live
 Соло-бот при ≥ PVP_SOLO_PRESSURE_PARTIES чужих партий в радиусе держит огонь
-(`holds fire (N parties in radius)`), убийца — исключение. Потенциально: сколько ботов
-в эвасии сейчас (агрегат).
+(`holds fire (N parties in radius)`); активный убийца — исключение, lapsed-отшельник
+чувствует страх снова (M41). Потенциально: сколько ботов в эвасии сейчас (агрегат).
 
 ### 8.3 Keep-warm ростера (Wi 2.9b) — live
 Композиция: cool новорожденных < KEEP_WARM_MIN_LEVEL, re-hot ≤25 остывших (Seed%:
@@ -484,7 +484,7 @@ stand, travel, ultimatum, windows, withdraw-divert, zone, zerg-evasion` — ~80 
 | `BotAi-director.jsonl` | m0/wars/gini series | behavior |
 | `war_event` | KPI: incidents24/pk24/mass24/bossHunts/zones | дашборд |
 | `council_decision` | вердикты совета | дашборд |
-| `llm_call_log` | calls/tokens/degraded/cache | дашборд tokens |
+| `llm_call_log` | calls/tokens/degraded/cache + `duration_ms` (M39) | дашборд tokens, p50/p95 |
 | `bot_grudge`/`clan_wars`/`war_chest` | обиды/войны/казны | дашборд KPI |
 | `BotAi-dashboard.json` | весь payload (обновление 1с) | l2admin |
 
@@ -509,6 +509,11 @@ geo/GK/zerg/keep-warm/merc-счётчики за 24ч.
 Урок M40: первая версия retreat-счётчика тикала каждый тик здоровой партии и
 клеймила спокойствие как «outnumbered» (356k за 12 мин) — доля причины теперь
 считается только по реальным эпизодам отхода.
+Урок M42 (третий раз тот же класс): ambush-гейджи считали тики, не эпизоды
+(2.3M «срабатываний» за 20 мин при 4.5k реальных AMBUSH_STARTED) — теперь бот-минуты.
+Правило: **гейджи считают эпизоды, никогда тики** (ASCENDS → retreat-причины → ambush).
+Там же закрыта утечка гистограмм: cold-detach (churn keep-warm/geo-bench) не
+освобождал gauge'ы — сумма состояний росла до 2× популяции (refactor-бут 18:46).
 
 ---
 
@@ -520,15 +525,21 @@ geo/GK/zerg/keep-warm/merc-счётчики за 24ч.
 rb-kills (4 за первые 25 мин после рестарта 20 дек); keep-warm 497-500; council fallback
 при 429; geo-эскалация; PK-патрули; anti-camp миграции.
 
-**Открытые риски из код-ревью** (не баги, но требуют чистки при росте аптайма):
-- Рост карт без пруна: FocusBus (партии), PresenceRegistry (`_lastAnchorByParty`),
-  HotTriggers (`_lastHotMs`), GeoHealer (`_obs`), MercService (`_joinsToday`),
-  SpotClaims (`_lastUltimatum`), ContestPunish (мёртвые партии) — на 500 ботах и
-  аптайме в сутки незаметно, на неделях soak — кандидаты.
-- GeoLearned `_arrivals` без кэпа (EMA дрейф к старым) + молчаливые IOException.
-- WorldDirector `_eventActive` без `eventFinished()` остановит calm-события.
-- CouncilLedger: один `lastCallMs` на все decision-points клана.
+**Открытые риски из код-ревью** (не баги, но требуют чистки при росте аптайма;
+сверено с кодом после R10b):
+- ~~FocusBus / HotTriggers / MercService рост карт~~ — **закрыто R10** (prune на месте,
+  красные харнессы до фикса).
+- Осталось без пруна: PresenceRegistry (`_lastAnchorByParty` — есть remove на leave,
+  нет TTL), GeoHealer (`_obs` — нет remove), GeoLearned (`_arrivals` без кэпа, EMA
+  дрейф к старым) + молчаливые IOException, SpotClaims (`_lastUltimatum`),
+  ContestPunish (мёртвые партии).
+- WorldDirector `_eventActive`: `eventFinished()` существует, но **вызовов нет** —
+  залипание остановит calm-события.
+- CouncilLedger: `State.lastCallMs` один на клан — любой decision-point блокирует
+  все точки клана на кулдаун (подтверждено кодом после R6).
 - CouncilDecision-парсер не JSON (ленient by design — LLM-выход).
 - SelfTestScripts хардкодят пороги, зеркальные конфигу (рассинхрон при ретюнинге).
-- 2 преждесуществующих фейла RbPlanTest (`band-and-radius`, `m5-old-key-excluded`) —
-  ожидания теста отстали от взвешивания pickParties/migrateHuntTarget; логике не противоречат.
+- ~~2 фейла RbPlanTest~~ — **закрыто S0** (ожидания обновлены под M18/M5-взвешивание;
+  run_all зелёный).
+- Гейджи-инвариант (урок M42): любой новый per-bot счётчик обязан освобождаться на
+  **обоих** путях detach (offline и null-detach) — проверять при добавлении.
