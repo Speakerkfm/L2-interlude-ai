@@ -1,9 +1,9 @@
 {
-	"generated": "2026-12-22T12:40:06Z",
-	"commit": "784ed251",
+	"generated": "2026-12-22T12:46:42Z",
+	"commit": "7cdee9f0",
 	"pmd_version": "7.30.0",
-	"total": 548,
-	"note": "Counts may only decrease. Regenerate ONLY downward: after a real cleanup, never to make a red build green (see quality/pmd-botai.xml).\nAccepted artifacts: R2 TooManyMethods/ExcessiveImports +1 each (decomposition: ledger API class, adapter import);\nR5 DataClass +1 (MassState moved kernel->director - the state carrier's fields went public for the cross-package read, PMD now sees it; same class as before, see the four sibling state carriers).",
+	"total": 541,
+	"note": "Counts may only decrease. Regenerate ONLY downward: after a real cleanup, never to make a red build green (see quality/pmd-botai.xml).",
 	"rules": {
 		"AppendCharacterWithChar": {
 			"count": 1,
@@ -66,8 +66,8 @@
 			"sum": 0
 		},
 		"CognitiveComplexity": {
-			"count": 20,
-			"sum": 628
+			"count": 18,
+			"sum": 538
 		},
 		"CollapsibleIfStatements": {
 			"count": 1,
@@ -90,8 +90,8 @@
 			"sum": 0
 		},
 		"CyclomaticComplexity": {
-			"count": 38,
-			"sum": 1548
+			"count": 36,
+			"sum": 1505
 		},
 		"DataClass": {
 			"count": 5,
@@ -138,12 +138,12 @@
 			"sum": 0
 		},
 		"NPathComplexity": {
-			"count": 13,
-			"sum": 75605
+			"count": 11,
+			"sum": 43557
 		},
 		"NcssCount": {
-			"count": 3,
-			"sum": 384
+			"count": 2,
+			"sum": 302
 		},
 		"NonThreadSafeSingleton": {
 			"count": 2,

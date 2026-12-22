@@ -2439,19 +2439,35 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 	/** The kill's war_event rows: faction vendetta, pk-patrol PK, honored contest. */
 	private void killWarEvents(Player player, Player target, boolean vendetta)
 	{
+		warEventVendetta(target, vendetta);
+		warEventPkPatrol(player, target);
+		warEventContest(player, target);
+	}
+
+	/** Wi 4.6 (§9.4): a Ketra/Varka vendetta — hostile stand clans inside a faction zone. */
+	private void warEventVendetta(Player target, boolean vendetta)
+	{
 		if ((_warEvents != null) && vendetta)
 		{
 			_warEvents.record("SKIRMISH", null, standClanOf(_id) > 0 ? standClanOf(_id) : null, standClanOf(botIdOf(target)) > 0 ? standClanOf(botIdOf(target)) : null, standClanOf(_id) > 0 ? standClanOf(_id) : null, 2, _anchor == null ? "field" : _anchor.name(), "faction");
 		}
-		// Wi 4.4 (§9.6): a patrol kill of a white victim is PK — the killer
-		// carries karma from here on (engine side).
+	}
+
+	/** Wi 4.4 (§9.6): a patrol kill of a white victim is PK — the killer
+	 * carries karma from here on (engine side). */
+	private void warEventPkPatrol(Player player, Player target)
+	{
 		if ((_warEvents != null) && pkHuntActive() && (target.getPvpFlag() == 0) && (target.getKarma() == 0))
 		{
 			final Party minePK = player.getParty();
 			_warEvents.record("PK", null, player.getClanId() > 0 ? player.getClanId() : null, target.getClanId() > 0 ? target.getClanId() : null, null, (minePK != null ? minePK.getMemberCount() : 1) + 1, _pkPatrolAnchor == null ? "field" : _pkPatrolAnchor, "pk-patrol by " + String.valueOf(partyLeaderOf(partyKeyOf(player, _id))));
 		}
-		// Wi 4.1 (§9.1): a kill inside an honored ultimatum is a spot contest
-		// outcome — war_event row, winner = killer side.
+	}
+
+	/** Wi 4.1 (§9.1): a kill inside an honored ultimatum is a spot contest
+	 * outcome — war_event row, winner = killer side. */
+	private void warEventContest(Player player, Player target)
+	{
 		if ((_warEvents != null) && (_contestPartyKey != 0) && (partyKeyOf(target, botIdOf(target)) == _contestPartyKey))
 		{
 			final Party mineK = player.getParty();

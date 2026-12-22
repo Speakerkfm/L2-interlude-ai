@@ -2056,29 +2056,7 @@ public final class BotAiBootstrap
 			{
 				return;
 			}
-			// hot botId -> engine data
-			// Stand politics: membership is a deterministic botId->engine-clan
-			// map (wearing the clan in-world corrupted the phantom lifecycle:
-			// roster collapsed 474->13). Engine clans are real; the tag over
-			// the head waits for the module's organic joins (Phase 5).
-			final java.util.List<Integer> clanIds = new java.util.ArrayList<>();
-			for (org.l2jmobius.gameserver.model.clan.Clan c : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClans())
-			{
-				clanIds.add(c.getId());
-			}
-			java.util.Collections.sort(clanIds);
-			final Map<Integer, java.util.List<Player>> perClan = new java.util.HashMap<>();
-			final Map<String, Player> byName = new java.util.HashMap<>();
-			for (Map.Entry<Long, Player> en : hot.entrySet())
-			{
-				if (clanIds.isEmpty())
-				{
-					break;
-				}
-				final int clanId = clanIds.get((int) Math.floorMod(en.getKey(), clanIds.size()));
-				perClan.computeIfAbsent(clanId, k -> new java.util.ArrayList<>()).add(en.getValue());
-				byName.put(en.getValue().getName(), en.getValue());
-			}
+			final Map<Integer, java.util.List<Player>> perClan = hotClanSplit(hot);
 			if (perClan.size() < 2)
 			{
 				LOGGER.info("BotAi council: " + perClan.size() + " hot clan(s) in play — waiting");
@@ -2090,117 +2068,10 @@ public final class BotAiBootstrap
 			{
 				engineClans.put(c.getId(), c);
 			}
-			// l2admin resolution: stand priming creates clans with fresh ids
-			// each boot, so clan_data alone cannot name a council_decision row
-			// written this run. Persist the live id->name map next to the
-			// journals (same pattern as LivingPopulation.json).
-			try
-			{
-				final StringBuilder cj = new StringBuilder("{");
-				for (Map.Entry<Integer, org.l2jmobius.gameserver.model.clan.Clan> ce : engineClans.entrySet())
-				{
-					if (cj.length() > 1)
-					{
-						cj.append(',');
-					}
-					cj.append('"').append(ce.getKey()).append("\":\"").append(ce.getValue().getName().replace("\"", "'")).append('"');
-				}
-				cj.append('}');
-				java.nio.file.Path.of("log", "BotAi-clans.json").toFile().getParentFile().mkdirs();
-				java.nio.file.Files.write(java.nio.file.Path.of("log", "BotAi-clans.json"), cj.toString().getBytes());
-			}
-			catch (Throwable t)
-			{
-				LOGGER.warning("BotAi: clans map write failed: " + t);
-			}
-			final Map<Integer, com.livingworlds.botai.social.ClanBrief.ClanFacts> facts = new java.util.HashMap<>();
-			for (Map.Entry<Integer, java.util.List<Player>> e : perClan.entrySet())
-			{
-				final org.l2jmobius.gameserver.model.clan.Clan c = engineClans.get(e.getKey());
-				if (c == null)
-				{
-					continue;
-				}
-				int power = 0;
-				for (Player p : e.getValue())
-				{
-					power += p.getLevel();
-				}
-				final java.util.Set<Integer> wars = new java.util.HashSet<>(c.getWarList());
-				wars.addAll(c.getAttackerList());
-				long treasury = 0;
-				try
-				{
-					treasury = c.getWarehouse().getInventoryItemCount(57, 0);
-				}
-				catch (Throwable ignored)
-				{
-				}
-				facts.put(e.getKey(), new com.livingworlds.botai.social.ClanBrief.ClanFacts(e.getKey(), c.getName(), Math.max(1, power / 10), treasury, wars, new java.util.HashMap<>(), java.util.List.of()));
-			}
-			// grudges: DEATH semantics are victim=botId, killer=objectId —
-			// pair every hot victim with every hot killer of the other clan.
-			// Membership is the deterministic map key, NEVER Player.getClanId()
-			// (bots carry no in-world clan since the setClan revert).
-			for (Map.Entry<Integer, java.util.List<Player>> ea : perClan.entrySet())
-			{
-				for (Map.Entry<Integer, java.util.List<Player>> eb : perClan.entrySet())
-				{
-					if (ea.getKey().intValue() == eb.getKey().intValue())
-					{
-						continue;
-					}
-					int sum = 0;
-					for (Player va : ea.getValue())
-					{
-						final int victimBotId = (int) botIdOf(va);
-						for (Player kb : eb.getValue())
-						{
-							sum += _grudges == null ? 0 : _grudges.openSeverityFor(victimBotId, kb.getObjectId());
-						}
-					}
-					if (sum > 0)
-					{
-						final com.livingworlds.botai.social.ClanBrief.ClanFacts fa = facts.get(ea.getKey());
-						if (fa != null)
-						{
-							fa.grudges().put(eb.getKey(), fa.grudges().getOrDefault(eb.getKey(), 0) + sum);
-						}
-					}
-				}
-			}
-			// WAR_REVIEW per §7.2: grudge over threshold, no active war
-			// 48h-soak: stagger the pass — a t=0 burst across every clan hit
-			// the provider with parallel calls (one 429) and burned each
-			// clan's cadence, silencing the council for the whole cooldown.
-			final long senseSlot = (System.currentTimeMillis() / 60_000L) % 3;
-			for (com.livingworlds.botai.social.ClanBrief.ClanFacts self : facts.values())
-			{
-				if ((self.clanId() % 3) != senseSlot)
-				{
-					continue;
-				}
-				for (Map.Entry<Integer, Integer> g : self.grudges().entrySet())
-				{
-					final int enemyId = g.getKey();
-					if ((g.getValue() <= BotAiConfig.WAR_DECLARE_THRESHOLD) || self.warWith().contains(enemyId) || !facts.containsKey(enemyId))
-					{
-						continue;
-					}
-					final org.l2jmobius.gameserver.model.clan.Clan engine = engineClans.get(self.clanId());
-					final java.util.List<Player> members = perClan.get(self.clanId());
-					if ((engine == null) || (members == null))
-					{
-						continue;
-					}
-					LOGGER.info("BotAi council: WAR_REVIEW clan=" + engine.getName() + " members=" + members.size() + " grudge=" + g.getValue() + " vs " + engineClans.get(enemyId).getName());
-					final String persona = leaderPersona(engine, byName);
-					final var allFacts = new java.util.ArrayList<>(facts.values());
-					_council.advise(self.clanId(), "WAR_REVIEW", self, allFacts, members.size(), engine.getLevel(), enemyId, persona)
-						.thenAccept(d -> executeCouncil(engine, engineClans.get(enemyId), d));
-					break; // one review per clan per pass
-				}
-			}
+			writeClansJournal(engineClans);
+			final Map<Integer, com.livingworlds.botai.social.ClanBrief.ClanFacts> facts = clanFactsOf(perClan, engineClans);
+			foldGrudges(perClan, facts);
+			warReviewPass(facts, engineClans, perClan, hot);
 		}
 		catch (Throwable t)
 		{
@@ -2208,6 +2079,184 @@ public final class BotAiBootstrap
 		}
 	}
 
+	/** Stand politics: membership is a deterministic botId->engine-clan
+	 * map (wearing the clan in-world corrupted the phantom lifecycle:
+	 * roster collapsed 474->13). Engine clans are real; the tag over
+	 * the head waits for the module's organic joins (Phase 5). */
+	private static Map<Integer, java.util.List<Player>> hotClanSplit(Map<Long, Player> hot)
+	{
+		// hot botId -> engine data
+		final java.util.List<Integer> clanIds = new java.util.ArrayList<>();
+		for (org.l2jmobius.gameserver.model.clan.Clan c : org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClans())
+		{
+			clanIds.add(c.getId());
+		}
+		java.util.Collections.sort(clanIds);
+		final Map<Integer, java.util.List<Player>> perClan = new java.util.HashMap<>();
+		for (Map.Entry<Long, Player> en : hot.entrySet())
+		{
+			if (clanIds.isEmpty())
+			{
+				break;
+			}
+			final int clanId = clanIds.get((int) Math.floorMod(en.getKey(), clanIds.size()));
+			perClan.computeIfAbsent(clanId, k -> new java.util.ArrayList<>()).add(en.getValue());
+		}
+		return perClan;
+	}
+
+	/** l2admin resolution: stand priming creates clans with fresh ids
+	 * each boot, so clan_data alone cannot name a council_decision row
+	 * written this run. Persist the live id->name map next to the
+	 * journals (same pattern as LivingPopulation.json). */
+	private static void writeClansJournal(Map<Integer, org.l2jmobius.gameserver.model.clan.Clan> engineClans)
+	{
+		try
+		{
+			final StringBuilder cj = new StringBuilder("{");
+			for (Map.Entry<Integer, org.l2jmobius.gameserver.model.clan.Clan> ce : engineClans.entrySet())
+			{
+				if (cj.length() > 1)
+				{
+					cj.append(',');
+				}
+				cj.append('"').append(ce.getKey()).append("\":\"").append(ce.getValue().getName().replace("\"", "'")).append('"');
+			}
+			cj.append('}');
+			java.nio.file.Path.of("log", "BotAi-clans.json").toFile().getParentFile().mkdirs();
+			java.nio.file.Files.write(java.nio.file.Path.of("log", "BotAi-clans.json"), cj.toString().getBytes());
+		}
+		catch (Throwable t)
+		{
+			LOGGER.warning("BotAi: clans map write failed: " + t);
+		}
+	}
+
+	/** Power = summed member levels / 10, treasury = warehouse adena, wars = engine war+attacker lists. */
+	private static Map<Integer, com.livingworlds.botai.social.ClanBrief.ClanFacts> clanFactsOf(Map<Integer, java.util.List<Player>> perClan, Map<Integer, org.l2jmobius.gameserver.model.clan.Clan> engineClans)
+	{
+		final Map<Integer, com.livingworlds.botai.social.ClanBrief.ClanFacts> facts = new java.util.HashMap<>();
+		for (Map.Entry<Integer, java.util.List<Player>> e : perClan.entrySet())
+		{
+			final org.l2jmobius.gameserver.model.clan.Clan c = engineClans.get(e.getKey());
+			if (c == null)
+			{
+				continue;
+			}
+			int power = 0;
+			for (Player p : e.getValue())
+			{
+				power += p.getLevel();
+			}
+			final java.util.Set<Integer> wars = new java.util.HashSet<>(c.getWarList());
+			wars.addAll(c.getAttackerList());
+			long treasury = 0;
+			try
+			{
+				treasury = c.getWarehouse().getInventoryItemCount(57, 0);
+			}
+			catch (Throwable ignored)
+			{
+			}
+			facts.put(e.getKey(), new com.livingworlds.botai.social.ClanBrief.ClanFacts(e.getKey(), c.getName(), Math.max(1, power / 10), treasury, wars, new java.util.HashMap<>(), java.util.List.of()));
+		}
+		return facts;
+	}
+
+	/** grudges: DEATH semantics are victim=botId, killer=objectId —
+	 * pair every hot victim with every hot killer of the other clan.
+	 * Membership is the deterministic map key, NEVER Player.getClanId()
+	 * (bots carry no in-world clan since the setClan revert). */
+	private static void foldGrudges(Map<Integer, java.util.List<Player>> perClan, Map<Integer, com.livingworlds.botai.social.ClanBrief.ClanFacts> facts)
+	{
+		for (Map.Entry<Integer, java.util.List<Player>> ea : perClan.entrySet())
+		{
+			for (Map.Entry<Integer, java.util.List<Player>> eb : perClan.entrySet())
+			{
+				if (ea.getKey().intValue() == eb.getKey().intValue())
+				{
+					continue;
+				}
+				final int sum = grudgeSum(ea.getValue(), eb.getValue());
+				if (sum > 0)
+				{
+					final com.livingworlds.botai.social.ClanBrief.ClanFacts fa = facts.get(ea.getKey());
+					if (fa != null)
+					{
+						fa.grudges().put(eb.getKey(), fa.grudges().getOrDefault(eb.getKey(), 0) + sum);
+					}
+				}
+			}
+		}
+	}
+
+	private static int grudgeSum(java.util.List<Player> victims, java.util.List<Player> killers)
+	{
+		int sum = 0;
+		for (Player va : victims)
+		{
+			final int victimBotId = (int) botIdOf(va);
+			for (Player kb : killers)
+			{
+				sum += _grudges == null ? 0 : _grudges.openSeverityFor(victimBotId, kb.getObjectId());
+			}
+		}
+		return sum;
+	}
+
+	/** The first enemy this clan may drag to the council this pass: grudge
+	 * over threshold, no active war, and the clan owns this minute's slot.
+	 * -1 = none (the inner break of the old monolith was exactly this). */
+	private static int reviewEnemyOf(com.livingworlds.botai.social.ClanBrief.ClanFacts self, Map<Integer, com.livingworlds.botai.social.ClanBrief.ClanFacts> facts, long senseSlot)
+	{
+		if ((self.clanId() % 3) != senseSlot)
+		{
+			return -1;
+		}
+		for (Map.Entry<Integer, Integer> g : self.grudges().entrySet())
+		{
+			if ((g.getValue() <= BotAiConfig.WAR_DECLARE_THRESHOLD) || self.warWith().contains(g.getKey()) || !facts.containsKey(g.getKey()))
+			{
+				continue;
+			}
+			return g.getKey();
+		}
+		return -1;
+	}
+
+	/** WAR_REVIEW per §7.2: grudge over threshold, no active war.
+	 * 48h-soak: stagger the pass — a t=0 burst across every clan hit
+	 * the provider with parallel calls (one 429) and burned each
+	 * clan's cadence, silencing the council for the whole cooldown. */
+	private static void warReviewPass(Map<Integer, com.livingworlds.botai.social.ClanBrief.ClanFacts> facts, Map<Integer, org.l2jmobius.gameserver.model.clan.Clan> engineClans, Map<Integer, java.util.List<Player>> perClan, Map<Long, Player> hot)
+	{
+		final Map<String, Player> byName = new java.util.HashMap<>();
+		for (Player p : hot.values())
+		{
+			byName.put(p.getName(), p);
+		}
+		final long senseSlot = (System.currentTimeMillis() / 60_000L) % 3;
+		for (com.livingworlds.botai.social.ClanBrief.ClanFacts self : facts.values())
+		{
+			final int enemyId = reviewEnemyOf(self, facts, senseSlot);
+			if (enemyId < 0)
+			{
+				continue;
+			}
+			final org.l2jmobius.gameserver.model.clan.Clan engine = engineClans.get(self.clanId());
+			final java.util.List<Player> members = perClan.get(self.clanId());
+			if ((engine == null) || (members == null))
+			{
+				continue;
+			}
+			LOGGER.info("BotAi council: WAR_REVIEW clan=" + engine.getName() + " members=" + members.size() + " grudge=" + self.grudges().get(enemyId) + " vs " + engineClans.get(enemyId).getName());
+			final String persona = leaderPersona(engine, byName);
+			final var allFacts = new java.util.ArrayList<>(facts.values());
+			_council.advise(self.clanId(), "WAR_REVIEW", self, allFacts, members.size(), engine.getLevel(), enemyId, persona)
+				.thenAccept(d -> executeCouncil(engine, engineClans.get(enemyId), d));
+			// one review per clan per pass — reviewEnemyOf returns only the first eligible enemy
+		}
+	}
 	/** M19 (Lyrithrok lesson): the engine's phantom rotation cools hunt
 	 * marchers mid-journey (a bot 2.5k from Core read hot=false in the
 	 * dump) while the BotAi tick keeps driving a phantom the engine no
