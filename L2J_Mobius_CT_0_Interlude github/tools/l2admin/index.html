@@ -7945,7 +7945,7 @@ function baiPaint(id){
         baiKpiCard("applied", cf.APPLIED) +
         baiKpiCard("fallback", cf.FALLBACK) +
         baiKpiCard("rejected (veto)", cf.REJECTED) +
-        '<p class="bai-note">LLM latency 24h: p50 <b>' + baiNum(f.llm && f.llm.lat50) + " ms</b> · p95 <b>" + baiNum(f.llm && f.llm.lat95) + " ms</b> · calls <b>" + baiNum(f.llm && f.llm.calls) + "</b> · merc contracts <b>" + baiNum(w.mercs) + "</b></p>";
+        '<p class="bai-note">LLM 24h: answers <b style="color:var(--success)">' + baiNum(f.llm && f.llm.ok24h) + " ok</b> · <b style=\"color:var(--error)\">" + baiNum(f.llm && f.llm.fail24h) + " failed</b> · p50 <b>" + baiNum(f.llm && f.llm.lat50) + " ms</b> · p95 <b>" + baiNum(f.llm && f.llm.lat95) + " ms</b> · calls <b>" + baiNum(f.llm && f.llm.calls) + "</b> · merc contracts <b>" + baiNum(w.mercs) + "</b></p>";
       const h = f.hunts || {};
       html += "<h3>L4 — hunts funnel (since boot)</h3>" +
         baiKpiCard("assigned", h.assigned) + baiKpiCard("engaged", h.engaged) + baiKpiCard("killed", h.killed) +

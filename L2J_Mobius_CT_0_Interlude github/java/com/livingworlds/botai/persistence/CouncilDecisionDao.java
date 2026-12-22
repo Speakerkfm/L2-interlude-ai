@@ -10,6 +10,7 @@ import java.util.function.Supplier;
  */
 public class CouncilDecisionDao
 {
+	private static final java.util.logging.Logger LOGGER = java.util.logging.Logger.getLogger(CouncilDecisionDao.class.getName());
 	private final Supplier<Connection> _db;
 
 	public CouncilDecisionDao(Supplier<Connection> db)
@@ -39,9 +40,14 @@ public class CouncilDecisionDao
 			ps.setString(8, rejectReason);
 			ps.executeUpdate();
 		}
-		catch (Throwable ignored)
+		catch (Throwable t)
 		{
-			// audit is best-effort
+			// audit stays best-effort, but a silent drop hides a lost decision
+			// (4 provider answers on 23 Dec left no council_decision rows)
+			if (LOGGER.isLoggable(java.util.logging.Level.WARNING))
+			{
+				LOGGER.warning("BotAi council audit insert failed: " + t);
+			}
 		}
 	}
 }

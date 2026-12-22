@@ -165,7 +165,14 @@ def features_payload():
     }
     # ---- DB facts ----
     lat = [int(r[0]) for r in q("SELECT duration_ms FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND duration_ms > 0 AND cache_hit=0")]
-    feats["llm"] = {"lat50": _pct(lat, .5), "lat95": _pct(lat, .95), "calls": int(scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR)") or 0)}
+    feats["llm"] = {
+        "lat50": _pct(lat, .5), "lat95": _pct(lat, .95),
+        "calls": int(scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR)") or 0),
+        # the ok/fail split the L3 story needs: a provider answer that died in an
+        # async callback still shows here even when council_decision never rowed
+        "ok24h": int(scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND ok=1 AND cache_hit=0") or 0),
+        "fail24h": int(scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND ok=0") or 0),
+    }
     cf = {r[0]: int(r[1]) for r in q("SELECT verdict, COUNT(*) FROM council_decision WHERE created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR) GROUP BY verdict")}
     feats["council"] = cf
     # ---- events journal: anchor occupancy + ambush conversions (2h) ----
