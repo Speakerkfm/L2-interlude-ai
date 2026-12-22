@@ -22,6 +22,25 @@ public class HotTriggersTest
 		}
 	}
 
+
+	static Object field(Object o, String name)
+	{
+		try
+		{
+			final java.lang.reflect.Field fld = o.getClass().getDeclaredField(name);
+			fld.setAccessible(true);
+			return fld.get(o);
+		}
+		catch (Exception e)
+		{
+			throw new RuntimeException(e);
+		}
+	}
+
+	static int fieldSize(Object o, String name)
+	{
+		return ((java.util.Map<?, ?>) field(o, name)).size();
+	}
 	public static void main(String[] args)
 	{
 		// --- facts fire their trigger, and only it ---
@@ -65,6 +84,18 @@ public class HotTriggersTest
 		// --- per-bot cooldown holds the repeat ---
 		List<HotTriggers.HotRequest> again = tb.decide(fb, 2_000L); // 1s later
 		check("cooldown mutes the same bots", again.stream().noneMatch(r -> budgeted.stream().anyMatch(b -> b.bot.equals(r.bot))));
+
+
+		// --- §10 map-growth: stale cooldown stamps prune in passing ---
+		HotTriggers t10 = new HotTriggers(10);
+		HotTriggers.Facts f10 = new HotTriggers.Facts();
+		f10.warCallShortage = 2;
+		f10.warReserveBots = List.of("w1");
+		t10.decide(f10, 1_000L); // stamps w1 at t=1000
+		t10.decide(f10, 1_000L + 11 * 60_000L); // re-fire re-stamps w1 at t+11min
+		f10.warReserveBots = List.of();
+		t10.decide(f10, 1_000L + 22 * 60_000L); // no candidates: the stale stamp prunes
+		check("cooldown-stamps-pruned", fieldSize(t10, "_lastHotMs") == 0);
 
 		System.out.println(failures == 0 ? "ALL OK" : "FAILED: " + failures);
 		System.exit(failures == 0 ? 0 : 1);

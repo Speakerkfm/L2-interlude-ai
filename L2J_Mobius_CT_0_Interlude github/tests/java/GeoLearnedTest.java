@@ -17,6 +17,25 @@ public class GeoLearnedTest
 		}
 	}
 
+
+	static Object field(Object o, String name)
+	{
+		try
+		{
+			final java.lang.reflect.Field fld = o.getClass().getDeclaredField(name);
+			fld.setAccessible(true);
+			return fld.get(o);
+		}
+		catch (Exception e)
+		{
+			throw new RuntimeException(e);
+		}
+	}
+
+	static int fieldSize(Object o, String name)
+	{
+		return ((java.util.Map<?, ?>) field(o, name)).size();
+	}
 	public static void main(String[] args) throws Exception
 	{
 		java.nio.file.Path tmp = java.nio.file.Files.createTempFile("geo-learned", ".json");
@@ -75,6 +94,17 @@ public class GeoLearnedTest
 		g3.load(tmp);
 		check("json roundtrip keeps stuck cells", g3.stuckBlocked(1073, 890, now, 60_000L));
 		check("json roundtrip keeps escapes", g3.bestEscape(1073, 890) != null && g3.bestEscape(1073, 890)[0] == 256);
+
+
+		// --- §10 map-growth: arrival cells keep a rolling window per anchor ---
+		GeoLearned g10 = new GeoLearned();
+		for (int i = 0; i < 30; i++)
+		{
+			g10.arrival("drift", i * 100L, 0L);
+		}
+		final java.util.List<?> kept = (java.util.List<?>) ((java.util.Map<?, ?>) field(g10, "_arrivals")).get("drift");
+		check("arrivals-capped", (kept != null) && (kept.size() == 16));
+		check("arrivals-keep-recent", (kept != null) && (((long[]) kept.get(0))[0] == 1400L));
 
 		System.out.println(failures == 0 ? "ALL OK" : "FAILED: " + failures);
 		System.exit(failures == 0 ? 0 : 1);

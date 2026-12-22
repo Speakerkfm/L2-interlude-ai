@@ -1,9 +1,9 @@
 {
-	"generated": "2026-12-22T13:12:09Z",
-	"commit": "2b7115d8",
+	"generated": "2026-12-22T13:23:07Z",
+	"commit": "4ea01d73",
 	"pmd_version": "7.30.0",
-	"total": 509,
-	"note": "Counts may only decrease. Regenerate ONLY downward: after a real cleanup, never to make a red build green (see quality/pmd-botai.xml).;\nR8 CyclomaticComplexity sum +35 (1416->1451) - the decomposition artifact: eleven new single-purpose methods\neach carry the +1 base and PMD re-attributes the boolean chains across the extracted signatures; the gates that\nmeasure readability went the other way (cognitive 235->114, NPath 17640->3764). See the R8 commit.",
+	"total": 508,
+	"note": "Counts may only decrease. Regenerate ONLY downward: after a real cleanup, never to make a red build green (see quality/pmd-botai.xml).",
 	"rules": {
 		"AppendCharacterWithChar": {
 			"count": 1,
@@ -38,7 +38,7 @@
 			"sum": 0
 		},
 		"AvoidInstantiatingObjectsInLoops": {
-			"count": 29,
+			"count": 28,
 			"sum": 0
 		},
 		"AvoidLiteralsInIfCondition": {

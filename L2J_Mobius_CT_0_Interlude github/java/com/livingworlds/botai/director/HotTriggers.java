@@ -66,6 +66,9 @@ public final class HotTriggers
 
 	public List<HotRequest> decide(Facts f, long nowMs)
 	{
+		// §10 map-growth: a stamp older than its own cooldown is dead weight
+		// (the bot is re-eligible anyway) — prune it in passing.
+		_lastHotMs.values().removeIf(last -> (nowMs - last.longValue()) >= BOT_COOLDOWN_MS);
 		final List<HotRequest> queue = new ArrayList<>();
 		int idx = 0;
 		for (String reason : PRIORITY)

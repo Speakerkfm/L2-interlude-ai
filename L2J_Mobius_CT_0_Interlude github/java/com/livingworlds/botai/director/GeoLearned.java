@@ -59,6 +59,8 @@ public final class GeoLearned
 	private final Map<String, Edge> _edges = new HashMap<>();
 	/** anchor -> arrival cells (x,y kept as longs) for EMA drift. */
 	private final Map<String, List<long[]>> _arrivals = new HashMap<>();
+	/** §10: arrivals kept per anchor (the rolling drift window). */
+	private static final int ARRIVALS_KEPT = 16;
 	/** "cx|cy" -> strikes (512-cell identity, objects = trees/fences pockets). */
 	private final Map<String, Stuck> _stuck = new HashMap<>();
 	/** "cx|cy>dx,dy" -> times this displacement freed a wedged bot. */
@@ -95,8 +97,7 @@ public final class GeoLearned
 					final String anchor = extract(line, "\"arrival\":\"", "\"");
 					final long x = Long.parseLong(extract(line, "\"x\":", ","));
 					final long y = Long.parseLong(extract(line, "\"y\":", "}"));
-					_arrivals.computeIfAbsent(anchor, k -> new ArrayList<>()).add(new long[]
-					{ x, y });
+					arrival(anchor, x, y); // the §10 cap applies on load too
 				}
 				else if (line.contains("\"stuck\":\""))
 				{
@@ -212,7 +213,14 @@ public final class GeoLearned
 
 	public void arrival(String anchor, long x, long y)
 	{
-		_arrivals.computeIfAbsent(anchor, k -> new ArrayList<>()).add(new long[]
+		// §10 map-growth: the drift signal needs the RECENT landing cells, not
+		// every one since the beginning — keep a rolling window per anchor.
+		final List<long[]> cells = _arrivals.computeIfAbsent(anchor, k -> new ArrayList<>());
+		if (cells.size() >= ARRIVALS_KEPT)
+		{
+			cells.remove(0);
+		}
+		cells.add(new long[]
 		{ x, y });
 	}
 

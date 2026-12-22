@@ -9,6 +9,8 @@
  * Checks: publish/current, TTL expiry, retarget overwrite, party isolation,
  * null safety.
  */
+import com.livingworlds.botai.layers.FocusBus;
+
 public class FocusBusTest
 {
 	private static int _failures = 0;
@@ -22,6 +24,25 @@ public class FocusBusTest
 		}
 	}
 
+
+	static Object field(Object o, String name)
+	{
+		try
+		{
+			final java.lang.reflect.Field fld = o.getClass().getDeclaredField(name);
+			fld.setAccessible(true);
+			return fld.get(o);
+		}
+		catch (Exception e)
+		{
+			throw new RuntimeException(e);
+		}
+	}
+
+	static int fieldSize(Object o, String name)
+	{
+		return ((java.util.Map<?, ?>) field(o, name)).size();
+	}
 	public static void main(String[] args) throws Exception
 	{
 		final var bus = new com.livingworlds.botai.layers.FocusBus();
@@ -59,6 +80,32 @@ public class FocusBusTest
 		bus.publish(0L, 0L, 0L, 0L);
 		check("zero-party", bus.current(0L) == null, "zero-TTL entry is already expired");
 		check("negative-party", bus.current(-1L) == null, "unknown negative party -> null");
+
+
+		// --- §10 map-growth: dissolved parties must not linger as empty shells ---
+		FocusBus leak = new FocusBus();
+		leak.claim(900L, 1L, 501L, 4, 1L); // ttl 1ms: the claim dies at once
+		try
+		{
+			Thread.sleep(5L);
+		}
+		catch (InterruptedException ie)
+		{
+		}
+		leak.claim(900L, 2L, 502L, 4, 60_000L); // the party re-claims: entry prune drops the dead 501 list
+		final java.util.Map<?, ?> partyClaims = (java.util.Map<?, ?>) ((java.util.Map<?, ?>) field(leak, "_claimsByParty")).get(Long.valueOf(900L));
+		check("claim-shells-pruned", partyClaims != null && partyClaims.size() == 1, "only the live target's list survives, got " + (partyClaims == null ? -1 : partyClaims.size()));
+		leak.publish(901L, 3L, 503L, 1L); // a focus that dies at once
+		try
+		{
+			Thread.sleep(5L);
+		}
+		catch (InterruptedException ie)
+		{
+		}
+		leak.publish(902L, 4L, 504L, 60_000L); // any later publish sweeps the expired 901 entry
+		final java.util.Map<?, ?> focusByParty = (java.util.Map<?, ?>) field(leak, "_focusByParty");
+		check("expired-focus-swept", focusByParty.size() == 1 && focusByParty.containsKey(Long.valueOf(902L)), "the dead party's focus entry is gone, size=" + focusByParty.size());
 
 		System.out.println(_failures == 0 ? "FocusBusTest OK (0 failures)" : "FocusBusTest FAILED (" + _failures + ")");
 		if (_failures > 0)

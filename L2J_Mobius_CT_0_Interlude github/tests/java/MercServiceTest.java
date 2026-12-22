@@ -19,6 +19,25 @@ public class MercServiceTest
 		}
 	}
 
+
+	static Object field(Object o, String name)
+	{
+		try
+		{
+			final java.lang.reflect.Field fld = o.getClass().getDeclaredField(name);
+			fld.setAccessible(true);
+			return fld.get(o);
+		}
+		catch (Exception e)
+		{
+			throw new RuntimeException(e);
+		}
+	}
+
+	static int fieldSize(Object o, String name)
+	{
+		return ((java.util.Map<?, ?>) field(o, name)).size();
+	}
 	public static void main(String[] args)
 	{
 		final String url = "jdbc:mysql://127.0.0.1:3306/l2jmobiusinterlude_dev?useSSL=false&allowPublicKeyRetrieval=true";
@@ -77,6 +96,16 @@ public class MercServiceTest
 		{
 		}
 		check("cleanup", chest.balance(CLAN) == 0, "test chest drained");
+
+
+		// --- §10 map-growth: yesterday's join counters prune in passing ---
+		final long dayA = 86_400_000L * 500L;
+		for (long p = 0; p < 700; p++)
+		{
+			svc.join(c1, p, dayA); // 700 day-500 keys, past the prune threshold
+		}
+		svc.join(c1, 999L, dayA + 3 * 86_400_000L); // a later-day join prunes day 500 in passing
+		check("joins-prune-yesterday", fieldSize(svc, "_joinsToday") == 1, "only the fresh-day key survives, got " + fieldSize(svc, "_joinsToday"));
 
 		System.out.println(_failures == 0 ? "MercServiceTest OK (0 failures)" : "MercServiceTest FAILED (" + _failures + ")");
 		if (_failures > 0)

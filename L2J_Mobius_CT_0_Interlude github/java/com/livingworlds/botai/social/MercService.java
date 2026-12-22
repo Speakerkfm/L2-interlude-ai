@@ -93,6 +93,12 @@ public final class MercService
 	{
 		final String day = Long.toString(nowMs / 86_400_000L);
 		final String key = day + ":" + c.id + ":" + playerObjectId;
+		// §10 map-growth: a day-prefixed key from a past day can never match
+		// again — prune them in passing once the map grows past a page.
+		if (_joinsToday.size() > JOINS_PRUNE_THRESHOLD)
+		{
+			_joinsToday.keySet().removeIf(k -> !k.startsWith(day + ":"));
+		}
 		final int joins = _joinsToday.getOrDefault(key, 0);
 		if (joins >= BotAiConfig.MERC_MAX_JOINS_PER_DAY)
 		{
@@ -135,5 +141,7 @@ public final class MercService
 	}
 
 	private final Map<String, Integer> _joinsToday = new ConcurrentHashMap<>();
+	/** §10: past-day keys prune in passing once the map crosses this. */
+	private static final int JOINS_PRUNE_THRESHOLD = 512;
 	private final Map<Long, java.util.Set<Long>> _joined = new ConcurrentHashMap<>();
 }

@@ -46,6 +46,17 @@ public final class FocusBus
 			return false;
 		}
 		final long now = System.currentTimeMillis();
+		// §10 map-growth: this party's fully-expired target lists drop now — a
+		// dissolved party (one that never claims again) must not linger as shells.
+		final Map<Long, List<Claim>> stale = _claimsByParty.get(partyId);
+		if (stale != null)
+		{
+			stale.entrySet().removeIf(e -> e.getValue().stream().noneMatch(c -> c.expiresAtMs() > now));
+			if (stale.isEmpty())
+			{
+				_claimsByParty.remove(partyId, stale);
+			}
+		}
 		final Map<Long, List<Claim>> partyClaims = _claimsByParty.computeIfAbsent(partyId, k -> new ConcurrentHashMap<>());
 		final List<Claim> claims = partyClaims.computeIfAbsent(targetObjectId, k -> new CopyOnWriteArrayList<>());
 		claims.removeIf(c -> c.expiresAtMs() <= now);
@@ -72,7 +83,11 @@ public final class FocusBus
 		{
 			return; // no real party / already-expired entry: publish nothing
 		}
-		_focusByParty.put(partyId, new Focus(leaderId, targetObjectId, System.currentTimeMillis() + ttlMs));
+		final long now = System.currentTimeMillis();
+		// §10 map-growth: opportunistic sweep — a dead party's expired focus has
+		// no readers left; this is the only pass that will ever drop it.
+		_focusByParty.values().removeIf(f -> f.expiresAtMs() <= now);
+		_focusByParty.put(partyId, new Focus(leaderId, targetObjectId, now + ttlMs));
 	}
 
 	/** Member-side: the party's live focus, or null when none/expired. */
