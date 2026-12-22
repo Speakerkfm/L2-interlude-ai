@@ -794,16 +794,33 @@ public final class BotAiBootstrap
 				continue;
 			}
 			final long pk = LivingBotAdapter.partyKeyOf(p, e.getKey());
-			refs.putIfAbsent(Long.valueOf(pk), new com.livingworlds.botai.director.RbPlan.PartyRef(pk, p.getLevel(), p.getX(), p.getY(), p.getZ(), true, p.getParty() != null ? p.getParty().getMemberCount() : 1));
-			if (p.getParty() != null)
+			final com.livingworlds.botai.director.RbPlan.PartyRef first = refs.putIfAbsent(Long.valueOf(pk), new com.livingworlds.botai.director.RbPlan.PartyRef(pk, p.getLevel(), p.getX(), p.getY(), p.getZ(), true, p.getParty() != null ? p.getParty().getMemberCount() : 1));
+			if ((first != null) && (p.getLevel() > first.maxMemberLevel()))
 			{
-				final java.util.Set<Long> ids = liveMembers.computeIfAbsent(Long.valueOf(pk), k -> new java.util.HashSet<>());
-				for (Player m : p.getParty().getMembers())
-				{
-					ids.add(Long.valueOf(m.getObjectId()));
-				}
+				refs.put(Long.valueOf(pk), withHigherMax(first, p.getLevel()));
 			}
+			snapshotMembers(p, pk, liveMembers);
 		}
+	}
+
+	/** M5: member ids per party key — the hunt survives reshuffles by identity. */
+	private static void snapshotMembers(Player p, long pk, Map<Long, java.util.Set<Long>> liveMembers)
+	{
+		if (p.getParty() == null)
+		{
+			return;
+		}
+		final java.util.Set<Long> ids = liveMembers.computeIfAbsent(Long.valueOf(pk), k -> new java.util.HashSet<>());
+		for (Player m : p.getParty().getMembers())
+		{
+			ids.add(Long.valueOf(m.getObjectId()));
+		}
+	}
+
+	/** M45: raise a ref's highest-member level (the curse gate reads it). */
+	private static com.livingworlds.botai.director.RbPlan.PartyRef withHigherMax(com.livingworlds.botai.director.RbPlan.PartyRef ref, int level)
+	{
+		return new com.livingworlds.botai.director.RbPlan.PartyRef(ref.partyKey(), ref.level(), ref.x(), ref.y(), ref.z(), ref.idle(), ref.members(), level);
 	}
 
 	/** Finish/wipe/expiry/migration pass over the live hunts (the ledger decides). */

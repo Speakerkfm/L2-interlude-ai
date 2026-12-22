@@ -1487,18 +1487,27 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		return rival[0];
 	}
 
-	/** Attack the boss (PvE path; farmNearestMonster skips isRaid). */
+	/**
+	 * Attack the boss (PvE path; farmNearestMonster skips isRaid). M45: the
+	 * guard used to early-return once the boss was TARGETED — but castAtBoss's
+	 * doCast() stops the auto-attack loop, so the M27 cadence left the bots
+	 * casting at the boss every 3s and never swinging again. Re-issue ATTACK
+	 * on every cadence (idempotent); never interrupt an in-flight swing/cast.
+	 */
 	private void attackBoss(Player player, Hunt hunt)
 	{
-		if (player.isAttackingNow() || (player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss) || (player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss))
+		if (player.isAttackingNow() || player.isCastingNow())
 		{
 			return;
 		}
 		World.getInstance().forEachVisibleObjectInRange(player, org.l2jmobius.gameserver.model.actor.instance.Monster.class, 2500, mb ->
 		{
-			if ((mb.getId() == hunt.bossId()) && !mb.isDead() && (player.getTarget() != mb) && (mb.isRaid() || hunt.epic()))
+			if ((mb.getId() == hunt.bossId()) && !mb.isDead() && (mb.isRaid() || hunt.epic()))
 			{
-				player.setTarget(mb);
+				if (player.getTarget() != mb)
+				{
+					player.setTarget(mb);
+				}
 				player.getAI().setIntention(Intention.ATTACK, mb);
 			}
 		});

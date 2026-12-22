@@ -68,6 +68,14 @@ public class RbPlanTest
 		// M36: a boss camped by a foreign zerg is parked for the window.
 		check("zerg-blocks-boss", com.livingworlds.botai.director.RbPlan.zergBlocked(5, 5), "5 foreign parties at the limit block the boss");
 		check("quiet-boss-assignable", !com.livingworlds.botai.director.RbPlan.zergBlocked(4, 5), "4 foreign parties is still huntable");
+		// M45: the stock raid curse strikes any member above boss + 8 — the
+		// gate must see the party's HIGHEST member, not its representative.
+		final java.util.List<com.livingworlds.botai.director.RbPlan.PartyRef> mixed = new java.util.ArrayList<>();
+		mixed.add(new com.livingworlds.botai.director.RbPlan.PartyRef(30, 35, -54000, 146000, -3700, true, 6, 43)); // boss+8: last safe level
+		mixed.add(new com.livingworlds.botai.director.RbPlan.PartyRef(31, 35, -54000, 146000, -3700, true, 6, 44)); // boss+9: cursed
+		final var cursePicked = com.livingworlds.botai.director.RbPlan.pickParties(rb, mixed, 2, 30000, 7, java.util.Set.of());
+		check("curse-edge-allowed", cursePicked.contains(30L), "a highest member at exactly boss+8 stays curse-free");
+		check("curse-above-excluded", !cursePicked.contains(31L), "a highest member above boss+8 would spend the fight cursed");
 
 		// M18: a bigger party is worth 2k of distance per extra member — it
 		// survives phantom cooling mid-fight and holds DPS on the boss.

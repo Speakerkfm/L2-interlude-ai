@@ -21,10 +21,35 @@ public final class RbPlan
 		}
 	}
 
-	public record PartyRef(long partyKey, int level, int x, int y, int z, boolean idle, int members)
+	public record PartyRef(long partyKey, int level, int x, int y, int z, boolean idle, int members, int maxMemberLevel)
 	{
+		/** Compat view: a party described by one level — its highest is that level. */
+		public PartyRef(long partyKey, int level, int x, int y, int z, boolean idle, int members)
+		{
+			this(partyKey, level, x, y, z, idle, members, level);
+		}
 	}
 
+	/** Every eligibility gate a party must pass before distance ranking. */
+	private static boolean huntable(PartyRef p, RbTarget rb, int band)
+	{
+		if (!p.idle())
+		{
+			return false;
+		}
+		if (Math.abs(p.level() - rb.level()) > band)
+		{
+			return false;
+		}
+		// M45: the stock raid curse (Creature.java) strikes any character
+		// above boss level + 8 — the old gate saw the representative's level
+		// only, so one lv44 member marched a lv36 party at Zyrnna (lv34) and
+		// spent the fight cursed. Gate the HIGHEST member.
+		return (p.maxMemberLevel() <= (rb.level() + 8)) && (p.level() >= 20) // mass PvP starts at 20 (§9.1)
+			// Owner 2026-12-18: a raid boss is not a solo/duo errand — Orinlin
+			// (solo, lv20) was assigned a lv25 RB and walked 35 min to a guaranteed wipe.
+			&& (p.members() >= BotAiConfig.RB_HUNT_MIN_MEMBERS);
+	}
 	/** Finish-pass verdicts for a running hunt (F2, Coreus episode). */
 	public enum HuntEnd
 	{
@@ -220,21 +245,7 @@ public final class RbPlan
 		final List<Cand> cands = new ArrayList<>();
 		for (PartyRef p : parties)
 		{
-			if (!p.idle())
-			{
-				continue;
-			}
-			if (Math.abs(p.level() - rb.level()) > band)
-			{
-				continue;
-			}
-			if (p.level() < 20)
-			{
-				continue; // mass PvP starts at 20 (§9.1)
-			}
-			// Owner 2026-12-18: a raid boss is not a solo/duo errand — Orinlin
-			// (solo, lv20) was assigned a lv25 RB and walked 35 min to a guaranteed wipe.
-			if (p.members() < BotAiConfig.RB_HUNT_MIN_MEMBERS)
+			if (!huntable(p, rb, band))
 			{
 				continue;
 			}
