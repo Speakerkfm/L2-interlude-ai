@@ -2277,141 +2277,200 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		{
 			return; // §12.4 engage jitter: the world action waits, the decision still counts
 		}
-		if (!BotAiConfig.ASSIST_SELF_TEST)
+		if (BotAiConfig.ASSIST_SELF_TEST)
 		{
-			final Player target = (_intendedTargetId != 0) ? World.getInstance().getPlayer((int) _intendedTargetId) : null;
-			if (target == null)
-			{
-				return;
-			}
-			if (target.isDead())
-			{
-				// Attribution only for victims we actually attacked (a
-				// corpse we merely scanned may have died to a monster).
-				if (_attackedTargetId == target.getObjectId())
-				{
-					// P3: victim flag state at the kill — a white victim means
-					// the killer went PK/red and the §8.6 karma gate engages.
-					{
-					final Party kp = player.getParty();
-					final Party vp = target.getParty();
-					LOGGER.info("BotAi kill: bot=" + player.getName() + " (id=" + _id + ", party=" + ((kp != null) && (kp.getLeader() != null) ? kp.getLeader().getObjectId() : 0) + ", at=" + player.getX() + "," + player.getY() + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((vp != null) && (vp.getLeader() != null) ? vp.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", victimFlag=" + target.getPvpFlag() + ", victimKarma=" + target.getKarma() + ", killerKarma=" + player.getKarma() + ")");
-					// M34: a slain victim closes every punitive hunt on it.
-					com.livingworlds.botai.social.ContestPunish.onKill(target.getObjectId());
-					// M35: a murderer's kill while rampaging counts as a claim
-					// (the ascent itself is karma-driven, see the tick poll).
-					if (_murderer)
-					{
-						_murderKills++;
-						final long[] episode = _murderEpisode.get(Long.valueOf(_id));
-						if (episode != null)
-						{
-							episode[1]++; // M41: a claim re-arms the rampage (lapse lifts next tick)
-						}
-						LOGGER.info("BotAi murderer: bot=" + player.getName() + " claims " + target.getName() + " (karma=" + player.getKarma() + ", kills=" + _murderKills + ")");
-					}
-				}
-					// meta carries the victim's flag state for the kill
-					// counters: 1 = innocent victim (a PK), 0 = flagged/karma fight
-					event(com.livingworlds.botai.events.BotEventType.KILL, target.getObjectId(), (target.getPvpFlag() == 0 && target.getKarma() <= 0) ? 1 : 0);
-					// M38: this kill IS the incident the director must see.
-					recordKillForKpi(_anchor == null ? "field" : _anchor.name());
-					// Wi 3.4: write the grudge HERE — the FSM DEATH events
-					// carry targetId=0 and GrudgeService rightly drops them,
-					// so the runtime pipeline never recorded anything.
-					final boolean vendetta = BotAiConfig.FACTION_AXIS_ENABLED
-						&& com.livingworlds.botai.social.FactionAxis.inFactionZone(_anchor == null ? "" : _anchor.name())
-						&& com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.of(standClanOf(_id)), com.livingworlds.botai.social.FactionAxis.of(standClanOf(botIdOf(target))));
-					if (_grudges != null)
-					{
-						final Party mine = player.getParty();
-						_grudges.onBotDeath((int) botIdOf(target), player.getObjectId(), false, _anchor == null ? "field" : _anchor.name(), (mine != null) && (mine.getMemberCount() > 1), player.getKarma(), vendetta ? com.livingworlds.botai.social.FactionAxis.grudgeBoost() : 0);
-					economyOnKill(player, target);
-					}
-					// Wi 4.6 (§9.4): the vendetta also lands in war_event.
-					if ((_warEvents != null) && vendetta)
-					{
-						_warEvents.record("SKIRMISH", null, standClanOf(_id) > 0 ? standClanOf(_id) : null, standClanOf(botIdOf(target)) > 0 ? standClanOf(botIdOf(target)) : null, standClanOf(_id) > 0 ? standClanOf(_id) : null, 2, _anchor == null ? "field" : _anchor.name(), "faction");
-					}
-					// Wi 4.4 (§9.6): a patrol kill of a white victim is PK —
-					// the killer carries karma from here on (engine side).
-					final MassState msK = _mass;
-					if ((msK != null) && msK.active)
-					{
-						final int victimC = standClanOf(botIdOf(target));
-						if (victimC == msK.clanA)
-						{
-							msK.deathsA++;
-						}
-						else if (victimC == msK.clanB)
-						{
-							msK.deathsB++;
-						}
-					}
-					if ((_warEvents != null) && pkHuntActive() && (target.getPvpFlag() == 0) && (target.getKarma() == 0))
-					{
-						final Party minePK = player.getParty();
-						_warEvents.record("PK", null, player.getClanId() > 0 ? player.getClanId() : null, target.getClanId() > 0 ? target.getClanId() : null, null, (minePK != null ? minePK.getMemberCount() : 1) + 1, _pkPatrolAnchor == null ? "field" : _pkPatrolAnchor, "pk-patrol by " + String.valueOf(partyLeaderOf(partyKeyOf(player, _id))));
-					}
-					// Wi 4.1 (§9.1): a kill inside an honored ultimatum is a
-					// spot contest outcome — war_event row, winner = killer side.
-					if ((_warEvents != null) && (_contestPartyKey != 0) && (partyKeyOf(target, botIdOf(target)) == _contestPartyKey))
-					{
-						final Party mineK = player.getParty();
-						final int participants = (mineK != null ? mineK.getMemberCount() : 1) + 2;
-						_warEvents.record("SPOT_CONTEST", null, player.getClanId() > 0 ? player.getClanId() : null, target.getClanId() > 0 ? target.getClanId() : null, player.getClanId() > 0 ? player.getClanId() : null, participants, _anchor == null ? "field" : _anchor.name(), "contest-kill by " + String.valueOf(partyLeaderOf(partyKeyOf(player, _id))));
-					}
-				}
-				_fightStartMs = 0;
-				_intendedTargetId = 0;
-				_attackedTargetId = 0;
-				return;
-			}
-			final long now = System.currentTimeMillis();
-			final Long cd = _pairCooldownUntil.get(target.getObjectId());
-			if ((cd != null) && (now < cd))
-			{
-				_intendedTargetId = 0;
-				_attackedTargetId = 0;
-				return;
-			}
-			// P1: unresolved-fight watchdog — two potion-stocked bots can
-			// trade heals forever; disengage and cool the pair off.
-			if (_fightStartMs == 0)
-			{
-				_fightStartMs = now;
-			}
-			else if ((now - _fightStartMs) > BotAiConfig.FIGHT_MAX_MS)
-			{
-				_pairCooldownUntil.put(Long.valueOf(target.getObjectId()), Long.valueOf(now + BotAiConfig.PAIR_COOLDOWN_MS));
-				LOGGER.info("BotAi disengage: bot=" + player.getName() + " (id=" + _id + ") vs " + target.getName() + " after " + ((now - _fightStartMs) / 1000) + "s (stalemate), cooldown " + (BotAiConfig.PAIR_COOLDOWN_MS / 60000) + "min");
-				_fightStartMs = 0;
-				_intendedTargetId = 0;
-				_attackedTargetId = 0;
-				player.getAI().setIntention(Intention.ACTIVE);
-				player.setTarget(null);
-				repickAnchor(player);
-				return;
-			}
-			if (target.isSpawned())
-			{
-				// Engine paths pair setTarget with setIntention (see
-				// LivingPartyTravel.defend): ATTACK without a target set
-				// is not acted on. Log once per victim switch.
-				if (_attackedTargetId != target.getObjectId())
-				{
-					_attackedTargetId = target.getObjectId();
-					_fightStartMs = now;
-					{
-				final Party ap = player.getParty();
-				final Party tpk = target.getParty();
-				LOGGER.info("BotAi attack: bot=" + player.getName() + " (id=" + _id + ", party=" + ((ap != null) && (ap.getLeader() != null) ? ap.getLeader().getObjectId() : 0) + ", at=" + player.getX() + "," + player.getY() + ") -> player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((tpk != null) && (tpk.getLeader() != null) ? tpk.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", best=" + (_bestTarget == null ? "?" : _bestTarget.hostility()) + ")");
-			}
-				}
-				player.setTarget(target);
-				player.getAI().setIntention(Intention.ATTACK, target);
-			}
+			return;
 		}
+		final Player target = (_intendedTargetId != 0) ? World.getInstance().getPlayer((int) _intendedTargetId) : null;
+		if (target == null)
+		{
+			return;
+		}
+		if (target.isDead())
+		{
+			onVictimDead(player, target);
+			_fightStartMs = 0;
+			_intendedTargetId = 0;
+			_attackedTargetId = 0;
+			return;
+		}
+		if (!pairAllowed(target))
+		{
+			_intendedTargetId = 0;
+			_attackedTargetId = 0;
+			return;
+		}
+		if (watchdogStalemate(player, target))
+		{
+			return;
+		}
+		engageTarget(player, target);
+	}
+
+	/** Pair cooldown from an earlier stalemate: skip each other entirely. */
+	private boolean pairAllowed(Player target)
+	{
+		final Long cd = _pairCooldownUntil.get(target.getObjectId());
+		return (cd == null) || (System.currentTimeMillis() >= cd.longValue());
+	}
+
+	/**
+	 * P1: unresolved-fight watchdog — two potion-stocked bots can trade heals
+	 * forever; disengage and cool the pair off.
+	 */
+	private boolean watchdogStalemate(Player player, Player target)
+	{
+		final long now = System.currentTimeMillis();
+		if (_fightStartMs == 0)
+		{
+			_fightStartMs = now;
+			return false;
+		}
+		if ((now - _fightStartMs) <= BotAiConfig.FIGHT_MAX_MS)
+		{
+			return false;
+		}
+		_pairCooldownUntil.put(Long.valueOf(target.getObjectId()), Long.valueOf(now + BotAiConfig.PAIR_COOLDOWN_MS));
+		LOGGER.info("BotAi disengage: bot=" + player.getName() + " (id=" + _id + ") vs " + target.getName() + " after " + ((now - _fightStartMs) / 1000) + "s (stalemate), cooldown " + (BotAiConfig.PAIR_COOLDOWN_MS / 60000) + "min");
+		_fightStartMs = 0;
+		_intendedTargetId = 0;
+		_attackedTargetId = 0;
+		player.getAI().setIntention(Intention.ACTIVE);
+		player.setTarget(null);
+		repickAnchor(player);
+		return true;
+	}
+
+	/**
+	 * Engine paths pair setTarget with setIntention (see
+	 * LivingPartyTravel.defend): ATTACK without a target set is not acted on.
+	 * Log once per victim switch.
+	 */
+	private void engageTarget(Player player, Player target)
+	{
+		if (!target.isSpawned())
+		{
+			return;
+		}
+		if (_attackedTargetId != target.getObjectId())
+		{
+			_attackedTargetId = target.getObjectId();
+			_fightStartMs = System.currentTimeMillis();
+			LOGGER.info(attackLogLine(player, target));
+		}
+		player.setTarget(target);
+		player.getAI().setIntention(Intention.ATTACK, target);
+	}
+
+	/**
+	 * Attribution only for victims we actually attacked (a corpse we merely
+	 * scanned may have died to a monster). P3: victim flag state at the kill —
+	 * a white victim means the killer went PK/red and the §8.6 karma gate
+	 * engages.
+	 */
+	private void onVictimDead(Player player, Player target)
+	{
+		if (_attackedTargetId != target.getObjectId())
+		{
+			return;
+		}
+		LOGGER.info(killLogLine(player, target));
+		// M34: a slain victim closes every punitive hunt on it.
+		com.livingworlds.botai.social.ContestPunish.onKill(target.getObjectId());
+		// M35: a murderer's kill while rampaging counts as a claim (the
+		// ascent itself is karma-driven, see the tick poll).
+		if (_murderer)
+		{
+			_murderKills++;
+			final long[] episode = _murderEpisode.get(Long.valueOf(_id));
+			if (episode != null)
+			{
+				episode[1]++; // M41: a claim re-arms the rampage (lapse lifts next tick)
+			}
+			LOGGER.info("BotAi murderer: bot=" + player.getName() + " claims " + target.getName() + " (karma=" + player.getKarma() + ", kills=" + _murderKills + ")");
+		}
+		// meta carries the victim's flag state for the kill counters:
+		// 1 = innocent victim (a PK), 0 = flagged/karma fight.
+		event(com.livingworlds.botai.events.BotEventType.KILL, target.getObjectId(), (target.getPvpFlag() == 0 && target.getKarma() <= 0) ? 1 : 0);
+		// M38: this kill IS the incident the director must see.
+		recordKillForKpi(_anchor == null ? "field" : _anchor.name());
+		final boolean vendetta = vendettaBetween(target);
+		// Wi 3.4: write the grudge HERE — the FSM DEATH events carry
+		// targetId=0 and GrudgeService rightly drops them, so the runtime
+		// pipeline never recorded anything.
+		if (_grudges != null)
+		{
+			final Party mine = player.getParty();
+			_grudges.onBotDeath((int) botIdOf(target), player.getObjectId(), false, _anchor == null ? "field" : _anchor.name(), (mine != null) && (mine.getMemberCount() > 1), player.getKarma(), vendetta ? com.livingworlds.botai.social.FactionAxis.grudgeBoost() : 0);
+			economyOnKill(player, target);
+		}
+		countMassDeath(target);
+		killWarEvents(player, target, vendetta);
+	}
+
+	/** Wi 4.6 (§9.4): a Ketra/Varka vendetta — hostile stand clans inside a faction zone. */
+	private boolean vendettaBetween(Player target)
+	{
+		return BotAiConfig.FACTION_AXIS_ENABLED
+			&& com.livingworlds.botai.social.FactionAxis.inFactionZone(_anchor == null ? "" : _anchor.name())
+			&& com.livingworlds.botai.social.FactionAxis.hostile(com.livingworlds.botai.social.FactionAxis.of(standClanOf(_id)), com.livingworlds.botai.social.FactionAxis.of(standClanOf(botIdOf(target))));
+	}
+
+	/** Wi 4.5: a mass-battle death counts for the officer's loss tally. */
+	private void countMassDeath(Player target)
+	{
+		final MassState msK = _mass;
+		if ((msK == null) || !msK.active)
+		{
+			return;
+		}
+		final int victimC = standClanOf(botIdOf(target));
+		if (victimC == msK.clanA)
+		{
+			msK.deathsA++;
+		}
+		else if (victimC == msK.clanB)
+		{
+			msK.deathsB++;
+		}
+	}
+
+	/** The kill's war_event rows: faction vendetta, pk-patrol PK, honored contest. */
+	private void killWarEvents(Player player, Player target, boolean vendetta)
+	{
+		if ((_warEvents != null) && vendetta)
+		{
+			_warEvents.record("SKIRMISH", null, standClanOf(_id) > 0 ? standClanOf(_id) : null, standClanOf(botIdOf(target)) > 0 ? standClanOf(botIdOf(target)) : null, standClanOf(_id) > 0 ? standClanOf(_id) : null, 2, _anchor == null ? "field" : _anchor.name(), "faction");
+		}
+		// Wi 4.4 (§9.6): a patrol kill of a white victim is PK — the killer
+		// carries karma from here on (engine side).
+		if ((_warEvents != null) && pkHuntActive() && (target.getPvpFlag() == 0) && (target.getKarma() == 0))
+		{
+			final Party minePK = player.getParty();
+			_warEvents.record("PK", null, player.getClanId() > 0 ? player.getClanId() : null, target.getClanId() > 0 ? target.getClanId() : null, null, (minePK != null ? minePK.getMemberCount() : 1) + 1, _pkPatrolAnchor == null ? "field" : _pkPatrolAnchor, "pk-patrol by " + String.valueOf(partyLeaderOf(partyKeyOf(player, _id))));
+		}
+		// Wi 4.1 (§9.1): a kill inside an honored ultimatum is a spot contest
+		// outcome — war_event row, winner = killer side.
+		if ((_warEvents != null) && (_contestPartyKey != 0) && (partyKeyOf(target, botIdOf(target)) == _contestPartyKey))
+		{
+			final Party mineK = player.getParty();
+			final int participants = (mineK != null ? mineK.getMemberCount() : 1) + 2;
+			_warEvents.record("SPOT_CONTEST", null, player.getClanId() > 0 ? player.getClanId() : null, target.getClanId() > 0 ? target.getClanId() : null, player.getClanId() > 0 ? player.getClanId() : null, participants, _anchor == null ? "field" : _anchor.name(), "contest-kill by " + String.valueOf(partyLeaderOf(partyKeyOf(player, _id))));
+		}
+	}
+
+	private String killLogLine(Player player, Player target)
+	{
+		final Party kp = player.getParty();
+		final Party vp = target.getParty();
+		return "BotAi kill: bot=" + player.getName() + " (id=" + _id + ", party=" + ((kp != null) && (kp.getLeader() != null) ? kp.getLeader().getObjectId() : 0) + ", at=" + player.getX() + "," + player.getY() + ") slew player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((vp != null) && (vp.getLeader() != null) ? vp.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", victimFlag=" + target.getPvpFlag() + ", victimKarma=" + target.getKarma() + ", killerKarma=" + player.getKarma() + ")";
+	}
+
+	private String attackLogLine(Player player, Player target)
+	{
+		final Party ap = player.getParty();
+		final Party tpk = target.getParty();
+		return "BotAi attack: bot=" + player.getName() + " (id=" + _id + ", party=" + ((ap != null) && (ap.getLeader() != null) ? ap.getLeader().getObjectId() : 0) + ", at=" + player.getX() + "," + player.getY() + ") -> player=" + target.getName() + " (objectId=" + target.getObjectId() + ", party=" + ((tpk != null) && (tpk.getLeader() != null) ? tpk.getLeader().getObjectId() : 0) + ", at=" + target.getX() + "," + target.getY() + ", best=" + (_bestTarget == null ? "?" : _bestTarget.hostility()) + ")";
 	}
 
 	/** Same item-handler path the build's own party support uses (map §8). */
