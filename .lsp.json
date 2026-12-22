@@ -1,0 +1,10 @@
+{
+	"servers": {
+		"jdtls": {
+			"languages": ["java"],
+			"command": ["/opt/homebrew/bin/jdtls", "-data", "/Users/ausanin/.cache/jdtls-l2-interlude-ai", "--jvm-arg=-Djava.home=/opt/homebrew/opt/openjdk@25"],
+			"rootMarkers": ["build.xml"],
+			"cwd": "L2J_Mobius_CT_0_Interlude github"
+		}
+	}
+}
