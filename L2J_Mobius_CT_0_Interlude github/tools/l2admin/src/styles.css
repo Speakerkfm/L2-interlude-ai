@@ -958,3 +958,10 @@ input:focus,select:focus{box-shadow:0 0 0 3px #d6b86e22}
 .bai-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ink-soft);opacity:.5}
 .bai-dot-hot{background:var(--red,var(--ember));opacity:1;animation:baiPulse 1.2s ease-in-out infinite}
 @keyframes baiPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.5)}}
+
+/* M39: BotAi features page — histogram bars */
+.bai-bar-row{display:flex;align-items:center;gap:.6rem;margin:.15rem 0}
+.bai-bar-label{flex:0 0 11rem;font-size:.78rem;color:var(--ink-soft);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bai-bar{flex:1 1 auto;height:.7rem;border-radius:4px;background:var(--panel-2);overflow:hidden}
+.bai-bar>span{display:block;height:100%;background:var(--accent,var(--ember));border-radius:4px}
+.bai-bar-row b{flex:0 0 auto;font-size:.8rem}

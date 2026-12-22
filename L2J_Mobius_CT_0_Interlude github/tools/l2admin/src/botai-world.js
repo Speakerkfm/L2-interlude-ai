@@ -14,7 +14,7 @@
  * ============================================================ */
 const baiState = { timer: null, live: true, data: null, names: null, status: "", feed: null, filter: "all", q: "" };
 
-const BAI_PAGES = { __bai_ov: "Overview", __bai_wars: "Wars & spots", __bai_feed: "Chronicle", __bai_council: "Councils & grudges", __bai_beh: "Behavior" };
+const BAI_PAGES = { __bai_ov: "Overview", __bai_feat: "Features", __bai_wars: "Wars & spots", __bai_feed: "Chronicle", __bai_council: "Councils & grudges", __bai_beh: "Behavior" };
 function baiIsPage(id){ return Object.prototype.hasOwnProperty.call(BAI_PAGES, id); }
 function baiActivePage(){ return baiIsPage(state.activeTab) ? state.activeTab : null; }
 
@@ -185,6 +185,70 @@ function baiPaint(id){
       baiKpiCard("Encounter rate", dir.encounter) +
       baiKpiCard("Incidents / hour", dir.incPh);
     if (d && d.tokens) html += '<p class="bai-note">Council LLM: ' + baiNum(d.tokens.calls) + " calls/24h · " + baiNum(d.tokens.tokens) + " tokens · " + baiNum(d.tokens.degraded) + " failed</p>";
+  }
+  else if (id === "__bai_feat"){
+    const f = (d && d.features) || null;
+    if (!f || f.error){
+      html = "<p>No feature gauges in the export — update gen-dashboard.py and restart the watcher.</p>" + (f && f.error ? '<p class="bai-note">' + escapeHtml(String(f.error)) + "</p>" : "");
+    }
+    else {
+      // header: the pipeline health at one glance
+      const w = f.window || {};
+      html = baiKpiCard("Hunt slots used", (f.hunts && f.hunts.active) || "-") +
+        baiKpiCard("Hunts engaged/assigned", (f.hunts ? baiNum(f.hunts.engaged) + "/" + baiNum(f.hunts.assigned) : "-")) +
+        baiKpiCard("Avg march, min", f.hunts && f.hunts.marchAvgMin) +
+        baiKpiCard("Roster (keep-warm)", w.keepwarm && w.keepwarm.roster) +
+        baiKpiCard("PvP incidents/h (director)", d && d.director && d.director.incPh) +
+        baiKpiCard("Active murderers", w.murderers && w.murderers.active);
+      const bar = (label, n, max) => {
+        const pct = Math.min(100, Math.round(n / Math.max(1, max) * 100));
+        return '<div class="bai-bar-row"><span class="bai-bar-label">' + label + '</span><span class="bai-bar"><span style="width:' + pct + '%"></span></span><b>' + baiNum(n) + "</b></div>";
+      };
+      const hist = (obj, skip) => {
+        const sk = typeof skip === "string" ? { [skip]: 1 } : (skip || {});
+        const rows = Object.keys(obj || {}).filter(k => !sk[k]).sort((a, b) => (obj[b] || 0) - (obj[a] || 0));
+        if (!rows.length) return "<p class='bai-note'>No data yet this boot.</p>";
+        const max = obj[rows[0]] || 1;
+        return rows.map(k => bar(k, obj[k], max)).join("");
+      };
+      html += "<h3>L0 — combat FSM</h3>" + hist(f.states, "osc") +
+        '<p class="bai-note">oscillations (A→B→A in two ticks): <b>' + baiNum(f.states && f.states.osc) + "</b> · retreat triggers: low party HP <b>" + baiNum(f.retreat && f.retreat.hp) + "</b>, leader dead <b>" + baiNum(f.retreat && f.retreat.leader) + "</b>, outnumbered <b>" + baiNum(f.retreat && f.retreat.outnumbered) + "</b></p>";
+      html += "<h3>L1 — target picking</h3>" + hist(f.hostility) +
+        '<p class="bai-note">focus-claim denials (§12.4 overkill guard): <b>' + baiNum(f.goals && f.goals.focusDenied) + "</b> · pursuit chain caps (45s): <b>" + baiNum(f.goals && f.goals.chainCaps) + "</b></p>";
+      const ct = (w.chainTop || []);
+      if (ct.length){
+        html += "<table><tr><th>Chain-cap offenders</th><th>Break-offs</th></tr>" + ct.map(c => "<tr><td>" + escapeHtml(c[0]) + "</td><td>" + baiNum(c[1]) + "</td></tr>").join("") + "</table>";
+      }
+      html += "<h3>L2 — goals &amp; ambush funnel</h3>" + hist(f.goals, { focusDenied: 1, chainCaps: 1, ambushRolls: 1, ambushFired: 1 }) +
+        '<p class="bai-note">funnel 24h-ish: rolls <b>' + baiNum(f.goals && f.goals.ambushRolls) + "</b> → classified <b>" + baiNum(f.goals && f.goals.ambushFired) + "</b> → converted to ambush events (2h) <b>" + baiNum(f.ambushStarted2h) + "</b></p>";
+      const an = (f.anchors || []);
+      if (an.length){
+        html += "<h3>Anchor occupancy (arrivals, 2h)</h3><table><tr><th>Anchor</th><th>Arrivals</th></tr>" + an.map(a => "<tr><td>" + escapeHtml(baiSpot(a[0])) + "</td><td>" + baiNum(a[1]) + "</td></tr>").join("") + "</table>";
+      }
+      const cf = f.council || {};
+      const cfTotal = Object.keys(cf).reduce((s, k) => s + (cf[k] || 0), 0);
+      html += "<h3>L3 — council &amp; LLM</h3>" +
+        baiKpiCard("Council verdicts 24h", cfTotal) +
+        baiKpiCard("applied", cf.APPLIED) +
+        baiKpiCard("fallback", cf.FALLBACK) +
+        baiKpiCard("rejected (veto)", cf.REJECTED) +
+        '<p class="bai-note">LLM latency 24h: p50 <b>' + baiNum(f.llm && f.llm.lat50) + " ms</b> · p95 <b>" + baiNum(f.llm && f.llm.lat95) + " ms</b> · calls <b>" + baiNum(f.llm && f.llm.calls) + "</b> · merc contracts <b>" + baiNum(w.mercs) + "</b></p>";
+      const h = f.hunts || {};
+      html += "<h3>L4 — hunts funnel (since boot)</h3>" +
+        baiKpiCard("assigned", h.assigned) + baiKpiCard("engaged", h.engaged) + baiKpiCard("killed", h.killed) +
+        baiKpiCard("expired idle (30m)", h.expiredIdle) + baiKpiCard("expired stale (60m)", h.expiredStale) +
+        baiKpiCard("wiped", h.wiped) + baiKpiCard("closed (slain elsewhere)", h.closed) +
+        baiKpiCard("dropped", h.dropped) + baiKpiCard("migrated", h.migrated);
+      const hb = (w.hotByReason || {});
+      html += '<p class="bai-note">hot wakes 24h by trigger: ' + (Object.keys(hb).length ? Object.keys(hb).map(k => "<b>" + escapeHtml(k) + "</b> " + baiNum(hb[k])).join(" · ") : "none") +
+        " · mass battles: starts <b>" + baiNum(w.mass && w.mass.starts) + "</b>, median assembly <b>" + baiNum(w.mass && w.mass.assemblyP50) + "s</b></p>";
+      const g = (w.geo || {});
+      html += "<h3>Geo &amp; mobility</h3>" + baiKpiCard("GK jumps", g.gk) + baiKpiCard("nudges", g.nudge) + baiKpiCard("teleports", g.teleport) + baiKpiCard("demotes", g.demote) + baiKpiCard("escapes learned", g.escape) +
+        '<p class="bai-note">zerg-evasion holds (24h): <b>' + baiNum(w.zergHolds) + "</b> · keep-warm re-hots: <b>" + baiNum(w.keepwarm && w.keepwarm.rehot) + "</b></p>";
+      const mu = (w.murderers || {});
+      html += "<h3>Murderer rampages</h3>" + baiKpiCard("ascends 24h", mu.ascends) + baiKpiCard("fell 24h", mu.fell) +
+        baiKpiCard("life p50", mu.lifeP50 == null ? "-" : mu.lifeP50 + "s") + baiKpiCard("life p90", mu.lifeP90 == null ? "-" : mu.lifeP90 + "s") + baiKpiCard("victims p50", mu.victimsP50);
+    }
   }
   else if (id === "__bai_wars"){
     let t = "<h3>Declared wars</h3><table><tr><th>Clan A</th><th>Clan B</th><th>Peace</th></tr>";

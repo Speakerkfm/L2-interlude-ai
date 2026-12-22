@@ -474,13 +474,24 @@ stand, travel, ultimatum, windows, withdraw-divert, zone, zerg-evasion` — ~80 
 | `bot_grudge`/`clan_wars`/`war_chest` | обиды/войны/казны | дашборд KPI |
 | `BotAi-dashboard.json` | весь payload (обновление 1с) | l2admin |
 
-### 9.3 Главные пробелы (потенциально добавить, по убыванию ценности)
-1. **`_hunts.size()` + воронка охот** в минутной строке — прямой индикатор M37-класса багов.
-2. Распределение Goal/Fsm-состояний по населению (чем мир занят прямо сейчас).
-3. FocusBus claim-отказы и распределение HostilityReason выбранных целей.
-4. Латентность LLM и длительность rampage — перцентили.
-5. Assembly-time масс-битв, срабатывания hot-триггеров по типам.
-6. Гистограмма occupancy якорей (топ-N) в payload.
+### 9.3 Главные пробелы — ЗАКРЫТЫ (M39, l2admin → BotAi World → Features)
+
+Новые источники (M39): пять минутных строк `BotAi hunts:/states:/goals:/hostility:/retreat:`,
+колонка `llm_call_log.duration_ms`, страница **Features** в l2admin (слои L0–L4 + сквозные).
+
+| Было пробелом | Стало |
+|---|---|
+| 1. `_hunts.size()` + воронка охот | строка `hunts:` (active/max, assigned→engaged→killed/expiredIdle/Stale/wiped/closed/dropped/migrated, marchAvgMin) + карточки L4 |
+| 2. Распределение FSM/Goal по населению | строки `states:` (+osc-осцилляции) и `goals:`, гистограммы-бары на Features |
+| 3. FocusBus claim-отказы + HostilityReason выбранных целей | `focusDenied` в `goals:`, строка `hostility:` (счётчики выбранных целей) |
+| 4. Латентность LLM и длительность rampage — перцентили | `duration_ms` в llm_call_log (p50/p95 на Features) + rampage life/victims p50/p90 из лога |
+| 5. Assembly-time масс-битв, hot-триггеры по типам | парсинг `mass: battle START … assembly Ns` и `hot: reason=` (Features) |
+| 6. Гистограмма occupancy якорей | топ-8 прибытий ZONE_ENTER за 2ч (Features) |
+
+Также в Features: retreat-причины (hp/leader/outnumbered), воронка засады
+(rolls→classified→converted), chain-cap топ-рецидивисты, council-воронка
+(applied/fallback/rejected из council_decision), geo/GK/zerg/keep-warm/merc-счётчики за 24ч.
+Первая находка новых метрик: 89% сигналов отхода — от численного превосходства (outnumbered), не от HP.
 
 ---
 

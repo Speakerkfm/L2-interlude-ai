@@ -36,6 +36,8 @@ public final class LlmGateway
 	private final ExecutorService _io;
 	private final HttpClient _http;
 	private volatile String _lastError; // sanitized, key-free
+	/** M39: latency of the last network call (0 = cache/budget path). */
+	private volatile int _lastDurationMs;
 
 	public LlmGateway(String baseUrl, String model, String apiKey, LlmCallDao dao, long cacheTtlMs, int cacheCap, long budgetCap, int threads)
 	{
@@ -111,17 +113,21 @@ public final class LlmGateway
 	private LlmReply callWithRetry(LlmRequest req)
 	{
 		Exception first = null;
+		final long t0 = System.nanoTime(); // M39: latency is an l2admin gauge
 		for (int attempt = 0; attempt < 2; attempt++)
 		{
 			try
 			{
-				return callOnce(req);
+				final LlmReply ok = callOnce(req);
+				_lastDurationMs = (int) Math.min(86_400_000L, (System.nanoTime() - t0) / 1_000_000L);
+				return ok;
 			}
 			catch (Exception e)
 			{
 				first = e;
 			}
 		}
+		_lastDurationMs = (int) Math.min(86_400_000L, (System.nanoTime() - t0) / 1_000_000L);
 		_lastError = sanitize(first == null ? "unknown" : first.toString());
 		LOGGER.warning("BotAi llm: provider unreachable (" + _lastError + ")");
 		return LlmReply.degradedReply();
@@ -271,7 +277,7 @@ public final class LlmGateway
 	{
 		if (_dao != null)
 		{
-			_dao.log(req.purpose(), _model, reply.tokensPrompt(), reply.tokensCompletion(), cacheHit, reply.degraded(), !reply.degraded(), decision);
+			_dao.log(req.purpose(), _model, reply.tokensPrompt(), reply.tokensCompletion(), cacheHit, reply.degraded(), !reply.degraded(), decision, cacheHit ? 0 : _lastDurationMs);
 		}
 	}
 

@@ -6,6 +6,7 @@ Admin-only observability: no game state is touched.
 """
 import html
 import json
+import re
 import subprocess
 import sys
 from datetime import datetime, timedelta
@@ -30,6 +31,168 @@ def scalar(sql, default="0"):
     rows = q(sql)
     return rows[0][0] if rows else default
 
+
+_LOG_CACHE = {"mtime": None, "lines": None}
+
+def log_lines():
+    """The current boot's game log, read once per payload build."""
+    lg = ROOT / "logs" / "dev-stand" / "game-stdout.log"
+    try:
+        mtime = lg.stat().st_mtime
+        if _LOG_CACHE["mtime"] != mtime:
+            _LOG_CACHE["lines"] = lg.read_text(errors="ignore").splitlines()
+            _LOG_CACHE["mtime"] = mtime
+        return _LOG_CACHE["lines"] or []
+    except Exception:
+        return []
+
+def _log_ts(ln, now):
+    """'[D/M HH:MM:SS] ...' -> datetime (boot log == today, rotation keeps the
+    horizon short); None when unparsable."""
+    m = re.match(r"\[(\d+)/(\d+) (\d+):(\d+):(\d+)\]", ln)
+    if not m:
+        return None
+    d, mo, h, mi, s = (int(x) for x in m.groups())
+    try:
+        t = now.replace(month=mo, day=d, hour=h, minute=mi, second=s, microsecond=0)
+    except ValueError:
+        return None
+    return t if (now - t).total_seconds() < 24 * 3600 else None
+
+def _kv_tokens(body):
+    out = {}
+    for tok in body.split():
+        if "=" in tok:
+            k, v = tok.split("=", 1)
+            out[k] = v
+    return out
+
+def _pct(vals, p):
+    if not vals:
+        return None
+    vals = sorted(vals)
+    return vals[min(len(vals) - 1, int(len(vals) * p))]
+
+def features_payload():
+    """M39: per-feature gauges parsed from the minute metric lines plus
+    log-window and DB facts — the l2admin 'BotAi features' page source."""
+    now = datetime.now()
+    feats = {}
+    lines = log_lines()
+    # ---- minute gauges: the LAST line of each structured prefix wins ----
+    last = {}
+    for ln in lines:
+        for pref in ("BotAi hunts:", "BotAi states:", "BotAi goals:", "BotAi hostility:", "BotAi retreat:"):
+            if ln.find(pref) >= 0:
+                last[pref] = ln.split(pref, 1)[1]
+    def gauge(pref):
+        return {k: v for k, v in _kv_tokens(last.get(pref, "")).items()}
+    hunts = gauge("BotAi hunts:")
+    for k in list(hunts):
+        if k != "marchAvgMin":
+            hunts[k] = int(hunts[k]) if hunts[k].lstrip("-").isdigit() else hunts[k]
+    feats["hunts"] = hunts
+    for name, pref in (("states", "BotAi states:"), ("goals", "BotAi goals:"), ("hostility", "BotAi hostility:"), ("retreat", "BotAi retreat:")):
+        g = {}
+        for k, v in gauge(pref).items():
+            try:
+                g[k] = int(v)
+            except ValueError:
+                pass
+        feats[name] = g
+    # ---- log-window facts (24h unless noted) ----
+    import collections
+    hot = collections.Counter()
+    chain = collections.Counter()
+    mlife, mvic, mass_asm = [], [], []
+    geo = collections.Counter()
+    asc = fell = zerg = rehot = mercs = gk = 0
+    roster = None
+    for ln in lines:
+        t = _log_ts(ln, now)
+        if t is None:
+            continue
+        m = re.search(r"BotAi hot: reason=([A-Z_]+)", ln)
+        if m:
+            hot[m.group(1)] += 1
+        if "broke off (chain cap" in ln:
+            b = re.search(r"bot=(\S+)", ln)
+            if b:
+                chain[b.group(1)] += 1
+        if "murderer:" in ln:
+            if " ASCENDS " in ln:
+                asc += 1
+            elif " FELL after " in ln:
+                fell += 1
+                d = re.search(r"after (\d+)s and (\d+) kill", ln)
+                if d:
+                    mlife.append(int(d.group(1)))
+                    mvic.append(int(d.group(2)))
+        if "mass: battle START" in ln:
+            a = re.search(r"assembly (\d+)s", ln)
+            if a:
+                mass_asm.append(int(a.group(1)))
+        if "geo: demote" in ln:
+            geo["demote"] += 1
+        elif "geo: teleported" in ln:
+            geo["teleport"] += 1
+        elif "geo: nudge" in ln:
+            geo["nudge"] += 1
+        elif "geo: escape " in ln:
+            geo["escape"] += 1
+        if "GK-jumps" in ln:
+            gk += 1
+        if "zerg-evasion: bot=" in ln:
+            zerg += 1
+        if "keep-warm: re-hot" in ln:
+            r = re.search(r"re-hot (\d+) cooled", ln)
+            if r:
+                rehot += int(r.group(1))
+            r2 = re.search(r"roster=(\d+)", ln)
+            if r2:
+                roster = int(r2.group(1))
+        if "merc: contract #" in ln:
+            mercs += 1
+    feats["window"] = {
+        "hotByReason": dict(hot.most_common()),
+        "chainTop": chain.most_common(5),
+        "murderers": {"ascends": asc, "fell": fell, "active": len(payload_murderer_active()), "lifeP50": _pct(mlife, .5), "lifeP90": _pct(mlife, .9), "victimsP50": _pct(mvic, .5)},
+        "mass": {"starts": len(mass_asm), "assemblyP50": _pct(mass_asm, .5)},
+        "geo": {**dict(geo), "gk": gk},
+        "zergHolds": zerg,
+        "keepwarm": {"rehot": rehot, "roster": roster},
+        "mercs": mercs,
+    }
+    # ---- DB facts ----
+    lat = [int(r[0]) for r in q("SELECT duration_ms FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND duration_ms > 0 AND cache_hit=0")]
+    feats["llm"] = {"lat50": _pct(lat, .5), "lat95": _pct(lat, .95), "calls": int(scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR)") or 0)}
+    cf = {r[0]: int(r[1]) for r in q("SELECT verdict, COUNT(*) FROM council_decision WHERE created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR) GROUP BY verdict")}
+    feats["council"] = cf
+    # ---- events journal: anchor occupancy + ambush conversions (2h) ----
+    occ = collections.Counter()
+    amb = 0
+    try:
+        cutoff = now.timestamp() * 1000 - 2 * 3600 * 1000
+        ej = SERVER / "dist" / "game" / "log" / "BotAi-events.jsonl"
+        for ln2 in ej.read_text(errors="ignore").strip().splitlines()[-60000:]:
+            try:
+                e = json.loads(ln2)
+            except Exception:
+                continue
+            if e.get("ts", 0) < cutoff:
+                continue
+            if e.get("type") == "ZONE_ENTER" and e.get("note"):
+                occ[e["note"]] += 1
+            elif e.get("type") == "AMBUSH_STARTED":
+                amb += 1
+    except Exception:
+        pass
+    feats["anchors"] = occ.most_common(8)
+    feats["ambushStarted2h"] = amb
+    return feats
+
+def payload_murderer_active():
+    return murderers_from_log()
 
 def murderers_from_log():
     """M35 (owner request): active murderers from the current game log.
@@ -344,6 +507,11 @@ def build_payload():
     # M35: murderer rampages live in the bot card (owner request)
     payload["murderers"] = murderers_from_log()
     payload["bossNames"] = boss_names
+    # M39: per-feature structured gauges (l2admin "BotAi features" page)
+    try:
+        payload["features"] = features_payload()
+    except Exception as e:
+        payload["features"] = {"error": str(e)}
     # ---- Wi 5.7 behavior analytics (owner request): everything below is
     # computed from the journals the server already writes — no new probes.
     try:

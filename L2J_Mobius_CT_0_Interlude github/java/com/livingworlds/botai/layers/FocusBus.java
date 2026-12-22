@@ -13,6 +13,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public final class FocusBus
 {
+	/** M39: claim denials (§12.4 overkill guard) — the l2admin feature gauge. */
+	public static final java.util.concurrent.atomic.AtomicLong DENIED = new java.util.concurrent.atomic.AtomicLong();
 	/** One published focus: who leads, what to burn, until when. */
 	public record Focus(long leaderId, long targetObjectId, long expiresAtMs)
 	{
@@ -51,9 +53,13 @@ public final class FocusBus
 		{
 			claims.removeIf(c -> c.botId() == botId); // refresh own slot
 		}
-		else if (claims.size() >= limit)
+		else
 		{
-			return false;
+			if (claims.size() >= limit)
+			{
+				DENIED.incrementAndGet(); // M39
+				return false;
+			}
 		}
 		claims.add(new Claim(botId, now + ttlMs));
 		return true;

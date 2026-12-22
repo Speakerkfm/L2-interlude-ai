@@ -212,6 +212,10 @@ public class BotAiConfig
 	 * position is skipped for hunt assignment this window (Carnamakos camps
 	 * inside the cruma contest zerg and grinds hunt parties down). */
 	public static int RB_ZERG_PARTIES = 5;
+	/** M38: an anchor with this many kills in the last 10 minutes is a
+	 * grinder — cold hot-wakes skip bots parked there (cruma zerg ate 37
+	 * of 50 window kills while KPI_TOPUP kept delivering fresh bots). */
+	public static int HOT_WAKE_GRINDER_KILLS = 6;
 	/** M37: a hunt that never engaged expires after this many minutes
 	 * (the march window — GK legs plus a 53k-unit epic walk fit inside). */
 	public static int RB_HUNT_ENGAGE_DEADLINE_MIN = 30;
@@ -478,6 +482,7 @@ public class BotAiConfig
 		RB_ZERG_PARTIES = r.getInt("rbZergParties", RB_ZERG_PARTIES);
 		RB_HUNT_ENGAGE_DEADLINE_MIN = r.getInt("rbHuntEngageDeadlineMin", RB_HUNT_ENGAGE_DEADLINE_MIN);
 		RB_HUNT_TOTAL_CAP_MIN = r.getInt("rbHuntTotalCapMin", RB_HUNT_TOTAL_CAP_MIN);
+		HOT_WAKE_GRINDER_KILLS = r.getInt("hotWakeGrinderKills", HOT_WAKE_GRINDER_KILLS);
 		MURDERER_ENABLED = r.getBoolean("murdererEnabled", MURDERER_ENABLED);
 		CONTEST_WITHDRAW_BENCH_MIN = r.getInt("contestWithdrawBenchMin", CONTEST_WITHDRAW_BENCH_MIN);
 		CONTEST_WITHDRAW_BENCH_STRIKES = r.getInt("contestWithdrawBenchStrikes", CONTEST_WITHDRAW_BENCH_STRIKES);

@@ -130,6 +130,66 @@ public final class BotAiBootstrap
 	private static java.nio.file.Path _geoLearnedFile;
 	private static com.livingworlds.botai.director.HotTriggers _hotTriggers;
 	private static volatile int _lastIncidentsPerHour;
+	/** M38: real PvP rate — timestamps of every bot-vs-bot kill. The KPI used
+	 * to count vendetta-only SKIRMISH war_events (0 forever on this world)
+	 * while 42 real kills rolled in 15 minutes, so KPI_TOPUP starved at a
+	 * 33x-lie and force-fed cold bots into the cruma grinder. */
+	private static final java.util.Deque<Long> _pvpKillMs = new java.util.concurrent.ConcurrentLinkedDeque<>();
+	/** M38: per-anchor kill timestamps (capped) — the grinder filter for hot wakes. */
+	private static final java.util.Map<String, java.util.Deque<Long>> _anchorKillMs = new java.util.concurrent.ConcurrentHashMap<>();
+	// ---- M39: feature observability — the structured gauges l2admin renders ----
+	/** Current FSM-state histogram over live adapters (released on detach). */
+	private static final java.util.Map<CombatState, java.util.concurrent.atomic.AtomicInteger> _fsmStates = new java.util.concurrent.ConcurrentHashMap<>();
+	/** Current goal histogram over live adapters. */
+	private static final java.util.Map<com.livingworlds.botai.mind.Goal, java.util.concurrent.atomic.AtomicInteger> _goalNow = new java.util.concurrent.ConcurrentHashMap<>();
+	/** Cumulative hostility reasons of PICKED targets (what actually drives PvP). */
+	private static final java.util.Map<HostilityReason, java.util.concurrent.atomic.AtomicLong> _hostPicked = new java.util.concurrent.ConcurrentHashMap<>();
+	/** FSM oscillation counter: a transition straight back to the pre-previous state. */
+	private static final java.util.concurrent.atomic.AtomicLong _oscCount = new java.util.concurrent.atomic.AtomicLong();
+	/** Retreat entries by trigger source (first-true of hp/leader/outnumbered). */
+	private static final java.util.concurrent.atomic.AtomicLong _retreatHp = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _retreatLeader = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _retreatOutnumbered = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _chainCaps = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _ambushRolls = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _ambushFired = new java.util.concurrent.atomic.AtomicLong();
+	/** Hunt funnel (cumulative since boot) + assign→engage march accumulator. */
+	private static final java.util.concurrent.atomic.AtomicLong _hfAssigned = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _hfEngaged = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _hfKilled = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _hfClosed = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _hfWiped = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _hfExpiredIdle = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _hfExpiredStale = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _hfDropped = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _hfMigrated = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _hfMarchMs = new java.util.concurrent.atomic.AtomicLong();
+	private static final java.util.concurrent.atomic.AtomicLong _hfMarchN = new java.util.concurrent.atomic.AtomicLong();
+
+	private static void gaugeInc(java.util.Map<?, java.util.concurrent.atomic.AtomicInteger> map, Object key)
+	{
+		@SuppressWarnings("unchecked")
+		final java.util.Map<Object, java.util.concurrent.atomic.AtomicInteger> m = (java.util.Map<Object, java.util.concurrent.atomic.AtomicInteger>) map;
+		m.computeIfAbsent(key, k -> new java.util.concurrent.atomic.AtomicInteger()).incrementAndGet();
+	}
+
+	private static void gaugeDec(java.util.Map<?, java.util.concurrent.atomic.AtomicInteger> map, Object key)
+	{
+		@SuppressWarnings("unchecked")
+		final java.util.Map<Object, java.util.concurrent.atomic.AtomicInteger> m = (java.util.Map<Object, java.util.concurrent.atomic.AtomicInteger>) map;
+		final java.util.concurrent.atomic.AtomicInteger n = m.get(key);
+		if (n != null)
+		{
+			n.decrementAndGet();
+		}
+	}
+
+	private static void counterInc(java.util.Map<?, java.util.concurrent.atomic.AtomicLong> map, Object key)
+	{
+		@SuppressWarnings("unchecked")
+		final java.util.Map<Object, java.util.concurrent.atomic.AtomicLong> m = (java.util.Map<Object, java.util.concurrent.atomic.AtomicLong>) map;
+		m.computeIfAbsent(key, k -> new java.util.concurrent.atomic.AtomicLong()).incrementAndGet();
+	}
 	static
 	{
 		// CSV companion of zone-anchors.json (generated by scripts/extract-anchors.py):
@@ -332,6 +392,50 @@ public final class BotAiBootstrap
 				}
 			}
 			LOGGER.info(metrics.toString());
+			// M39: structured feature gauges — parsed by gen-dashboard into the
+			// l2admin "BotAi features" page. Gauges = current, counters = since boot.
+			final StringBuilder hunts = new StringBuilder("BotAi hunts: active=" + _hunts.size() + "/" + BotAiConfig.RB_HUNT_MAX_CONCURRENT);
+			hunts.append(" assigned=").append(_hfAssigned.get()).append(" engaged=").append(_hfEngaged.get());
+			hunts.append(" killed=").append(_hfKilled.get()).append(" closed=").append(_hfClosed.get());
+			hunts.append(" expiredIdle=").append(_hfExpiredIdle.get()).append(" expiredStale=").append(_hfExpiredStale.get());
+			hunts.append(" wiped=").append(_hfWiped.get()).append(" dropped=").append(_hfDropped.get()).append(" migrated=").append(_hfMigrated.get());
+			hunts.append(" marchAvgMin=").append(_hfMarchN.get() == 0 ? "-" : String.format(java.util.Locale.ROOT, "%.1f", _hfMarchMs.get() / 60000.0 / _hfMarchN.get()));
+			LOGGER.info(hunts.toString());
+			final StringBuilder states = new StringBuilder("BotAi states:");
+			for (CombatState s : CombatState.values())
+			{
+				final java.util.concurrent.atomic.AtomicInteger n = _fsmStates.get(s);
+				if ((n != null) && (n.get() > 0))
+				{
+					states.append(' ').append(s.name()).append('=').append(n.get());
+				}
+			}
+			states.append(" osc=").append(_oscCount.get());
+			LOGGER.info(states.toString());
+			final StringBuilder goals = new StringBuilder("BotAi goals:");
+			for (com.livingworlds.botai.mind.Goal g : com.livingworlds.botai.mind.Goal.values())
+			{
+				final java.util.concurrent.atomic.AtomicInteger n = _goalNow.get(g);
+				if ((n != null) && (n.get() > 0))
+				{
+					goals.append(' ').append(g.name()).append('=').append(n.get());
+				}
+			}
+			goals.append(" focusDenied=").append(com.livingworlds.botai.layers.FocusBus.DENIED.get());
+			goals.append(" chainCaps=").append(_chainCaps.get());
+			goals.append(" ambushRolls=").append(_ambushRolls.get()).append(" ambushFired=").append(_ambushFired.get());
+			LOGGER.info(goals.toString());
+			final StringBuilder host = new StringBuilder("BotAi hostility:");
+			for (HostilityReason r : HostilityReason.values())
+			{
+				final java.util.concurrent.atomic.AtomicLong n = _hostPicked.get(r);
+				if ((n != null) && (n.get() > 0))
+				{
+					host.append(' ').append(r.name()).append('=').append(n.get());
+				}
+			}
+			LOGGER.info(host.toString());
+			LOGGER.info("BotAi retreat: hp=" + _retreatHp.get() + " leader=" + _retreatLeader.get() + " outnumbered=" + _retreatOutnumbered.get());
 			flushEventJournal();
 			flushCombatJournal();
 			keepWarmTick();
@@ -701,8 +805,14 @@ public final class BotAiBootstrap
 							final int tb = hp.getTarget().getId();
 							if ((tb == hunt.bossId()) && (LivingBotAdapter.partyKeyOf(hp, he.getKey()) == pk))
 							{
-								_rbEngaged.add(pk);
-								final String engLeader = partyLeaderOf(pk);
+							_rbEngaged.add(pk);
+							_hfEngaged.incrementAndGet(); // M39
+							if (hunt.assignedAt() > 0)
+							{
+								_hfMarchMs.addAndGet(System.currentTimeMillis() - hunt.assignedAt());
+								_hfMarchN.incrementAndGet();
+							}
+							final String engLeader = partyLeaderOf(pk);
 								_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-engage" : "rb-engage") + (engLeader == null ? "" : " by " + engLeader));
 								LOGGER.info("BotAi " + (hunt.epic() ? "epic-engage" : "rb-engage") + ": party=" + pk + " fights " + hunt.name());
 								break;
@@ -813,10 +923,12 @@ public final class BotAiBootstrap
 						{
 							huntMigrations.add(new Object[] { mig, hunt });
 							_rbEngaged.remove(a.getKey());
+							_hfMigrated.incrementAndGet(); // M39
 							LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " dissolved, hunt migrated to party=" + mig + " (" + hunt.anchorKey() + ")");
 						}
 						else
 						{
+							_hfDropped.incrementAndGet(); // M39
 							it.remove();
 							_rbEngaged.remove(a.getKey());
 							// M19: hunt over — members may go engine-cold again.
@@ -826,12 +938,14 @@ public final class BotAiBootstrap
 						break;
 					case CLOSE_NO_CREDIT:
 						it.remove();
+						_hfClosed.incrementAndGet(); // M39
 						_rbEngaged.remove(a.getKey());
 						// M19: hunt over — members may go engine-cold again.
 						pinHuntMembers(hunt.members(), false);
 						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " closed, boss slain elsewhere (" + hunt.anchorKey() + ")");
 						break;
 					case CREDIT_KILL:
+						_hfKilled.incrementAndGet(); // M39
 						if (_warEvents != null)
 						{
 							final String killLeader = partyLeaderOf(a.getKey());
@@ -845,6 +959,7 @@ public final class BotAiBootstrap
 						pinHuntMembers(hunt.members(), false);
 						break;
 					case WIPE_BENCH:
+						_hfWiped.incrementAndGet(); // M39
 						if (_warEvents != null)
 						{
 							final String wipeLeader = partyLeaderOf(a.getKey());
@@ -859,6 +974,7 @@ public final class BotAiBootstrap
 						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " wiped on " + hunt.anchorKey() + ", benched 1h");
 						break;
 					case EXPIRE_IDLE:
+						_hfExpiredIdle.incrementAndGet(); // M39
 						if (_warEvents != null)
 						{
 							_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-expire" : "rb-expire") + " idle");
@@ -872,6 +988,7 @@ public final class BotAiBootstrap
 						LOGGER.info("BotAi rb-hunt: party=" + a.getKey() + " never reached " + hunt.anchorKey() + " within " + BotAiConfig.RB_HUNT_ENGAGE_DEADLINE_MIN + "min — hunt expired, boss benched 10min");
 						break;
 					case EXPIRE_STALE:
+						_hfExpiredStale.incrementAndGet(); // M39
 						if (_warEvents != null)
 						{
 							_warEvents.record(hunt.epic() ? "EPIC" : "RAID_BOSS", null, null, null, null, 2, hunt.name(), (hunt.epic() ? "epic-expire" : "rb-expire") + " stale");
@@ -1035,6 +1152,7 @@ public final class BotAiBootstrap
 					// must survive by identity, not by key.
 					final java.util.Set<Long> snapshot = liveMembers.get(pk);
 					_hunts.put(pk, new Hunt(bossId, key, name, level, target.x(), target.y(), target.z(), epic, snapshot == null ? java.util.Set.of() : java.util.Set.copyOf(snapshot), now));
+					_hfAssigned.incrementAndGet(); // M39
 					// M19: marchers stay engine-hot for the whole hunt.
 					pinHuntMembers(snapshot, true);
 					concurrent++;
@@ -1667,15 +1785,24 @@ public final class BotAiBootstrap
 		{
 			hot.add(p.getName());
 		}
+		final long nowMs = System.currentTimeMillis();
 		if (BotAiConfig.EVENT_LOG_ENABLED)
 		{
 			try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
 				java.sql.Statement st = c.createStatement();
-				java.sql.ResultSet rs = st.executeQuery("SELECT name FROM living_population_bots WHERE activity='hunting' AND level >= 45 ORDER BY id LIMIT " + (limit * 3)))
+				java.sql.ResultSet rs = st.executeQuery("SELECT name, zone FROM living_population_bots WHERE activity='hunting' AND level >= 45 ORDER BY id LIMIT " + (limit * 4)))
 			{
 				while (rs.next() && (names.size() < limit))
 				{
 					final String n = rs.getString(1);
+					// M38: a cold bot parked on a grinder anchor (cruma zerg ate
+					// 37 of 50 window kills) wakes into the same meat grinder —
+					// skip it, the next candidate gets the slot instead.
+					final String zone = rs.getString(2);
+					if ((zone != null) && grinderAnchor(zone, nowMs))
+					{
+						continue;
+					}
 					if (!hot.contains(n))
 					{
 						names.add(n);
@@ -1757,6 +1884,61 @@ public final class BotAiBootstrap
 		}
 	}
 
+	/** M38: one bot-vs-bot kill — feeds the KPI rate and the grinder map. */
+	private static void recordKillForKpi(String anchor)
+	{
+		final long now = System.currentTimeMillis();
+		_pvpKillMs.addLast(Long.valueOf(now));
+		// hard cap: a runaway world must not grow the window unbounded between
+		// director cycles (prune-on-read below keeps it exact anyway)
+		while (_pvpKillMs.size() > 10_000)
+		{
+			_pvpKillMs.pollFirst();
+		}
+		final java.util.Deque<Long> anchorKills = _anchorKillMs.computeIfAbsent(anchor, k -> new java.util.concurrent.ConcurrentLinkedDeque<>());
+		anchorKills.addLast(Long.valueOf(now));
+		while (anchorKills.size() > 64)
+		{
+			anchorKills.pollFirst();
+		}
+	}
+
+	/** M38: real PvP incidents per the last hour — what actually happened in
+	 * the world, not what a vendetta-only event table admits to. */
+	private static int pvpIncidentsPerHour(long nowMs)
+	{
+		int n = 0;
+		for (java.util.Iterator<Long> it = _pvpKillMs.iterator(); it.hasNext();)
+		{
+			final Long ts = it.next();
+			if ((ts != null) && (ts.longValue() > nowMs - 3_600_000L))
+			{
+				n++;
+			}
+		}
+		return n;
+	}
+
+	/** M38: an anchor currently grinding bots (recent kill density) — hot
+	 * wakes must not deliver cold bots straight into a meat grinder. */
+	private static boolean grinderAnchor(String anchor, long nowMs)
+	{
+		final java.util.Deque<Long> kills = _anchorKillMs.get(anchor);
+		if (kills == null)
+		{
+			return false;
+		}
+		int recent = 0;
+		for (Long ts : kills)
+		{
+			if ((ts != null) && (ts.longValue() > nowMs - 600_000L))
+			{
+				recent++;
+			}
+		}
+		return recent >= BotAiConfig.HOT_WAKE_GRINDER_KILLS;
+	}
+
 	/** Wi 5.1: L4 world director cycle - metrics snapshot, anti-snowball, swing events (§10). */
 	private static void directorTick()
 	{
@@ -1766,7 +1948,7 @@ public final class BotAiBootstrap
 			{
 				_director = new com.livingworlds.botai.director.WorldDirector(BotAiConfig.GINI_ALERT, BotAiConfig.EVENTS_MAX_CONCURRENT);
 			}
-			int incidents = 0, pk = 0, mass = 0, wars = 0;
+			int pk = 0, mass = 0, wars = 0;
 			if (BotAiConfig.EVENT_LOG_ENABLED)
 			{
 				try (java.sql.Connection c = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
@@ -1778,11 +1960,7 @@ public final class BotAiBootstrap
 						{
 							final String t = rs.getString(1);
 							final int n = rs.getInt(2);
-							if ("SKIRMISH".equals(t) || "AMBUSH".equals(t))
-							{
-								incidents += n;
-							}
-							else if ("PK".equals(t))
+							if ("PK".equals(t))
 							{
 								pk += n;
 							}
@@ -1802,11 +1980,17 @@ public final class BotAiBootstrap
 					}
 				}
 			}
-			// clan power vector: hot member counts via the deterministic stand map
+			// M38: clan power vector from the REAL clans (the stand map saw one
+			// flat clan on this world — gini 0.00 with 27 living clans, the
+			// anti-snowball fully blind). Clanless bots carry no clan power.
 			final java.util.Map<Integer, Integer> counts = new java.util.TreeMap<>();
 			for (Map.Entry<Long, Player> e : hotBots().entrySet())
 			{
-				counts.merge(standClanOf(botIdOf(e.getValue())), 1, Integer::sum);
+				final Player p = e.getValue();
+				if ((p != null) && (p.getClanId() > 0))
+				{
+					counts.merge(Integer.valueOf(p.getClanId()), 1, Integer::sum);
+				}
 			}
 			final double[] power = new double[counts.size()];
 			int pi = 0;
@@ -1836,8 +2020,16 @@ public final class BotAiBootstrap
 				}
 			}
 			_econM0 = m0;
-			final com.livingworlds.botai.director.WorldMetrics.Snapshot snap = new com.livingworlds.botai.director.WorldMetrics.Snapshot(com.livingworlds.botai.director.WorldMetrics.gini(power), power, incidents / 24, incidents / 48, pk, mass, wars, 0, hotBots().size() / 100.0);
-			_lastIncidentsPerHour = incidents / 24;
+			// M38: the incident rate is the real kill count of the last hour
+			// (pruned in passing; deque stays exact between cycles).
+			final long nowMs = System.currentTimeMillis();
+			while ((_pvpKillMs.peekFirst() != null) && (_pvpKillMs.peekFirst().longValue() <= nowMs - 3_600_000L))
+			{
+				_pvpKillMs.pollFirst();
+			}
+			final int incidents1h = pvpIncidentsPerHour(nowMs);
+			final com.livingworlds.botai.director.WorldMetrics.Snapshot snap = new com.livingworlds.botai.director.WorldMetrics.Snapshot(com.livingworlds.botai.director.WorldMetrics.gini(power), power, incidents1h, incidents1h, pk, mass, wars, 0, hotBots().size() / 100.0);
+			_lastIncidentsPerHour = incidents1h;
 			LOGGER.info("BotAi director: gini=" + String.format("%.2f", snap.gini) + " clans=" + power.length + " inc/h=" + snap.incidentsPerHour + " mass24=" + snap.massBattles24h + " wars=" + snap.activeWars);
 			appendDirectorJournal(snap);
 			for (com.livingworlds.botai.director.WorldDirector.Action a : _director.decide(snap))
@@ -2165,6 +2357,44 @@ public final class BotAiBootstrap
 		private BotProfile _profile;
 		/** Wi 2.6: current §4.4 goal and the farm anchor picked for the level. */
 		private com.livingworlds.botai.mind.Goal _goal = com.livingworlds.botai.mind.Goal.FARM_SPOT;
+		/** M39: gauge bookkeeping for the FSM-state and goal histograms. */
+		private CombatState _stateGauge;
+		private CombatState _statePrevPrev;
+		private com.livingworlds.botai.mind.Goal _goalGauge;
+
+		private void holdState(CombatState s)
+		{
+			if (_stateGauge != null)
+			{
+				gaugeDec(_fsmStates, _stateGauge);
+			}
+			_stateGauge = s;
+			gaugeInc(_fsmStates, s);
+		}
+
+		private void releaseGauges()
+		{
+			if (_stateGauge != null)
+			{
+				gaugeDec(_fsmStates, _stateGauge);
+				_stateGauge = null;
+			}
+			if (_goalGauge != null)
+			{
+				gaugeDec(_goalNow, _goalGauge);
+				_goalGauge = null;
+			}
+		}
+
+		private void retuneGoal(com.livingworlds.botai.mind.Goal g)
+		{
+			if (_goalGauge != null)
+			{
+				gaugeDec(_goalNow, _goalGauge);
+			}
+			_goalGauge = g;
+			gaugeInc(_goalNow, g);
+		}
 		private boolean _goalPublished;
 		private long _goalChangedMs;
 		private long _travelLoggedMs;
@@ -2361,6 +2591,7 @@ public final class BotAiBootstrap
 			}
 			if (BotAiConfig.SELF_TEST || !player.isOnline())
 			{
+				releaseGauges(); // M39: a detached bot must not haunt the histograms
 				return; // selftest owns the FSM evidence; Wi 1.1 proved scheduling alone
 			}
 			final long now = System.currentTimeMillis();
@@ -2383,6 +2614,13 @@ public final class BotAiBootstrap
 			final L0CombatFsm.Transition t = _l0.step(_id, buildStimulus(player));
 			if (t.state() != _lastState)
 			{
+				// M39: state gauge + oscillation (A -> B -> A within two ticks)
+				holdState(t.state());
+				if ((_statePrevPrev == t.state()) && (_lastState != null))
+				{
+					_oscCount.incrementAndGet();
+				}
+				_statePrevPrev = _lastState;
 				// M35: the rampage ends exactly here — the murderer's death
 				// zeroes karma on the spot and returns the bot to the normal
 				// target rotation.
@@ -2591,6 +2829,7 @@ public final class BotAiBootstrap
 			final int advantage = (mine != null ? mine.getMemberCount() : 1) - 1; // unknown enemy size: assume parity
 			final int grudge = _grudges == null ? 0 : _grudges.openSeverityFor(self.getObjectId(), other.getObjectId());
 			final long window = System.currentTimeMillis() / 60_000L;
+			_ambushRolls.incrementAndGet(); // M39: the funnel's mouth
 			if (com.livingworlds.botai.mind.AmbushRoll.triggers(aggression, advantage, risk, grudge, myLevel, theirLevel, tierGap, window + (_id & 0xFFFF)))
 			{
 				// 48h-soak follow-up: publishing the classification itself
@@ -2599,6 +2838,7 @@ public final class BotAiBootstrap
 				// few zones). The journal gets the ambush only when it converts
 				// into a pursuit (see PURSUE_START below); the classification
 				// stays what it is — a scoring input.
+				_ambushFired.incrementAndGet(); // M39
 				return HostilityReason.AMBUSH;
 			}
 			return HostilityReason.NONE;
@@ -2667,6 +2907,7 @@ public final class BotAiBootstrap
 					_pursuing = false;
 					_pursuitLogged = false;
 					_pursuitCooldownUntilMs = nowMs + BotAiConfig.PURSUIT_COOLDOWN_MS;
+					_chainCaps.incrementAndGet(); // M39
 					LOGGER.info("BotAi pursue: bot=" + player.getName() + " target=" + capTarget + " broke off (chain cap " + (BotAiConfig.PURSUIT_CHAIN_MAX_MS / 1000) + "s, cooldown " + (BotAiConfig.PURSUIT_COOLDOWN_MS / 1000) + "s)");
 					event(com.livingworlds.botai.events.BotEventType.PURSUE_BREAK, capTarget > 0 ? capTarget : 0);
 					_intendedTargetId = 0;
@@ -2731,6 +2972,10 @@ public final class BotAiBootstrap
 			_focusAdopted = false;
 			// M28: during the post-break cooldown the bot acquires no new
 			// hostile — the goal layer finally gets a turn (farming, travel).
+				if ((ownBest != null) && (_murderer || (System.currentTimeMillis() >= _pursuitCooldownUntilMs)))
+				{
+					counterInc(_hostPicked, ownBest.hostility()); // M39: what actually drives PvP
+				}
 			_intendedTargetId = ((ownBest != null) && (_murderer || (System.currentTimeMillis() >= _pursuitCooldownUntilMs))) ? ownBest.targetId() : 0;
 			final long partyKey = partyKeyOf(player, _id);
 			if (partyKey == 0)
@@ -2949,6 +3194,19 @@ public final class BotAiBootstrap
 			}
 			else if (members > 0)
 			{
+				// M39: which source pushed the party over the edge (first-true)
+				if ((hpSum / members) < BotAiConfig.RETREAT_HP_PCT)
+				{
+					_retreatHp.incrementAndGet();
+				}
+				else if (!leaderAlive)
+				{
+					_retreatLeader.incrementAndGet();
+				}
+				else
+				{
+					_retreatOutnumbered.incrementAndGet();
+				}
 				b.retreatSignal(RetreatSignal.shouldRetreat(hpSum / members, leaderAlive, alive, _lastEnemyCount));
 			}
 			return b.build();
@@ -3086,6 +3344,7 @@ public final class BotAiBootstrap
 				{
 					_rbEngaged.remove(key);
 					_hunts.put(mig, hunt);
+					_hfMigrated.incrementAndGet(); // M39
 					// M19: the new carrier's members stay engine-hot.
 					pinHuntMembers(hunt.members(), true);
 					LOGGER.info("BotAi rb-hunt: party=" + key + " thinned, hunt eagerly migrated to party=" + mig + " (" + hunt.anchorKey() + ")");
@@ -3163,6 +3422,7 @@ public final class BotAiBootstrap
 				if ((next != _goal) || !_goalPublished)
 				{
 					_goal = next;
+					retuneGoal(next);
 					_goalPublished = true;
 					_goalChangedMs = now;
 					_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, next.ordinal()));
@@ -3183,6 +3443,7 @@ public final class BotAiBootstrap
 				if (_goal != huntGoal)
 				{
 					_goal = huntGoal;
+					retuneGoal(huntGoal);
 					_goalPublished = true;
 					_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, _goal.ordinal()));
 				}
@@ -3423,6 +3684,7 @@ public final class BotAiBootstrap
 				if (_goal != com.livingworlds.botai.mind.Goal.CONTEST_SPOT)
 				{
 					_goal = com.livingworlds.botai.mind.Goal.CONTEST_SPOT;
+					retuneGoal(_goal);
 					_goalPublished = true;
 					_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, _goal.ordinal()));
 				}
@@ -4324,6 +4586,8 @@ public final class BotAiBootstrap
 						// meta carries the victim's flag state for the kill
 						// counters: 1 = innocent victim (a PK), 0 = flagged/karma fight
 						event(com.livingworlds.botai.events.BotEventType.KILL, target.getObjectId(), (target.getPvpFlag() == 0 && target.getKarma() <= 0) ? 1 : 0);
+						// M38: this kill IS the incident the director must see.
+						recordKillForKpi(_anchor == null ? "field" : _anchor.name());
 						// Wi 3.4: write the grudge HERE — the FSM DEATH events
 						// carry targetId=0 and GrudgeService rightly drops them,
 						// so the runtime pipeline never recorded anything.
