@@ -36,6 +36,11 @@ import static com.livingworlds.botai.kernel.BotAiBootstrap.*;
 final class LivingBotAdapter implements BotHandle
 {
 	private final long _id;
+
+	/** R3: the boss-march watchdog (mind) - progress, stalls, GK cadence, full legs. */
+	private final com.livingworlds.botai.mind.HuntMarch _march = new com.livingworlds.botai.mind.HuntMarch();
+	/** R3: the anchor-travel safety state machine (mind) - stuck strikes, repick window, storms, escape credit. */
+	private final com.livingworlds.botai.mind.AnchorTravel _travel = new com.livingworlds.botai.mind.AnchorTravel();
 	/** Wi 2.1: deterministic personality; consumed by Wi 2.2 thresholds. */
 	private BotProfile _profile;
 	/** Wi 2.6: current §4.4 goal and the farm anchor picked for the level. */
@@ -84,9 +89,6 @@ final class LivingBotAdapter implements BotHandle
 	private long _goalChangedMs;
 	private long _travelLoggedMs;
 	/** Wi 2.9: stuck detection while traveling. */
-	private long _travelCheckMs;
-	private int[] _lastTravelPos;
-	private int _stuckStrikes;
 	private long _lastMoveToMs;
 	/** Wi 4.10: last GK-jump (anti-cycle cooldown). */
 	private long _lastGkMs;
@@ -103,16 +105,11 @@ final class LivingBotAdapter implements BotHandle
 	private long _soloPressureMs;
 	private long _lastSoloPressureLogMs;
 	/** Wi 5.6 s2: pending micro-escape awaiting its freed-confirmation. */
-	private int[] _lastEscVec;
-	private long _lastEscAt;
-	private int _lastEscX;
-	private int _lastEscY;
 	/** D5 (Ashel ping-pong): personal anchor bans carry a 60s TTL — the old
 	 * Set was cleared by the relaxation ladder after one pass, so a bot with
 	 * two viable anchors flipped A<->B every 2s (104 fail-repicks / 3 min). */
 	private final java.util.Map<String, Long> _badAnchorsUntil = new java.util.concurrent.ConcurrentHashMap<>();
 	/** D5: fail-repick cooldown — a fresh repick gets its walk window. */
-	private long _failRepickMs;
 	/** M28: no new hostile acquisition right after a pursuit break-off —
 	 * the FSM must fall back to IDLE/PATROL so the goal layer (farming)
 	 * gets its turn instead of an endless chase chain (Ithor: 13 pursuits,
@@ -125,8 +122,6 @@ final class LivingBotAdapter implements BotHandle
 	private long _pursuitChainStartMs;
 	/** M30: three stuck-repicks within 10 minutes escalate to a direct
 	 * arrival instead of feeding the ladder (Broilyr: 6 repicks / 15 min). */
-	private long _stuckStormStartMs;
-	private int _stuckStormCount;
 	/** M35 (owner request): karma after a PK makes a murderer — the only
 	 * goal is clearing the location of foreign players; nothing overrides
 	 * it and only the murderer's own death ends it (karma -> 0). */
@@ -136,18 +131,10 @@ final class LivingBotAdapter implements BotHandle
 	private long _murderAscendMs;
 	private int _murderKills;
 	/** M10: hunt-travel watchdog — check cadence, last pos, stall strikes, GK cooldown. */
-	private long _huntTravelCheckMs;
-	private int[] _lastHuntTravelPos;
-	private int _huntStallStrikes;
-	private long _lastHuntGkMs;
 	/** M21: hunt cell the engine's full-leg MOVE_TO was last issued for. */
-	private int[] _lastFullLeg;
 	/** M22a: when the full-leg intention was last issued (throttle). */
-	private long _lastFullLegMs;
 	/** M25: best (smallest) distance-to-boss seen for the current hunt and
 	 * when it was last improved — the orbit detector's memory. */
-	private int _bestRbDist = Integer.MAX_VALUE;
-	private long _bestRbDistMs;
 
 	private boolean anchorBad(String anchor, long nowMs)
 	{
@@ -1109,54 +1096,10 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		}
 		final boolean peaceful = (t.state() == CombatState.IDLE) || (t.state() == CombatState.PATROL);
 		final long now = System.currentTimeMillis();
-		// Owner 2026-12-18: a globally benched anchor disperses its crowd —
-		// standing on it forever is how the benched spot kept its queue.
-		if (peaceful && (_anchor != null) && isBenched(_anchor.name()) && (now >= _evictNextMs))
+		if (peaceful)
 		{
-			_evictNextMs = now + 60_000L;
-			final String benchedName = _anchor.name();
-			if (repickAnchor(player, benchedName, false))
-			{
-				LOGGER.info("BotAi travel: bot=" + player.getName() + " evicted from benched " + benchedName + ", re-picked " + _anchor.name());
-			}
-		}
-		if (peaceful && com.livingworlds.botai.mind.GoapLite.reevalDue(_goalChangedMs, now))
-		{
-			final com.livingworlds.botai.mind.Goal next = com.livingworlds.botai.mind.GoapLite.pickGoal(new com.livingworlds.botai.mind.GoalFacts(1.0, 0, 0, 0, pct(player.getCurrentHp(), player.getMaxHp()), 0, _profile == null ? 0.5 : _profile.aggression(), (_bestTarget != null) ? 1.0 : 0.0, anchorDistance(player) / 10));
-			if ((next == com.livingworlds.botai.mind.Goal.FARM_SPOT) && !_anchors.isEmpty())
-			{
-				// §9.8: occupancy-aware re-choice; own party excluded
-				final var occ = _presence == null ? java.util.Map.<String, Integer>of() : _presence.snapshot(now).occupancyExcept(partyKeyOf(player, _id));
-				// 48h-soak fix: this layer ignored the travel layer's
-				// bad/benched anchors and re-picked the unreachable spot
-				// on every reeval — a pathfinding loop (GeoNode churn).
-				java.util.List<com.livingworlds.botai.mind.Anchor> usable = _anchors;
-				if (!_badAnchorsUntil.isEmpty() || !ANCHOR_STRIKES.isEmpty())
-				{
-					usable = new java.util.ArrayList<>();
-					for (com.livingworlds.botai.mind.Anchor a : _anchors)
-					{
-						if (!anchorBad(a.name(), now) && !isBenched(a.name()))
-						{
-							usable.add(a);
-						}
-					}
-				}
-				final var candidate = usable.isEmpty() ? null : com.livingworlds.botai.mind.SpotPicker.pick(usable, player.getLevel(), occ, player.getX(), player.getY(), player.getZ());
-				if ((candidate != null) && (_anchor == null || !candidate.name().equals(_anchor.name())))
-				{
-					_anchor = candidate;
-					LOGGER.info("BotAi goal: bot=" + player.getName() + " re-picks anchor " + candidate.name() + " (occupancy " + occ.getOrDefault(candidate.name(), 0) + ")");
-				}
-			}
-			if ((next != _goal) || !_goalPublished)
-			{
-				_goal = next;
-				retuneGoal(next);
-				_goalPublished = true;
-				_goalChangedMs = now;
-				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, next.ordinal()));
-			}
+			evictBenched(player, now);
+			goalReeval(player, now);
 		}
 		// Wi 4.2/4.3 (§9.2): an assigned party hunts its boss instead of farming.
 		final Hunt hunt = huntFor(player);
@@ -1167,291 +1110,326 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		{
 			return;
 		}
-		final com.livingworlds.botai.mind.Goal huntGoal = (hunt != null) && hunt.epic() ? com.livingworlds.botai.mind.Goal.EPIC_RUSH : com.livingworlds.botai.mind.Goal.RAID_BOSS;
 		if (hunt != null)
 		{
-			if (_goal != huntGoal)
+			huntGoal(player, hunt, now);
+			return;
+		}
+		massMuster(player, now);
+		pkPatrol(player, now);
+		geoArrival(player, now);
+		// travel when far from the anchor; farm the nearest monster when on it
+		if (anchorDistance(player) > 1500)
+		{
+			anchorTravel(player, now);
+			return;
+		}
+		farmNearestMonster(player);
+	}
+
+	/** Owner 2026-12-18: a globally benched anchor disperses its crowd —
+	 * standing on it forever is how the benched spot kept its queue. */
+	private void evictBenched(Player player, long now)
+	{
+		if ((_anchor == null) || !isBenched(_anchor.name()) || (now < _evictNextMs))
+		{
+			return;
+		}
+		_evictNextMs = now + 60_000L;
+		final String benchedName = _anchor.name();
+		if (repickAnchor(player, benchedName, false))
+		{
+			LOGGER.info("BotAi travel: bot=" + player.getName() + " evicted from benched " + benchedName + ", re-picked " + _anchor.name());
+		}
+	}
+
+	/** Wi 2.6 GOAP-lite re-evaluation; FARM_SPOT re-picks the anchor occupancy-aware. */
+	private void goalReeval(Player player, long now)
+	{
+		if (!com.livingworlds.botai.mind.GoapLite.reevalDue(_goalChangedMs, now))
+		{
+			return;
+		}
+		final com.livingworlds.botai.mind.Goal next = com.livingworlds.botai.mind.GoapLite.pickGoal(new com.livingworlds.botai.mind.GoalFacts(1.0, 0, 0, 0, pct(player.getCurrentHp(), player.getMaxHp()), 0, _profile == null ? 0.5 : _profile.aggression(), (_bestTarget != null) ? 1.0 : 0.0, anchorDistance(player) / 10));
+		if ((next == com.livingworlds.botai.mind.Goal.FARM_SPOT) && !_anchors.isEmpty())
+		{
+			// §9.8: occupancy-aware re-choice; own party excluded
+			final var occ = _presence == null ? java.util.Map.<String, Integer>of() : _presence.snapshot(now).occupancyExcept(partyKeyOf(player, _id));
+			// 48h-soak fix: this layer ignored the travel layer's
+			// bad/benched anchors and re-picked the unreachable spot
+			// on every reeval — a pathfinding loop (GeoNode churn).
+			java.util.List<com.livingworlds.botai.mind.Anchor> usable = _anchors;
+			if (!_badAnchorsUntil.isEmpty() || !ANCHOR_STRIKES.isEmpty())
 			{
-				_goal = huntGoal;
-				retuneGoal(huntGoal);
-				_goalPublished = true;
-				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, _goal.ordinal()));
+				usable = new java.util.ArrayList<>();
+				for (com.livingworlds.botai.mind.Anchor a : _anchors)
+				{
+					if (!anchorBad(a.name(), now) && !isBenched(a.name()))
+					{
+						usable.add(a);
+					}
+				}
 			}
-			final long rdx = player.getX() - hunt.x();
-			final long rdy = player.getY() - hunt.y();
-			final int rbDist = (int) Math.sqrt((rdx * rdx) + (rdy * rdy));
-			if (rbDist > 1500)
+			final var candidate = usable.isEmpty() ? null : com.livingworlds.botai.mind.SpotPicker.pick(usable, player.getLevel(), occ, player.getX(), player.getY(), player.getZ());
+			if ((candidate != null) && (_anchor == null || !candidate.name().equals(_anchor.name())))
 			{
-				if ((now - _travelLoggedMs) > 60_000L)
-				{
-					_travelLoggedMs = now;
-					LOGGER.info("BotAi goal: bot=" + player.getName() + " travels to " + hunt.anchorKey() + " (" + hunt.name() + ", " + rbDist + " units)");
-				}
-				// M10 (Belaryr trio): straight-line chunked travel walks into
-				// water/cliffs and the bot stands for good (8 min at 79k).
-				// Reachability pre-check + progress watchdog; on a dead path
-				// GK-jump into the boss's neighbourhood (not onto its face).
-				if ((now - _huntTravelCheckMs) >= 3_000L)
-				{
-					_huntTravelCheckMs = now;
-					// M25 (Lyrdoth: 12 min hovering at 1544 with the attack
-					// gate at 1500): track distance-to-boss progress — an
-					// orbiting carrier keeps its coordinates moving so the
-					// delta check never fires, but the radius never shrinks.
-					if (rbDist < (_bestRbDist - 200))
-					{
-						_bestRbDist = rbDist;
-						_bestRbDistMs = now;
-					}
-					else if (_bestRbDist == Integer.MAX_VALUE)
-					{
-						_bestRbDist = rbDist;
-						_bestRbDistMs = now;
-					}
-					final boolean pathable = org.l2jmobius.gameserver.geoengine.GeoEngine.getInstance().canMoveToTarget(player, new Location(hunt.x(), hunt.y(), hunt.z()));
-					final boolean stalled = (_lastHuntTravelPos != null) && (Math.abs(player.getX() - _lastHuntTravelPos[0]) + Math.abs(player.getY() - _lastHuntTravelPos[1]) < 150);
-					_lastHuntTravelPos = new int[]
-					{
-						player.getX(), player.getY()
-					};
-					if (stalled)
-					{
-						_huntStallStrikes++;
-					}
-					else
-					{
-						_huntStallStrikes = 0;
-					}
-					// M21: within the last-10k A* zone the straight-line
-					// canMoveToTarget check lies (tunnels) — trust only the
-					// real no-progress watchdog there; far range keeps the
-					// pre-check.
-					if (((_huntStallStrikes >= 2) || (!pathable && (rbDist > 10_000)) || com.livingworlds.botai.director.RbPlan.distanceProgressStale(now - _bestRbDistMs, rbDist, 1500)) && ((now - _lastHuntGkMs) > 60_000L))
-					{
-						_lastHuntGkMs = now;
-						_huntStallStrikes = 0;
-						_lastHuntTravelPos = null;
-						_bestRbDist = Integer.MAX_VALUE;
-						_bestRbDistMs = 0L;
-						// M14 (Aelvenvyn cycle): an 1800-short landing with the
-						// boss's Z is an invalid cell for isolated bosses — the
-						// engine relocated him 26k away and the GK looped. The
-						// boss's own live cell is valid by definition; land on
-						// it with the travel-layer jitter pattern.
-						// M17 (Draais/Core bounce): an EPIC's cell sits inside an
-						// instance-zone room — the engine silently bounces the
-						// teleport and the bot re-GKs every tick. Epics land on
-						// the nearest farm anchor (tower interiors are walkable
-						// — bots farm them) and chunk-walk the remainder.
-						final int j = ((int) (_id % 5) - 2) * 120;
-						if (hunt.epic() && (_anchors != null) && !_anchors.isEmpty())
-						{
-							com.livingworlds.botai.mind.Anchor near = null;
-							int best = Integer.MAX_VALUE;
-							for (com.livingworlds.botai.mind.Anchor a : _anchors)
-							{
-								final int dd = Math.abs(a.x() - hunt.x()) + Math.abs(a.y() - hunt.y());
-								if (dd < best)
-								{
-									best = dd;
-									near = a;
-								}
-							}
-							if (near != null)
-							{
-								player.teleToLocation(new Location(near.x() + j, near.y() - j, near.z()), false);
-								LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps near " + hunt.anchorKey() + " via " + near.name() + " (epic approach)");
-								return;
-							}
-						}
-						player.teleToLocation(new Location(hunt.x() + j, hunt.y() - j, hunt.z()), false);
-						LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps onto " + hunt.anchorKey() + " (" + rbDist + " units, " + (pathable ? "stalled" : "no foot path") + ")");
-						return;
-					}
-				}
-				// M21 (Queen Ant lesson): the last 10k go to the engine's
-				// A* as ONE full-leg MOVE_TO — straight 1500-chunks cut
-				// through rock and dungeon crawlers died at ~7k forever.
-				// Re-issue only when the boss moved or the bot stopped;
-				// the M10 stall watchdog still guards this mode.
-				if (rbDist <= 10_000)
-				{
-					// M22a: re-issuing MOVE_TO every tick while the bot
-					// stands restarts the A* before it yields a path —
-					// Belras sat 6718 units out for 241s at exactly 0 u/s.
-					// Re-issue at most every 10s unless the boss moved.
-					final boolean sameLeg = (_lastFullLeg != null) && (Math.abs(_lastFullLeg[0] - hunt.x()) + Math.abs(_lastFullLeg[1] - hunt.y()) < 500);
-					if (!sameLeg || (!player.isMoving() && ((now - _lastFullLegMs) > 10_000L)))
-					{
-						_lastFullLeg = new int[]
-						{
-							hunt.x(), hunt.y(), hunt.z()
-						};
-						_lastFullLegMs = now;
-						player.getAI().setIntention(Intention.MOVE_TO, new Location(hunt.x(), hunt.y(), hunt.z()));
-					}
-					return;
-				}
-				// Chunked travel: a single MOVE_TO over 20-90k units is not
-				// pathed by the engine (Valakas runs stood still for 5 min);
-				// step toward the target in 1500-unit waypoints.
-				final double dirX = (hunt.x() - player.getX()) / (double) rbDist;
-				final double dirY = (hunt.y() - player.getY()) / (double) rbDist;
-				final int stepX = player.getX() + (int) (dirX * 1500);
-				final int stepY = player.getY() + (int) (dirY * 1500);
-				player.getAI().setIntention(Intention.MOVE_TO, new Location(stepX, stepY, hunt.z()));
+				_anchor = candidate;
+				LOGGER.info("BotAi goal: bot=" + player.getName() + " re-picks anchor " + candidate.name() + " (occupancy " + occ.getOrDefault(candidate.name(), 0) + ")");
+			}
+		}
+		if ((next != _goal) || !_goalPublished)
+		{
+			_goal = next;
+			retuneGoal(next);
+			_goalPublished = true;
+			_goalChangedMs = now;
+			_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, next.ordinal()));
+		}
+	}
+
+	/** Wi 4.2/4.3: EPIC_RUSH / RAID_BOSS override the goal, then march or fight. */
+	private void huntGoal(Player player, Hunt hunt, long now)
+	{
+		final com.livingworlds.botai.mind.Goal huntGoal = hunt.epic() ? com.livingworlds.botai.mind.Goal.EPIC_RUSH : com.livingworlds.botai.mind.Goal.RAID_BOSS;
+		if (_goal != huntGoal)
+		{
+			_goal = huntGoal;
+			retuneGoal(huntGoal);
+			_goalPublished = true;
+			_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, _goal.ordinal()));
+		}
+		final long rdx = player.getX() - hunt.x();
+		final long rdy = player.getY() - hunt.y();
+		final int rbDist = (int) Math.sqrt((rdx * rdx) + (rdy * rdy));
+		if (rbDist > 1500)
+		{
+			if ((now - _travelLoggedMs) > 60_000L)
+			{
+				_travelLoggedMs = now;
+				LOGGER.info("BotAi goal: bot=" + player.getName() + " travels to " + hunt.anchorKey() + " (" + hunt.name() + ", " + rbDist + " units)");
+			}
+			huntTravel(player, hunt, rbDist, now);
+			return;
+		}
+		huntEngaged(player, hunt, now);
+	}
+
+	/**
+	 * M10 (Belaryr trio): straight-line chunked travel walks into water/cliffs
+	 * and the bot stands for good (8 min at 79k). Reachability pre-check +
+	 * progress watchdog (mind/HuntMarch); on a dead path GK-jump into the
+	 * boss's neighbourhood (not onto its face).
+	 */
+	private void huntTravel(Player player, Hunt hunt, int rbDist, long now)
+	{
+		if (_march.watchdogDue(now))
+		{
+			final boolean pathable = GeoEngine.getInstance().canMoveToTarget(player, new Location(hunt.x(), hunt.y(), hunt.z()));
+			if (_march.watchdog(now, rbDist, pathable, player.getX(), player.getY()) == com.livingworlds.botai.mind.HuntMarch.Verdict.GK_JUMP)
+			{
+				huntGkJump(player, hunt, rbDist, pathable);
 				return;
 			}
-			// §9.2 contest: a rival hunter party at the boss — ultimatum once, then PvP via L1
-			final long myParty = partyKeyOf(player, _id);
-			final long[] rival = new long[1];
-			World.getInstance().forEachVisibleObjectInRange(player, Player.class, 2000, p ->
+		}
+		// M21 (Queen Ant lesson): the last 10k go to the engine's A* as ONE
+		// full-leg MOVE_TO — straight 1500-chunks cut through rock and dungeon
+		// crawlers died at ~7k forever.
+		if (rbDist <= 10_000)
+		{
+			if (_march.fullLegDue(now, hunt.x(), hunt.y(), hunt.z(), player.isMoving()))
 			{
-				if ((p == player) || !p.isOnline() || inSameParty(player, p))
-				{
-					return;
-				}
-				final Hunt theirHunt = _rbLedger.huntOf(partyKeyOf(p, botIdOf(p)));
-				if ((theirHunt != null) && (theirHunt.bossId() == hunt.bossId()))
-				{
-					rival[0] = partyKeyOf(p, botIdOf(p));
-				}
-			});
-			if (rival[0] != 0)
-			{
-				if ((_claims != null) && _claims.openUltimatum(hunt.anchorKey(), myParty, rival[0], now))
-				{
-					LOGGER.info("BotAi rb-contest: party=" + myParty + " vs party=" + rival[0] + " at " + hunt.anchorKey() + " (" + hunt.name() + ")");
-					for (Player b : hotBots().values())
-					{
-						final long bp = partyKeyOf(b, botIdOf(b));
-						if ((bp == rival[0]) || (bp == myParty))
-						{
-							b.sendMessage("[Рейд] " + hunt.name() + ": не мешайте!");
-						}
-					}
-				}
-				_contestPartyKey = rival[0];
-				_contestUntilMs = now + 120_000L;
-				// B-fix (Kelyr episode, 2026-12-18): no return — both
-				// parties race the boss (as live L2 does); the contest
-				// window above arms L1, which fires when it is not
-				// zerg-suppressed. The old return deadlocked two
-				// suppressed parties into a silent stand-off.
-			}
-			// attack the boss (PvE path; farmNearestMonster skips isRaid)
-			if (!player.isAttackingNow() && !(player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss) && !(player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss))
-			{
-				World.getInstance().forEachVisibleObjectInRange(player, org.l2jmobius.gameserver.model.actor.instance.Monster.class, 2500, mb ->
-				{
-					if ((mb.getId() == hunt.bossId()) && !mb.isDead() && (player.getTarget() != mb) && (mb.isRaid() || hunt.epic()))
-					{
-						player.setTarget(mb);
-						player.getAI().setIntention(Intention.ATTACK, mb);
-					}
-				});
-			}
-			// D4 (0-rb-kill root, 2026-12-18): the engine phantom AI casts
-			// no skills on raid bosses — physical swings alone never break
-			// boss regen (3 engages, 0 kills journal-wide). Cast an
-			// offensive skill on our own cadence; never interrupt mid-cast.
-			final org.l2jmobius.gameserver.model.actor.instance.Monster boss = (player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.Monster) ? (org.l2jmobius.gameserver.model.actor.instance.Monster) player.getTarget() : null;
-			if ((boss != null) && (boss.getId() == hunt.bossId()) && !boss.isDead() && com.livingworlds.botai.director.RbPlan.bossCastDue(player.isCastingNow(), now, _lastBossCastMs, 3_000L))
-			{
-				// M27 (Ashor on Zyrnna): the first viable ONE-skill can be a
-				// debuff ("Slow") — raid bosses resist them by level, so the
-				// GCD burned for nothing every 6s. Damage skills win; any
-				// viable skill stays the fallback.
-				org.l2jmobius.gameserver.model.skill.Skill chosen = null;
-				for (org.l2jmobius.gameserver.model.skill.Skill sk : player.getSkills().values())
-				{
-					if ((sk == null) || sk.isPassive() || sk.isToggle() || !sk.isActive() || (sk.getTargetType() != org.l2jmobius.gameserver.model.skill.targets.TargetType.ONE))
-					{
-						continue;
-					}
-					if (player.getCurrentMp() < (sk.getMpConsume() * 2))
-					{
-						continue;
-					}
-					if (sk.isDamage())
-					{
-						chosen = sk;
-						break;
-					}
-					if (chosen == null)
-					{
-						chosen = sk;
-					}
-				}
-				if (chosen != null)
-				{
-					player.doCast(chosen, boss, null);
-					_lastBossCastMs = now;
-				}
+				player.getAI().setIntention(Intention.MOVE_TO, new Location(hunt.x(), hunt.y(), hunt.z()));
 			}
 			return;
 		}
-		// Wi 4.5 (§12.5): the officer's rally — grace, GK jump, muster.
-		final MassState ms = _mass;
-		final int myClan = standClanOf(_id);
-		if ((ms != null) && ((myClan == ms.clanA) || (myClan == ms.clanB)))
+		// Chunked travel: a single MOVE_TO over 20-90k units is not pathed by
+		// the engine (Valakas runs stood still for 5 min); step toward the
+		// target in 1500-unit waypoints.
+		final double dirX = (hunt.x() - player.getX()) / (double) rbDist;
+		final double dirY = (hunt.y() - player.getY()) / (double) rbDist;
+		final int stepX = player.getX() + (int) (dirX * 1500);
+		final int stepY = player.getY() + (int) (dirY * 1500);
+		player.getAI().setIntention(Intention.MOVE_TO, new Location(stepX, stepY, hunt.z()));
+	}
+
+	/**
+	 * M14 (Aelvenvyn cycle): an 1800-short landing with the boss's Z is an
+	 * invalid cell for isolated bosses — the engine relocated him 26k away
+	 * and the GK looped. The boss's own live cell is valid by definition; land
+	 * on it with the travel-layer jitter pattern.
+	 * M17 (Draais/Core bounce): an EPIC's cell sits inside an instance-zone
+	 * room — the engine silently bounces the teleport and the bot re-GKs every
+	 * tick. Epics land on the nearest farm anchor (tower interiors are
+	 * walkable — bots farm them) and chunk-walk the remainder.
+	 */
+	private void huntGkJump(Player player, Hunt hunt, int rbDist, boolean pathable)
+	{
+		final int j = ((int) (_id % 5) - 2) * 120;
+		if (hunt.epic() && (_anchors != null) && !_anchors.isEmpty())
 		{
-			final long myParty = partyKeyOf(player, _id);
-			final java.util.Set<Long> mine = myClan == ms.clanA ? ms.assembledA : ms.assembledB;
-			if (!ms.active)
+			final com.livingworlds.botai.mind.Anchor near = com.livingworlds.botai.mind.HuntMarch.nearestAnchor(_anchors, hunt.x(), hunt.y());
+			if (near != null)
 			{
-				if ((now >= ms.callMs + BotAiConfig.ASSEMBLY_GRACE_MIN * 60_000L) && !mine.contains(myParty) && !player.isDead() && (_intendedTargetId == 0))
-				{
-					// GK pattern: gatekeeper jump to the front (§9.8 A5)
-					final int jitter = (int) ((_id % 7) - 3) * 90;
-					player.teleToLocation(new Location(ms.rx + jitter, ms.ry - jitter, ms.rz), false);
-					mine.add(myParty);
-					LOGGER.info("BotAi mass: party=" + myParty + " (clan " + myClan + ") assembles at " + ms.rally + " via GK");
-				}
-				return; // mustering: finish the current hook inside the grace
-			}
-			// active battle: at the front already; the war reason below arms L1
-			if (_goal != com.livingworlds.botai.mind.Goal.CONTEST_SPOT)
-			{
-				_goal = com.livingworlds.botai.mind.Goal.CONTEST_SPOT;
-				retuneGoal(_goal);
-				_goalPublished = true;
-				_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, _goal.ordinal()));
+				player.teleToLocation(new Location(near.x() + j, near.y() - j, near.z()), false);
+				LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps near " + hunt.anchorKey() + " via " + near.name() + " (epic approach)");
+				return;
 			}
 		}
-		// Wi 4.4 (§9.6): PK patrol — roll, travel to a busy foreign anchor,
-		// hunt whites through the L1 PK_HUNT reason, timebox the window.
+		player.teleToLocation(new Location(hunt.x() + j, hunt.y() - j, hunt.z()), false);
+		LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps onto " + hunt.anchorKey() + " (" + rbDist + " units, " + (pathable ? "stalled" : "no foot path") + ")");
+	}
+
+	/** At the boss: contest ultimatum, acquire the target, cast on cadence. */
+	private void huntEngaged(Player player, Hunt hunt, long now)
+	{
+		huntContest(player, hunt, now);
+		attackBoss(player, hunt);
+		castAtBoss(player, hunt, now);
+	}
+
+	/** §9.2 contest: a rival hunter party at the boss — ultimatum once, then PvP via L1. */
+	private void huntContest(Player player, Hunt hunt, long now)
+	{
+		final long myParty = partyKeyOf(player, _id);
+		final long[] rival = new long[1];
+		World.getInstance().forEachVisibleObjectInRange(player, Player.class, 2000, p ->
+		{
+			if ((p == player) || !p.isOnline() || inSameParty(player, p))
+			{
+				return;
+			}
+			final Hunt theirHunt = _rbLedger.huntOf(partyKeyOf(p, botIdOf(p)));
+			if ((theirHunt != null) && (theirHunt.bossId() == hunt.bossId()))
+			{
+				rival[0] = partyKeyOf(p, botIdOf(p));
+			}
+		});
+		if (rival[0] == 0)
+		{
+			return;
+		}
+		if ((_claims != null) && _claims.openUltimatum(hunt.anchorKey(), myParty, rival[0], now))
+		{
+			LOGGER.info("BotAi rb-contest: party=" + myParty + " vs party=" + rival[0] + " at " + hunt.anchorKey() + " (" + hunt.name() + ")");
+			for (Player b : hotBots().values())
+			{
+				final long bp = partyKeyOf(b, botIdOf(b));
+				if ((bp == rival[0]) || (bp == myParty))
+				{
+					b.sendMessage("[Рейд] " + hunt.name() + ": не мешайте!");
+				}
+			}
+		}
+		_contestPartyKey = rival[0];
+		_contestUntilMs = now + 120_000L;
+		// B-fix (Kelyr episode, 2026-12-18): no return — both parties race the
+		// boss (as live L2 does); the contest window above arms L1, which fires
+		// when it is not zerg-suppressed. The old return deadlocked two
+		// suppressed parties into a silent stand-off.
+	}
+
+	/** Attack the boss (PvE path; farmNearestMonster skips isRaid). */
+	private void attackBoss(Player player, Hunt hunt)
+	{
+		if (player.isAttackingNow() || (player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss) || (player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.GrandBoss))
+		{
+			return;
+		}
+		World.getInstance().forEachVisibleObjectInRange(player, org.l2jmobius.gameserver.model.actor.instance.Monster.class, 2500, mb ->
+		{
+			if ((mb.getId() == hunt.bossId()) && !mb.isDead() && (player.getTarget() != mb) && (mb.isRaid() || hunt.epic()))
+			{
+				player.setTarget(mb);
+				player.getAI().setIntention(Intention.ATTACK, mb);
+			}
+		});
+	}
+
+	/**
+	 * D4 (0-rb-kill root, 2026-12-18): the engine phantom AI casts no skills
+	 * on raid bosses — physical swings alone never break boss regen (3
+	 * engages, 0 kills journal-wide). Cast an offensive skill on our own
+	 * cadence; never interrupt mid-cast.
+	 * M27 (Ashor on Zyrnna): the first viable ONE-skill can be a debuff
+	 * ("Slow") — raid bosses resist them by level, so the GCD burned for
+	 * nothing every 6s. Damage skills win; any viable skill stays the fallback.
+	 */
+	private void castAtBoss(Player player, Hunt hunt, long now)
+	{
+		final org.l2jmobius.gameserver.model.actor.instance.Monster boss = (player.getTarget() instanceof org.l2jmobius.gameserver.model.actor.instance.Monster) ? (org.l2jmobius.gameserver.model.actor.instance.Monster) player.getTarget() : null;
+		if ((boss == null) || (boss.getId() != hunt.bossId()) || boss.isDead() || !com.livingworlds.botai.director.RbPlan.bossCastDue(player.isCastingNow(), now, _lastBossCastMs, 3_000L))
+		{
+			return;
+		}
+		org.l2jmobius.gameserver.model.skill.Skill chosen = null;
+		for (org.l2jmobius.gameserver.model.skill.Skill sk : player.getSkills().values())
+		{
+			if ((sk == null) || sk.isPassive() || sk.isToggle() || !sk.isActive() || (sk.getTargetType() != org.l2jmobius.gameserver.model.skill.targets.TargetType.ONE))
+			{
+				continue;
+			}
+			if (player.getCurrentMp() < (sk.getMpConsume() * 2))
+			{
+				continue;
+			}
+			if (sk.isDamage())
+			{
+				chosen = sk;
+				break;
+			}
+			if (chosen == null)
+			{
+				chosen = sk;
+			}
+		}
+		if (chosen != null)
+		{
+			player.doCast(chosen, boss, null);
+			_lastBossCastMs = now;
+		}
+	}
+
+	/** Wi 4.5 (§12.5): the officer's rally — grace, GK jump, muster. */
+	private void massMuster(Player player, long now)
+	{
+		final MassState ms = _mass;
+		final int myClan = standClanOf(_id);
+		if ((ms == null) || ((myClan != ms.clanA) && (myClan != ms.clanB)))
+		{
+			return;
+		}
+		final long myParty = partyKeyOf(player, _id);
+		final java.util.Set<Long> mine = myClan == ms.clanA ? ms.assembledA : ms.assembledB;
+		if (!ms.active)
+		{
+			if ((now >= ms.callMs + BotAiConfig.ASSEMBLY_GRACE_MIN * 60_000L) && !mine.contains(myParty) && !player.isDead() && (_intendedTargetId == 0))
+			{
+				// GK pattern: gatekeeper jump to the front (§9.8 A5)
+				final int jitter = (int) ((_id % 7) - 3) * 90;
+				player.teleToLocation(new Location(ms.rx + jitter, ms.ry - jitter, ms.rz), false);
+				mine.add(myParty);
+				LOGGER.info("BotAi mass: party=" + myParty + " (clan " + myClan + ") assembles at " + ms.rally + " via GK");
+			}
+			return; // mustering: finish the current hook inside the grace
+		}
+		// active battle: at the front already; the war reason below arms L1
+		if (_goal != com.livingworlds.botai.mind.Goal.CONTEST_SPOT)
+		{
+			_goal = com.livingworlds.botai.mind.Goal.CONTEST_SPOT;
+			retuneGoal(_goal);
+			_goalPublished = true;
+			_events.publish(new com.livingworlds.botai.events.BotEvent(com.livingworlds.botai.events.BotEventType.GOAL_CHANGE, _id, 0, _goal.ordinal()));
+		}
+	}
+
+	/** Wi 4.4 (§9.6): PK patrol — roll, travel to a busy foreign anchor,
+	 * hunt whites through the L1 PK_HUNT reason, timebox the window. */
+	private void pkPatrol(Player player, long now)
+	{
 		if ((now >= _pkPatrolNextRollMs) && !pkHuntActive() && (_intendedTargetId == 0))
 		{
 			_pkPatrolNextRollMs = now + 60_000L;
-			final long myParty = partyKeyOf(player, _id);
-			final double aggr = _profile == null ? 0.5 : _profile.aggression();
-			if (com.livingworlds.botai.mind.PkPlan.shouldPatrol(aggr, myParty, (int) (now / 60_000L), _pkPatrols.size(), BotAiConfig.PK_HUNT_PER_PARTY_PER_HOUR)
-				&& com.livingworlds.botai.mind.PkPlan.cooldownOk(myParty, now, _pkPatrolEnd, BotAiConfig.PK_HUNT_COOLDOWN_MIN * 60_000L))
-			{
-				final var occ = _presence == null ? java.util.Map.<String, Integer>of() : _presence.snapshot(now).occupancyExcept(myParty);
-				final java.util.List<com.livingworlds.botai.mind.PkPlan.AnchorOpt> pool = new java.util.ArrayList<>();
-				for (com.livingworlds.botai.mind.Anchor a : _anchors)
-				{
-					pool.add(new com.livingworlds.botai.mind.PkPlan.AnchorOpt(a.name(), a.minLevel(), a.maxLevel(), a.x(), a.y()));
-				}
-				final var target = com.livingworlds.botai.mind.PkPlan.pickAnchor(pool, occ, player.getLevel(), player.getX(), player.getY());
-				if (target != null)
-				{
-					_pkPatrolUntilMs = now + BotAiConfig.PK_HUNT_WINDOW_MIN * 60_000L;
-					_pkPatrols.put(myParty, _pkPatrolUntilMs);
-					_pkPatrolAnchor = target.name();
-					for (com.livingworlds.botai.mind.Anchor a : _anchors)
-					{
-						if (a.name().equals(target.name()))
-						{
-							_anchor = a;
-							break;
-						}
-					}
-					LOGGER.info("BotAi pk-patrol: bot=" + player.getName() + " (party=" + myParty + ") hunts " + target.name() + " for " + BotAiConfig.PK_HUNT_WINDOW_MIN + " min");
-				}
-			}
+			rollPkPatrol(player, now);
 		}
 		if ((_pkPatrolUntilMs > 0) && (now >= _pkPatrolUntilMs))
 		{
@@ -1462,241 +1440,263 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 			_pkPatrolAnchor = null;
 			LOGGER.info("BotAi pk-patrol: bot=" + player.getName() + " returns to farming");
 		}
-		// Wi 5.6 fix: the success side of geo-learning — a finished leg
-		// proves its edge with the REAL travel time and the arrival cell
-		// feeds the anchor EMA drift. GK/teleport legs prove nothing about
-		// walkability, so they record the arrival only.
-		if ((anchorDistance(player) <= 1500) && (_travelLegFrom != null) && (_anchor != null) && (_geoLearned != null))
+	}
+
+	private void rollPkPatrol(Player player, long now)
+	{
+		final long myParty = partyKeyOf(player, _id);
+		final double aggr = _profile == null ? 0.5 : _profile.aggression();
+		if (!com.livingworlds.botai.mind.PkPlan.shouldPatrol(aggr, myParty, (int) (now / 60_000L), _pkPatrols.size(), BotAiConfig.PK_HUNT_PER_PARTY_PER_HOUR)
+			|| !com.livingworlds.botai.mind.PkPlan.cooldownOk(myParty, now, _pkPatrolEnd, BotAiConfig.PK_HUNT_COOLDOWN_MIN * 60_000L))
 		{
-			if (!_travelLegGk && !_travelLegFrom.equals(_anchor.name()) && ((now - _travelLegStartMs) < 30 * 60_000L))
-			{
-				_geoLearned.edgeSucceeded(_travelLegFrom, _anchor.name(), now - _travelLegStartMs);
-			}
-			_geoLearned.arrival(_anchor.name(), player.getX(), player.getY());
-			_travelLegFrom = null;
+			return;
 		}
-		// travel when far from the anchor; farm the nearest monster when on it
-		if (anchorDistance(player) > 1500)
+		final var occ = _presence == null ? java.util.Map.<String, Integer>of() : _presence.snapshot(now).occupancyExcept(myParty);
+		final java.util.List<com.livingworlds.botai.mind.PkPlan.AnchorOpt> pool = new java.util.ArrayList<>();
+		for (com.livingworlds.botai.mind.Anchor a : _anchors)
 		{
-			if (_travelLegFrom == null)
+			pool.add(new com.livingworlds.botai.mind.PkPlan.AnchorOpt(a.name(), a.minLevel(), a.maxLevel(), a.x(), a.y()));
+		}
+		final var target = com.livingworlds.botai.mind.PkPlan.pickAnchor(pool, occ, player.getLevel(), player.getX(), player.getY());
+		if (target == null)
+		{
+			return;
+		}
+		_pkPatrolUntilMs = now + BotAiConfig.PK_HUNT_WINDOW_MIN * 60_000L;
+		_pkPatrols.put(myParty, _pkPatrolUntilMs);
+		_pkPatrolAnchor = target.name();
+		for (com.livingworlds.botai.mind.Anchor a : _anchors)
+		{
+			if (a.name().equals(target.name()))
 			{
-				_travelLegFrom = nearestAnchorName(player.getX(), player.getY());
-				_travelLegStartMs = now;
-				_travelLegGk = false;
+				_anchor = a;
+				break;
 			}
-			if ((now - _travelLoggedMs) > 60_000L)
+		}
+		LOGGER.info("BotAi pk-patrol: bot=" + player.getName() + " (party=" + myParty + ") hunts " + target.name() + " for " + BotAiConfig.PK_HUNT_WINDOW_MIN + " min");
+	}
+
+	/** Wi 5.6 fix: the success side of geo-learning — a finished leg proves
+	 * its edge with the REAL travel time and the arrival cell feeds the
+	 * anchor EMA drift. GK/teleport legs prove nothing about walkability, so
+	 * they record the arrival only. */
+	private void geoArrival(Player player, long now)
+	{
+		if ((anchorDistance(player) > 1500) || (_travelLegFrom == null) || (_anchor == null) || (_geoLearned == null))
+		{
+			return;
+		}
+		if (!_travelLegGk && !_travelLegFrom.equals(_anchor.name()) && ((now - _travelLegStartMs) < 30 * 60_000L))
+		{
+			_geoLearned.edgeSucceeded(_travelLegFrom, _anchor.name(), now - _travelLegStartMs);
+		}
+		_geoLearned.arrival(_anchor.name(), player.getX(), player.getY());
+		_travelLegFrom = null;
+	}
+
+	/** Travel toward the anchor: escape credit, stuck rescue, reachability. */
+	private void anchorTravel(Player player, long now)
+	{
+		if (_travelLegFrom == null)
+		{
+			_travelLegFrom = nearestAnchorName(player.getX(), player.getY());
+			_travelLegStartMs = now;
+			_travelLegGk = false;
+		}
+		if ((now - _travelLoggedMs) > 60_000L)
+		{
+			_travelLoggedMs = now;
+			LOGGER.info("BotAi goal: bot=" + player.getName() + " travels to " + _anchor.name() + " (" + anchorDistance(player) + " units)");
+		}
+		creditEscape(player, now);
+		if (handleStuck(player, now))
+		{
+			return;
+		}
+		pathCheck(player, now);
+	}
+
+	/** Wi 5.6 s2: credit the escape vector once the bot actually moves away
+	 * from the wedge point (90s confirmation window). */
+	private void creditEscape(Player player, long now)
+	{
+		if (_travel.escapeCheck(now, player.getX(), player.getY()) != com.livingworlds.botai.mind.AnchorTravel.Escape.CREDIT)
+		{
+			return;
+		}
+		final int[] vec = _travel.escapeVector();
+		_geoLearned.escapeFreed(vec[0], vec[1], vec[2], vec[3]);
+		LOGGER.info("BotAi geo: escape freed bot=" + player.getName() + " (vec " + vec[2] + "," + vec[3] + ")");
+		_travel.escapeCredited();
+	}
+
+	/**
+	 * Wi 2.9 stuck detection on a 3-second cadence (mind/AnchorTravel): two
+	 * no-move strikes bench the anchor for this bot and trigger a re-pick.
+	 * A fighting bot stands still by design: never accrue stuck strikes in
+	 * combat (the 4h run benched all 79 anchors this way).
+	 */
+	private boolean handleStuck(Player player, long now)
+	{
+		if ((_geoHealer != null) && !player.isInCombat() && _travel.checkDue(now))
+		{
+			// Wi 5.7 fix: the flag must be the engine's own move intention.
+			// Hardcoded true made every stationary non-combat bot (farm wait,
+			// REGROUP, GK cooldown) look stuck: 8 strikes -> teleport/demote
+			// churn. A bot the engine is NOT moving is idle by choice, not stuck.
+			_geoHealer.observe((int) _id, player.getX(), player.getY(), player.getZ(), player.isMoving(), now);
+		}
+		if (_travel.check(now, player.getX(), player.getY(), player.isInCombat(), anchorDistance(player)) != com.livingworlds.botai.mind.AnchorTravel.Stuck.STRIKE)
+		{
+			return false;
+		}
+		// D5: a fresh repick needs its walk window.
+		if (!_travel.repickAllowed(now))
+		{
+			return true;
+		}
+		_travel.noteRepick(now);
+		final String bad = _anchor.name();
+		// M26c: the stalled destination is LOCAL (a walk-range target whose
+		// A* went silent) — arrive by GK instead of repicking across the map;
+		// locality beats churn.
+		final double sdist = java.lang.Math.hypot(_anchor.x() - player.getX(), _anchor.y() - player.getY());
+		if (BotAiConfig.TRAVEL_GK && (sdist > 1200) && (sdist <= BotAiConfig.TRAVEL_WALK_MAX) && ((now - _lastGkMs) > 60_000L))
+		{
+			_lastGkMs = now;
+			_travelLegGk = true;
+			_travel.clear();
+			final int j = ((int) (_id % 5) - 2) * 120;
+			player.teleToLocation(new Location(_anchor.x() + j, _anchor.y() - j, _anchor.z()), false);
+			LOGGER.info("BotAi travel: bot=" + player.getName() + " walk to " + bad + " stalled, GK to it (" + (long) sdist + " units)");
+			return true;
+		}
+		markAnchorBad(bad, now);
+		benchStrike(bad);
+		_travel.clear();
+		// D3: exclude the failed anchor — the relaxation ladder clears
+		// personal bads and hands the same spot back.
+		if (repickAnchor(player, bad))
+		{
+			LOGGER.info("BotAi travel: bot=" + player.getName() + " stuck at " + bad + ", re-picked " + _anchor.name());
+			// M30: a third stuck-repick inside 10 minutes means the ladder is
+			// feeding on itself — arrive directly.
+			if (_travel.stormArrival(now))
 			{
-				_travelLoggedMs = now;
-				LOGGER.info("BotAi goal: bot=" + player.getName() + " travels to " + _anchor.name() + " (" + anchorDistance(player) + " units)");
+				final int j = ((int) (_id % 5) - 2) * 120;
+				player.teleToLocation(new Location(_anchor.x() + j, _anchor.y() - j, _anchor.z()), false);
+				_travelLegGk = true;
+				LOGGER.info("BotAi travel: bot=" + player.getName() + " stuck storm — direct arrival at " + _anchor.name());
 			}
-			// Wi 2.9 stuck detection: 3-second cadence; two no-move strikes
-			// bench the anchor for this bot and trigger a re-pick.
-			// A fighting bot stands still by design: never accrue stuck
-			// strikes in combat (the 4h run benched all 79 anchors this way).
-			// Wi 5.6 s2: credit the escape vector once the bot actually
-			// moves away from the wedge point (90s confirmation window).
-			if (_lastEscVec != null)
+		}
+		return true;
+	}
+
+	/** Wi 2.9: pre-check reachability instead of greasing a wall forever;
+	 * MOVE_TO throttled so the engine's path AI can work. */
+	private void pathCheck(Player player, long now)
+	{
+		if ((now - _lastMoveToMs) < 2000L)
+		{
+			return;
+		}
+		_lastMoveToMs = now;
+		final Location dest = new Location(_anchor.x(), _anchor.y(), _anchor.z());
+		if (GeoEngine.getInstance().canMoveToTarget(player, dest))
+		{
+			player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, dest));
+			return;
+		}
+		unreachable(player, dest, now);
+	}
+
+	/** The anchor has no straight-line path: engine A*, learned route, GK, or the repick ladder. */
+	private void unreachable(Player player, Location dest, long now)
+	{
+		final String bad = _anchor.name();
+		final double dist = java.lang.Math.hypot(_anchor.x() - player.getX(), _anchor.y() - player.getY());
+		// M26b: mid-range destinations walk on the engine's A* (curves around
+		// obstacles; the stuck detector escalates if it truly can't). Only
+		// long relocations may GK.
+		if (dist <= BotAiConfig.TRAVEL_WALK_MAX)
+		{
+			player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, dest));
+			return;
+		}
+		if (!BotAiConfig.TRAVEL_GK)
+		{
+			repickLadder(player, bad, now);
+			return;
+		}
+		if ((now - _lastGkMs) > 60_000L)
+		{
+			if (!routeHop(player, bad))
 			{
-				if ((now - _lastEscAt) > 90_000L)
-				{
-					_lastEscVec = null; // window closed, no credit
-				}
-				else if ((Math.abs(player.getX() - _lastEscX) + Math.abs(player.getY() - _lastEscY)) > 200)
-				{
-					_geoLearned.escapeFreed(_lastEscVec[0], _lastEscVec[1], _lastEscVec[2], _lastEscVec[3]);
-					LOGGER.info("BotAi geo: escape freed bot=" + player.getName() + " (vec " + _lastEscVec[2] + "," + _lastEscVec[3] + ")");
-					_lastEscVec = null;
-				}
-			}
-			if (player.isInCombat())
-			{
-				_stuckStrikes = 0;
-				_lastTravelPos = null;
-				_travelCheckMs = now;
-			}
-			else if ((now - _travelCheckMs) >= 3000L)
-			{
-				_travelCheckMs = now;
-			if ((_geoHealer != null) && !player.isInCombat())
-			{
-				// Wi 5.7 fix: the flag must be the engine's own move
-				// intention. Hardcoded true made every stationary
-				// non-combat bot (farm wait, REGROUP, GK cooldown) look
-				// stuck: 8 strikes -> teleport/demote churn. A bot the
-				// engine is NOT moving is idle by choice, not stuck.
-				_geoHealer.observe((int) _id, player.getX(), player.getY(), player.getZ(), player.isMoving(), now);
-			}
-				final int[] at =
-				{
-					player.getX(), player.getY(), player.getZ()
-				};
-				if ((_lastTravelPos != null) && (Math.abs(at[0] - _lastTravelPos[0]) + Math.abs(at[1] - _lastTravelPos[1]) < 150))
-				{
-					// M12 (Orinnor carousel): a bot already AT its anchor is
-					// farming or waiting out a pull pause by choice — only a
-					// mid-journey standstill is a wedge. Without this the
-					// detector read every farm idle as "stuck" and the bot
-					// repicked across the map (46 fails / 10 min).
-					if (anchorDistance(player) <= 1000)
-					{
-						_stuckStrikes = 0;
-						_lastTravelPos = null;
-					}
-					else if (++_stuckStrikes >= 2)
-					{
-						// D5: a fresh repick needs its walk window — without
-						// this the handler re-fired every 500ms (104/min).
-						if ((now - _failRepickMs) < 5_000L)
-						{
-							return;
-						}
-						_failRepickMs = now;
-						final String bad = _anchor.name();
-						// M26c: the stalled destination is LOCAL (a walk-range
-						// target whose A* went silent) — arrive by GK instead
-						// of repicking across the map; locality beats churn.
-						final double sdist = java.lang.Math.hypot(_anchor.x() - player.getX(), _anchor.y() - player.getY());
-						if (BotAiConfig.TRAVEL_GK && (sdist > 1200) && (sdist <= BotAiConfig.TRAVEL_WALK_MAX) && ((now - _lastGkMs) > 60_000L))
-						{
-							_lastGkMs = now;
-							_travelLegGk = true;
-							_stuckStrikes = 0;
-							_lastTravelPos = null;
-							final int j = ((int) (_id % 5) - 2) * 120;
-							player.teleToLocation(new Location(_anchor.x() + j, _anchor.y() - j, _anchor.z()), false);
-							LOGGER.info("BotAi travel: bot=" + player.getName() + " walk to " + bad + " stalled, GK to it (" + (long) sdist + " units)");
-							return;
-						}
-						markAnchorBad(bad, now);
-						benchStrike(bad);
-						_stuckStrikes = 0;
-						_lastTravelPos = null;
-						// D3: exclude the failed anchor — the relaxation ladder
-						// clears personal bads and hands the same spot back.
-						if (repickAnchor(player, bad))
-						{
-							LOGGER.info("BotAi travel: bot=" + player.getName() + " stuck at " + bad + ", re-picked " + _anchor.name());
-							// M30: a third stuck-repick inside 10 minutes means
-							// the ladder is feeding on itself — arrive directly.
-							if ((now - _stuckStormStartMs) > 600_000L)
-							{
-								_stuckStormStartMs = now;
-								_stuckStormCount = 1;
-							}
-							else if (++_stuckStormCount >= 3)
-							{
-								_stuckStormCount = 0;
-								_stuckStormStartMs = 0L;
-								final int j = ((int) (_id % 5) - 2) * 120;
-								player.teleToLocation(new Location(_anchor.x() + j, _anchor.y() - j, _anchor.z()), false);
-								_travelLegGk = true;
-								LOGGER.info("BotAi travel: bot=" + player.getName() + " stuck storm — direct arrival at " + _anchor.name());
-							}
-						}
-						return;
-					}
-				}
-				else
-				{
-					_stuckStrikes = 0;
-				}
-				_lastTravelPos = at;
-			}
-			// Wi 2.9: pre-check reachability instead of greasing a wall
-			// forever; MOVE_TO throttled so the engine's path AI can work.
-			if ((now - _lastMoveToMs) >= 2000L)
-			{
-				_lastMoveToMs = now;
-				final Location dest = new Location(_anchor.x(), _anchor.y(), _anchor.z());
-				if (!GeoEngine.getInstance().canMoveToTarget(player, dest))
-				{
-					final String bad = _anchor.name();
-					final double dist = java.lang.Math.hypot(_anchor.x() - player.getX(), _anchor.y() - player.getY());
-					// M26b: mid-range destinations walk on the engine's A*
-					// (curves around obstacles; the stuck detector escalates
-					// if it truly can't). Only long relocations may GK.
-					if (dist <= BotAiConfig.TRAVEL_WALK_MAX)
-					{
-						// M26b: no straight line, but the engine's A* curves
-						// around obstacles; the stuck detector escalates to
-						// nudge/repick if it truly can't.
-						player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, dest));
-					}
-					else if (BotAiConfig.TRAVEL_GK && ((now - _lastGkMs) > 60_000L))
-					{
-						// Wi 5.6: try a learned route through the anchor graph
-						// first — a proven multi-hop walk beats a GK jump and
-						// grows the store's statistics.
-						if (_geoRouter != null)
-						{
-							final String near = nearestAnchorName(player.getX(), player.getY());
-							final java.util.List<String> route = _geoRouter.route(near, bad);
-							if ((route != null) && (route.size() > 2))
-							{
-								final com.livingworlds.botai.mind.Anchor hop = anchorByName(route.get(1));
-								if (hop != null)
-								{
-									LOGGER.info("BotAi travel: bot=" + player.getName() + " route " + String.join("->", route));
-									// teleport hops prove nothing about walkability —
-									// the edge only earns its pass on a walked arrival
-									_travelLegGk = true;
-									player.teleToLocation(new Location(hop.x(), hop.y(), hop.z()), false);
-									return;
-								}
-							}
-							else if ((route != null) && route.isEmpty())
-							{
-								_geoLearned.edgeFailed(near, bad);
-							}
-						}
-						// Wi 4.10: §9.8 A5 gatekeeper pattern — dungeons and
-						// cross-map hops are unreachable on foot. Jump to the
-						// anchor cell itself (a proven valid spawn spot);
-						// getValidLocation(player,…) walks from the PLAYER and
-						// loops (6918 jumps/10min in the first smoke). The
-						// 60s cooldown breaks any residual cycle.
-						_lastGkMs = now;
-						_travelLegGk = true;
-						final int j = ((int) (_id % 5) - 2) * 120;
-						player.teleToLocation(new Location(_anchor.x() + j, _anchor.y() - j, _anchor.z()), false);
-						LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps to " + bad + " (" + (long) dist + " units, no foot path)");
-						return;
-					}
-					else if (BotAiConfig.TRAVEL_GK)
-					{
-						return; // GK range, within cooldown: wait it out, no bench strike
-					}
-					else
-					{
-						// D5: a fresh repick needs its walk window.
-					if ((now - _failRepickMs) < 5_000L)
-					{
-						return;
-					}
-					_failRepickMs = now;
-					markAnchorBad(bad, now);
-					benchStrike(bad);
-					// D3: exclude the failed anchor — same ladder-same-spot trap.
-					if (repickAnchor(player, bad))
-					{
-						LOGGER.info("BotAi travel: bot=" + player.getName() + " cannot path to " + bad + ", re-picked " + _anchor.name());
-					}
-					else
-					{
-						// No alternative for this level band: farm where
-						// we stand instead of grinding the wall forever.
-						LOGGER.info("BotAi travel: bot=" + player.getName() + " cannot path to " + bad + " and no alternative — farming in place");
-						farmNearestMonster(player);
-					}
-					}
-				}
-				else
-				{
-					player.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(player, dest));
-				}
+				// Wi 4.10: §9.8 A5 gatekeeper pattern — dungeons and
+				// cross-map hops are unreachable on foot. Jump to the anchor
+				// cell itself (a proven valid spawn spot); getValidLocation(
+				// player,…) walks from the PLAYER and loops (6918 jumps/10min
+				// in the first smoke). The 60s cooldown breaks any residual cycle.
+				_lastGkMs = now;
+				_travelLegGk = true;
+				final int j = ((int) (_id % 5) - 2) * 120;
+				player.teleToLocation(new Location(_anchor.x() + j, _anchor.y() - j, _anchor.z()), false);
+				LOGGER.info("BotAi travel: bot=" + player.getName() + " GK-jumps to " + bad + " (" + (long) dist + " units, no foot path)");
 			}
 			return;
 		}
+		// GK range, within cooldown: wait it out, no bench strike
+	}
+
+	/** Wi 5.6: try a learned route through the anchor graph first — a proven
+	 * multi-hop walk beats a GK jump and grows the store's statistics.
+	 * Teleport hops prove nothing about walkability — the edge only earns
+	 * its pass on a walked arrival. @return true when a hop was made. */
+	private boolean routeHop(Player player, String bad)
+	{
+		if (_geoRouter == null)
+		{
+			return false;
+		}
+		final String near = nearestAnchorName(player.getX(), player.getY());
+		final java.util.List<String> route = _geoRouter.route(near, bad);
+		if ((route != null) && (route.size() > 2))
+		{
+			final com.livingworlds.botai.mind.Anchor hop = anchorByName(route.get(1));
+			if (hop != null)
+			{
+				LOGGER.info("BotAi travel: bot=" + player.getName() + " route " + String.join("->", route));
+				_travelLegGk = true;
+				player.teleToLocation(new Location(hop.x(), hop.y(), hop.z()), false);
+				return true;
+			}
+		}
+		else if ((route != null) && route.isEmpty())
+		{
+			_geoLearned.edgeFailed(near, bad);
+		}
+		return false;
+	}
+
+	/** D3/D5: bench the unreachable anchor, re-pick elsewhere, farm in place as the last resort. */
+	private void repickLadder(Player player, String bad, long now)
+	{
+		if (!_travel.repickAllowed(now))
+		{
+			return;
+		}
+		_travel.noteRepick(now);
+		markAnchorBad(bad, now);
+		benchStrike(bad);
+		// D3: exclude the failed anchor — same ladder-same-spot trap.
+		if (repickAnchor(player, bad))
+		{
+			LOGGER.info("BotAi travel: bot=" + player.getName() + " cannot path to " + bad + ", re-picked " + _anchor.name());
+			return;
+		}
+		// No alternative for this level band: farm where we stand instead of
+		// grinding the wall forever.
+		LOGGER.info("BotAi travel: bot=" + player.getName() + " cannot path to " + bad + " and no alternative — farming in place");
 		farmNearestMonster(player);
 	}
 
@@ -1709,8 +1709,7 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		{
 			return;
 		}
-		_stuckStrikes = 0;
-		_lastTravelPos = null;
+		_travel.clear();
 		if (geoMicroEscape(player))
 		{
 			return; // freed by displacement; the MOVE_TO loop retries the same anchor
@@ -1797,14 +1796,9 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 			final Location valid = GeoEngine.getInstance().getValidLocation(player, new Location(tx, ty, player.getZ()));
 			if ((valid != null) && (Math.abs(valid.getX() - player.getX()) + Math.abs(valid.getY() - player.getY()) > 100))
 			{
-				_lastEscX = player.getX();
-				_lastEscY = player.getY();
+				final long escNow = System.currentTimeMillis();
+				_travel.noteEscape(cx, cy, dx, dy, escNow, player.getX(), player.getY());
 				player.teleToLocation(valid, false);
-				_lastEscVec = new int[]
-				{
-					cx, cy, dx, dy
-				};
-				_lastEscAt = System.currentTimeMillis();
 				LOGGER.info("BotAi geo: escape bot=" + player.getName() + " cell=" + cx + "|" + cy + " vec=" + dx + "," + dy + ((i == 0) && (learned != null) ? " (learned)" : ""));
 				return true;
 			}
@@ -1850,8 +1844,7 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 			valid = dest; // resolved into a known wedge — the anchor's own cell beats it
 		}
 		player.teleToLocation(valid, false);
-		_stuckStrikes = 0;
-		_lastTravelPos = null;
+		_travel.clear();
 		LOGGER.info("BotAi geo: teleported bot=" + player.getName() + " from " + player.getX() + "," + player.getY() + " to a valid cell " + valid.getX() + "," + valid.getY());
 	}
 

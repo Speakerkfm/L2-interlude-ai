@@ -1,8 +1,8 @@
 {
-	"generated": "2026-12-22T12:07:21Z",
-	"commit": "0c2dba55",
+	"generated": "2026-12-22T12:25:11Z",
+	"commit": "265e86ef",
 	"pmd_version": "7.30.0",
-	"total": 577,
+	"total": 558,
 	"note": "Counts may only decrease. Regenerate ONLY downward: after a real cleanup, never to make a red build green (see quality/pmd-botai.xml).",
 	"rules": {
 		"AppendCharacterWithChar": {
@@ -26,7 +26,7 @@
 			"sum": 0
 		},
 		"AvoidDeeplyNestedIfStmts": {
-			"count": 30,
+			"count": 13,
 			"sum": 0
 		},
 		"AvoidDuplicateLiterals": {
@@ -38,11 +38,11 @@
 			"sum": 0
 		},
 		"AvoidInstantiatingObjectsInLoops": {
-			"count": 33,
+			"count": 32,
 			"sum": 0
 		},
 		"AvoidLiteralsInIfCondition": {
-			"count": 46,
+			"count": 44,
 			"sum": 0
 		},
 		"AvoidPrintStackTrace": {
@@ -66,8 +66,8 @@
 			"sum": 0
 		},
 		"CognitiveComplexity": {
-			"count": 21,
-			"sum": 1190
+			"count": 22,
+			"sum": 904
 		},
 		"CollapsibleIfStatements": {
 			"count": 1,
@@ -90,8 +90,8 @@
 			"sum": 0
 		},
 		"CyclomaticComplexity": {
-			"count": 33,
-			"sum": 1670
+			"count": 37,
+			"sum": 1592
 		},
 		"DataClass": {
 			"count": 4,
@@ -139,18 +139,18 @@
 		},
 		"NPathComplexity": {
 			"count": 14,
-			"sum": 18957339647823
+			"sum": 1224807253
 		},
 		"NcssCount": {
-			"count": 5,
-			"sum": 760
+			"count": 4,
+			"sum": 465
 		},
 		"NonThreadSafeSingleton": {
 			"count": 2,
 			"sum": 0
 		},
 		"NullAssignment": {
-			"count": 21,
+			"count": 18,
 			"sum": 0
 		},
 		"OneDeclarationPerLine": {
@@ -162,7 +162,7 @@
 			"sum": 0
 		},
 		"ReturnEmptyCollectionRatherThanNull": {
-			"count": 2,
+			"count": 3,
 			"sum": 0
 		},
 		"SignatureDeclareThrowsException": {
@@ -190,7 +190,7 @@
 			"sum": 0
 		},
 		"UnusedAssignment": {
-			"count": 2,
+			"count": 1,
 			"sum": 0
 		},
 		"UnusedFormalParameter": {

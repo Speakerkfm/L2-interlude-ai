@@ -265,6 +265,9 @@ JAVA_MAIN_CLASSES=(
 	"VictimCampTest"
 	# R2 2026-12-22: the hunt lifecycle ledger extracted from rbHuntTick.
 	"RbHuntLedgerTest"
+	# R3 2026-12-22: the march/travel state machines extracted from driveGoal.
+	"HuntMarchTest"
+	"AnchorTravelTest"
 	"SpotContestTest"
 	"FactionTest"
 	"RbPlanTest"
