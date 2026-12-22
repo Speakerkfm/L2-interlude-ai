@@ -1276,7 +1276,10 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		}
 		_evictNextMs = now + 60_000L;
 		final String benchedName = _anchor.name();
-		if (repickAnchor(player, benchedName, false))
+		// M43: evict out of the CLUSTER — re-picking the next tower over
+		// (1547 units away) kept the crowd inside the belt. Strict mode keeps
+		// the stay-put philosophy when nothing out-of-cluster fits the level.
+		if (repickAnchor(player, com.livingworlds.botai.mind.AnchorCluster.around(_anchors, _anchor, BotAiConfig.PVP_VICTIM_CLUSTER_RADIUS), false))
 		{
 			LOGGER.info("BotAi travel: bot=" + player.getName() + " evicted from benched " + benchedName + ", re-picked " + _anchor.name());
 		}
@@ -1731,7 +1734,7 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		_travel.clear();
 		// D3: exclude the failed anchor — the relaxation ladder clears
 		// personal bads and hands the same spot back.
-		if (repickAnchor(player, bad))
+		if (repickAnchor(player, java.util.Set.of(bad), true))
 		{
 			LOGGER.info("BotAi travel: bot=" + player.getName() + " stuck at " + bad + ", re-picked " + _anchor.name());
 			// M30: a third stuck-repick inside 10 minutes means the ladder is
@@ -1844,7 +1847,7 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		markAnchorBad(bad, now);
 		benchStrike(bad);
 		// D3: exclude the failed anchor — same ladder-same-spot trap.
-		if (repickAnchor(player, bad))
+		if (repickAnchor(player, java.util.Set.of(bad), true))
 		{
 			LOGGER.info("BotAi travel: bot=" + player.getName() + " cannot path to " + bad + ", re-picked " + _anchor.name());
 			return;
@@ -1870,7 +1873,7 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 			return; // freed by displacement; the MOVE_TO loop retries the same anchor
 		}
 		// D3: never re-pick the anchor we are being nudged off.
-		if (!repickAnchor(player, _anchor != null ? _anchor.name() : null))
+		if (!repickAnchor(player, _anchor == null ? java.util.Set.of() : java.util.Set.of(_anchor.name()), true))
 		{
 			farmNearestMonster(player);
 		}
@@ -1972,12 +1975,19 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		{
 			return;
 		}
-		if (_victimCamp.strike(_anchor.name(), System.currentTimeMillis()))
+		// M43: the death counts on the CLUSTER key — the cruma belt ground one
+		// victim 15x across neighbouring towers without any single anchor
+		// reaching the threshold. Migration excludes the whole belt; only when
+		// no out-of-cluster anchor fits the level does the ladder relax to it.
+		final java.util.Set<String> cluster = com.livingworlds.botai.mind.AnchorCluster.around(_anchors, _anchor, BotAiConfig.PVP_VICTIM_CLUSTER_RADIUS);
+		if (_victimCamp.strike(cluster.stream().min(String::compareTo).orElseGet(_anchor::name), System.currentTimeMillis()))
 		{
 			markAnchorBad(_anchor.name(), System.currentTimeMillis());
-			LOGGER.info("BotAi anti-camp: bot=" + player.getName() + " migrates off " + _anchor.name() + " (" + BotAiConfig.PVP_VICTIM_MIGRATE_DEATHS + " deaths in " + BotAiConfig.PVP_VICTIM_CAMP_WINDOW_MIN + "min)");
-			// D3: migrate AWAY, not to the nearest (same) anchor.
-			repickAnchor(player, _anchor.name());
+			LOGGER.info("BotAi anti-camp: bot=" + player.getName() + " migrates off " + _anchor.name() + " (+" + (cluster.size() - 1) + " anchor cluster, " + BotAiConfig.PVP_VICTIM_MIGRATE_DEATHS + " deaths in " + BotAiConfig.PVP_VICTIM_CAMP_WINDOW_MIN + "min)");
+			// D3: migrate AWAY, not to the nearest (same) anchor. When nothing
+			// out-of-cluster fits the level, the bot stays — the documented
+			// strict-ladder philosophy; markAnchorBad's TTL stops the ping-pong.
+			repickAnchor(player, cluster, true);
 		}
 	}
 
@@ -2022,14 +2032,7 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 
 	private boolean repickAnchor(Player player)
 	{
-		return repickAnchor(player, null, true);
-	}
-
-	/** Owner 2026-12-18: eviction passes the benched anchor so the relaxation
-	 * ladder can never hand the same spot back (evict -> re-pick -> evict loop). */
-	private boolean repickAnchor(Player player, String exclude)
-	{
-		return repickAnchor(player, exclude, true);
+		return repickAnchor(player, java.util.Set.of(), true);
 	}
 
 	/**
@@ -2038,7 +2041,7 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 	 * bot between them every 60s and stalled a 35-minute raid march. When
 	 * nothing unbenched exists the bot simply stays until a bench expires.
 	 */
-	private boolean repickAnchor(Player player, String exclude, boolean allowBenched)
+	private boolean repickAnchor(Player player, java.util.Set<String> exclude, boolean allowBenched)
 	{
 		// D5 (Ashel ping-pong): personal bans hold their 60s TTL through
 		// every rung — the old ladder cleared them after one pass and a
@@ -2047,16 +2050,16 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		// the TTLs expire instead of grinding the wall forever.
 		final long nowMs = System.currentTimeMillis();
 		final int level = player.getLevel();
-		java.util.List<com.livingworlds.botai.mind.Anchor> pool = anchorPool(level, exclude, nowMs, true, true);
+		java.util.List<com.livingworlds.botai.mind.Anchor> pool = anchorPool(level, exclude, nowMs, true);
 		if (allowBenched && pool.isEmpty())
 		{
 			// Global bench next: contesting a busy anchor still beats farming
 			// nothing — but never one this bot personally failed on.
-			pool = anchorPool(level, exclude, nowMs, true, false);
+			pool = anchorPool(level, exclude, nowMs, false);
 		}
 		if (allowBenched && pool.isEmpty())
 		{
-			pool = anchorPool(level, exclude, nowMs, false, false); // any other anchor at all beats standing forever
+			pool = anchorPool(level, exclude, nowMs, false); // any other anchor at all beats standing forever
 		}
 		if (pool.isEmpty())
 		{
@@ -2067,12 +2070,12 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 	}
 
 	/** One rung of the relaxation ladder: level window, personal ban, (optionally) the global bench. */
-	private java.util.List<com.livingworlds.botai.mind.Anchor> anchorPool(int level, String exclude, long nowMs, boolean levelWindow, boolean skipBenched)
+	private java.util.List<com.livingworlds.botai.mind.Anchor> anchorPool(int level, java.util.Set<String> exclude, long nowMs, boolean skipBenched)
 	{
 		final java.util.List<com.livingworlds.botai.mind.Anchor> pool = new java.util.ArrayList<>();
 		for (com.livingworlds.botai.mind.Anchor a : _anchors)
 		{
-			if ((levelWindow && ((level < a.minLevel()) || (level > a.maxLevel()))) || anchorBad(a.name(), nowMs) || (skipBenched && isBenched(a.name())) || a.name().equals(exclude))
+			if (((level < a.minLevel()) || (level > a.maxLevel())) || anchorBad(a.name(), nowMs) || (skipBenched && isBenched(a.name())) || exclude.contains(a.name()))
 			{
 				continue;
 			}

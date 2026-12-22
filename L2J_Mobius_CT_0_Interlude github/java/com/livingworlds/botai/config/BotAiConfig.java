@@ -249,7 +249,6 @@ public class BotAiConfig
 	public static int CONTEST_WITHDRAW_BENCH_STRIKES = 3;
 	public static int CONTEST_WITHDRAW_MIGRATE = 3;
 	public static boolean RB_HUNT_ENABLED = true;
-	public static int RB_ANCHOR_RADIUS = 2000;
 	public static int RB_HUNT_MIN_MEMBERS = 3;
 	public static int RB_HUNT_RADIUS = 30000;
 	public static int RB_HUNT_MAX_PARTIES = 2;
@@ -297,6 +296,11 @@ public class BotAiConfig
 	public static int PVP_VICTIM_MIGRATE_DEATHS = 3;
 	/** Rotating-killer anti-camp: the death-count window, minutes. */
 	public static int PVP_VICTIM_CAMP_WINDOW_MIN = 30;
+	/** M43: anchors within this radius of each other are one cluster — deaths
+	 * accumulate per cluster (the cruma belt: 15 deaths spread over 2-3 towers
+	 * never tripped the per-anchor threshold), and migration/eviction exclude
+	 * the whole cluster instead of re-picking the next tower over. */
+	public static int PVP_VICTIM_CLUSTER_RADIUS = 4000;
 	/** Solo zerg-evasion: distinct parties in radius that make a lone bot hold fire. */
 	public static int PVP_SOLO_PRESSURE_PARTIES = 2;
 	public static int GEO_DEMOTE_BENCH_MIN = 30;
@@ -508,7 +512,6 @@ public class BotAiConfig
 		CONTEST_WITHDRAW_BENCH_STRIKES = r.getInt("contestWithdrawBenchStrikes", CONTEST_WITHDRAW_BENCH_STRIKES);
 		CONTEST_WITHDRAW_MIGRATE = r.getInt("contestWithdrawMigrate", CONTEST_WITHDRAW_MIGRATE);
 		RB_HUNT_ENABLED = r.getBoolean("rbHuntEnabled", RB_HUNT_ENABLED);
-		RB_ANCHOR_RADIUS = r.getInt("rbAnchorRadius", RB_ANCHOR_RADIUS);
 		RB_HUNT_MIN_MEMBERS = r.getInt("rbHuntMinMembers", RB_HUNT_MIN_MEMBERS);
 		RB_HUNT_RADIUS = r.getInt("rbHuntRadius", RB_HUNT_RADIUS);
 		RB_HUNT_MAX_PARTIES = r.getInt("rbHuntMaxParties", RB_HUNT_MAX_PARTIES);
@@ -541,6 +544,7 @@ public class BotAiConfig
 		GEO_STUCK_TTL_MIN = r.getInt("geoStuckTtlMin", GEO_STUCK_TTL_MIN);
 		PVP_VICTIM_MIGRATE_DEATHS = r.getInt("pvpVictimMigrateDeaths", PVP_VICTIM_MIGRATE_DEATHS);
 		PVP_VICTIM_CAMP_WINDOW_MIN = r.getInt("pvpVictimCampWindowMin", PVP_VICTIM_CAMP_WINDOW_MIN);
+		PVP_VICTIM_CLUSTER_RADIUS = r.getInt("pvpVictimClusterRadius", PVP_VICTIM_CLUSTER_RADIUS);
 		PVP_SOLO_PRESSURE_PARTIES = r.getInt("pvpSoloPressureParties", PVP_SOLO_PRESSURE_PARTIES);
 		GEO_DEMOTE_BENCH_MIN = r.getInt("geoDemoteBenchMin", GEO_DEMOTE_BENCH_MIN);
 		ANCHOR_BENCH_RETRY_MIN = r.getInt("anchorBenchRetryMin", ANCHOR_BENCH_RETRY_MIN);
