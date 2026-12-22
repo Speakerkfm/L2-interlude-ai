@@ -37,6 +37,17 @@ public class CouncilDecisionDaoTest
 				throw new RuntimeException(e);
 			}
 		};
+		// Same pattern as PersistenceDaoTest: probe the dev mysql once and SKIP
+		// (exit 0) where there is none - CI runners have no local database.
+		try
+		{
+			db.get().close();
+		}
+		catch (Throwable e)
+		{
+			System.out.println("CouncilDecisionDaoTest SKIP (no local mysql: " + e.getClass().getSimpleName() + ")");
+			return;
+		}
 		final CouncilDecisionDao dao = new CouncilDecisionDao(db);
 		final int clan = 9901 + (int) (System.currentTimeMillis() % 1000);
 		dao.log(clan, "WAR_REVIEW", "war_declare", "{\"target\":\"RAVENS\"}", 0.82, "обиды перешли порог", "APPLIED", null);

@@ -40,15 +40,19 @@ public class RbPlanTest
 		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(8, 33, -54300, 146300, -3700, true, 2));
 		parties.add(new com.livingworlds.botai.director.RbPlan.PartyRef(9, 33, -54300, 146300, -3700, true, 3));
 
+		// 2026-12-22 refresh: M18 re-weighted picking by value = dist - 2k*members,
+		// so the two full six-member parties outrank the nearer trio (the m18 check
+		// below pins that weighting itself). The old nearest-first expectation here
+		// had been red since M18 landed.
 		final var picked = com.livingworlds.botai.director.RbPlan.pickParties(rb, parties, 2, 30000, 7, java.util.Set.of());
-		check("band-and-radius", picked.contains(1L) && picked.contains(9L), "nearest eligible parties must fill the cap, got " + picked);
+		check("band-and-radius", picked.contains(1L) && picked.contains(2L), "the best-value in-band idle parties inside the radius fill the cap, got " + picked);
 		check("busy-excluded", !picked.contains(3L), "a busy party must not be assigned");
 		check("far-excluded", !picked.contains(4L), "a party beyond the hunt radius must not be assigned");
 		check("band-excluded", !picked.contains(5L), "level 60 vs a 35 boss is out of band");
 		check("min-level", !picked.contains(6L), "level 12 party is below minPvpLevel");
 		check("solo-excluded", !picked.contains(7L), "a solo bot must not be assigned to a raid boss");
 		check("duo-excluded", !picked.contains(8L), "a duo must not be assigned to a raid boss");
-		check("trio-eligible", picked.contains(9L) || picked.size() >= 2, "a trio in band near the boss is eligible");
+		check("trio-eligible", com.livingworlds.botai.director.RbPlan.pickParties(rb, parties, 3, 30000, 7, java.util.Set.of()).contains(9L), "a trio in band near the boss is eligible once a slot frees up");
 
 		// cap: at most maxParties per boss window
 		final java.util.List<com.livingworlds.botai.director.RbPlan.PartyRef> many = new java.util.ArrayList<>();
@@ -134,7 +138,9 @@ public class RbPlanTest
 		check("m5-picks-best-overlap", com.livingworlds.botai.director.RbPlan.migrateHuntTarget(50L, snap, 3, live, java.util.Set.of(400L)) == 100L, "the 3-overlap party inherits the hunt");
 		check("m5-skips-busy", com.livingworlds.botai.director.RbPlan.migrateHuntTarget(50L, snap, 3, live, java.util.Set.of(100L, 400L)) == null, "the best party is busy -> no migration");
 		check("m5-below-min", com.livingworlds.botai.director.RbPlan.migrateHuntTarget(50L, snap, 3, java.util.Map.of(200L, new java.util.HashSet<>(java.util.List.of(1L, 2L, 8L))), java.util.Set.of()) == null, "2 overlap < raid minimum -> hunt stays dead");
-		check("m5-old-key-excluded", com.livingworlds.botai.director.RbPlan.migrateHuntTarget(100L, snap, 3, live, java.util.Set.of()) == null, "the old key itself is skipped even with full overlap");
+		// 2026-12-22 refresh: with the old key skipped, the full-overlap live party
+		// (400) inherits the hunt — the old null expectation predated the exclusion.
+		check("m5-old-key-excluded", com.livingworlds.botai.director.RbPlan.migrateHuntTarget(100L, snap, 3, live, java.util.Set.of()) == 400L, "the old key is skipped even though it qualifies; the full-overlap party inherits");
 
 		// M6/M7 live in the scan wiring (engine-typed): a hunt march allows
 		// self-defense only — see realCandidates in BotAiBootstrap.

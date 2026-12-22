@@ -34,8 +34,15 @@ fi
 # main class name in JAVA_MAIN_CLASSES.
 PROD_SOURCES=(
 )
-# botai game-free sources are glob-expanded (the hand list drifted across Wi)
-mapfile -t BOTAI_GAMEFREE < <(find java/com/livingworlds/botai -name "*.java" ! -name "BotAiBootstrap.java" ! -name "LivingBotAdapter*.java" ! -name "MercCommand.java" | sort)
+# botai game-free sources are glob-expanded (the hand list drifted across Wi).
+# Plain while-read, not mapfile: the dev Mac runs bash 3.2, where mapfile does not
+# exist - it killed this whole suite from 17 Dec until 22 Dec. ClanCrests joined
+# the excludes on 22 Dec: it imports the game engine (CrestTable/Clan), which the
+# standalone harness classpath does not carry.
+BOTAI_GAMEFREE=()
+while IFS= read -r f; do
+	BOTAI_GAMEFREE+=("$f")
+done < <(find java/com/livingworlds/botai -name "*.java" ! -name "BotAiBootstrap.java" ! -name "LivingBotAdapter*.java" ! -name "MercCommand.java" ! -name "ClanCrests.java" | sort)
 PROD_SOURCES+=("${BOTAI_GAMEFREE[@]}")
 PROD_SOURCES+=(
 	"java/org/l2jmobius/commons/util/ConfigUpdates.java"
@@ -246,6 +253,13 @@ PROD_SOURCES+=(
 	"java/org/l2jmobius/gameserver/livingpop/LivingChat.java"
 )
 JAVA_MAIN_CLASSES=(
+	# Registered 2026-12-22: written 17-18 Dec but never wired into this list while
+	# the suite was down (mapfile/bash-3.2), so they never ran once. CouncilDecisionDaoTest
+	# SKIPs without a local dev mysql (same pattern as PersistenceDaoTest).
+	"ClanBriefTest"
+	"ContestPunishTest"
+	"CouncilDecisionDaoTest"
+	"VictimCampTest"
 	"SpotContestTest"
 	"FactionTest"
 	"RbPlanTest"

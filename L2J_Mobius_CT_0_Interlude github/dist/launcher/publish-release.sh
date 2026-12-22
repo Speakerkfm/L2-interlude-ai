@@ -50,7 +50,8 @@ upload() {
   name="$(basename "$file")"
   s3 cp "$file" "s3://$R2_BUCKET/$prefix/$tag/$name" --only-show-errors \
     --cache-control "public, max-age=31536000, immutable" >&2
-  jq -n --arg name "$name" --argjson size "$(stat -c %s "$file")" \
+  # wc -c, not stat -c %s: BSD stat (dev Mac) has no -c and fed jq an empty size.
+  jq -n --arg name "$name" --argjson size "$(wc -c < "$file" | tr -d ' ')" \
     --arg sha "$(sha256sum "$file" | cut -d' ' -f1)" \
     --arg url "$BASE_URL/$prefix/$tag/$name" \
     '{name: $name, size: $size, sha256: $sha, browser_download_url: $url}'

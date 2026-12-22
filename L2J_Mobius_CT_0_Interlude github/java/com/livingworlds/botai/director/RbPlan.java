@@ -204,7 +204,9 @@ public final class RbPlan
 
 	/**
 	 * Idle parties inside the level band and the hunt radius around the boss,
-	 * nearest first, capped at {@code maxParties} per window (§9.2: 1–2).
+	 * best value first (M18: value = distance − 2000·members — a bigger party
+	 * is worth 2k of distance per extra member), capped at {@code maxParties}
+	 * per window (§9.2: 1–2).
 	 */
 	public static List<Long> pickParties(RbTarget rb, List<PartyRef> parties, int maxParties, int radius, int band, java.util.Set<Long> holders)
 	{
