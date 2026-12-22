@@ -18,9 +18,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
 cd "${ROOT_DIR}" || exit 2
 
+# The suite must find a real JDK on its own: /usr/bin/javac is the macOS stub
+# ("Please visit java.com"). Same convention as dev-build.sh.
+JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@25}"
+if [ -x "$JAVA_HOME/bin/javac" ]; then
+	export PATH="$JAVA_HOME/bin:$PATH"
+fi
+
 # Pick a Python interpreter (prefer the brain venv: it has openai/flask/dotenv installed).
-if [ -x ".venv/bin/python" ]; then
-	PY=".venv/bin/python"
+# Script-relative, never CWD-relative: a fresh clone or a merge worktree running
+# this suite from anywhere resolves the same venv instead of falling through to
+# a bare python3 and failing with ModuleNotFoundError (the main-merge push, 2026-12-22).
+if [ -x "${ROOT_DIR}/.venv/bin/python" ]; then
+	PY="${ROOT_DIR}/.venv/bin/python"
 elif command -v python3 >/dev/null 2>&1; then
 	PY="python3"
 elif command -v python >/dev/null 2>&1; then

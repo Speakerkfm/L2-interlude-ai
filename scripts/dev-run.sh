@@ -24,6 +24,12 @@ JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@25}"
 export PATH="$JAVA_HOME/bin:$PATH"
 JAVA_BIN="$JAVA_HOME/bin/java"
 
+# Optional local secrets, gitignored: BOTAI_LLM_API_KEY and friends. The
+# engine reads BOTAI_LLM_API_KEY from the environment (never the tracked ini).
+if [ -f "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.env.local" ]; then
+	. "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.env.local"
+fi
+
 LOGIN_PORT=9014
 GAME_PORT=7777
 GAME_LOG="$LOGDIR/game-stdout.log"
