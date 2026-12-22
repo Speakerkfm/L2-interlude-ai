@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Mandatory pre-commit gate (2026-12-22): the PMD ratchet must stay green for
+# every commit that touches botai or the quality tooling.
+#
+# Installed with:  git config core.hooksPath scripts/hooks
+# Bypass (conscious): git commit --no-verify
+#
+# Graceful on a bare machine: a missing toolchain (PMD not set up, engine not
+# built) warns and allows the commit - CI (code-quality.yml) is the hard gate
+# there. A ratchet REGRESSION always blocks.
+# =============================================================================
+set -u
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT" || exit 1
+
+# Scope: only commits touching the gated paths pay for the gate.
+GATED=0
+while IFS= read -r f; do
+	case "$f" in
+		"L2J_Mobius_CT_0_Interlude github/java/com/livingworlds/botai/"* | quality/* | scripts/quality-*.sh | scripts/hooks/*)
+			GATED=1
+			break
+			;;
+	esac
+done <<EOF
+$(git diff --cached --name-only)
+EOF
+[ "$GATED" -eq 1 ] || exit 0
+
+# Toolchain present? (setup: scripts/quality-setup.sh + scripts/dev-build.sh)
+if ! ls "L2J_Mobius_CT_0_Interlude github"/build/quality/pmd-bin-*/bin/pmd >/dev/null 2>&1 || [ ! -d build/bin ]; then
+	echo "pre-commit: quality toolchain not installed - skipping the ratchet (CI will gate this commit)." >&2
+	exit 0
+fi
+
+echo "pre-commit: PMD ratchet over botai (scripts/quality-check.sh)..."
+if bash scripts/quality-check.sh; then
+	exit 0
+fi
+echo "pre-commit: RATCHET FAILED - per-rule counts may only go down." >&2
+echo "  Fix the findings, or re-baseline DOWNWARD only: scripts/quality-check.sh --update-baseline" >&2
+echo "  Conscious bypass: git commit --no-verify" >&2
+exit 1

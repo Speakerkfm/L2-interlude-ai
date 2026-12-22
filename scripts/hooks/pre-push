@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Mandatory pre-push gate (2026-12-22): the combined regression suite
+# (tests/run_all.sh - Java harnesses + coverage floor + Python brain + JS)
+# must pass before a push.
+#
+# Installed with:  git config core.hooksPath scripts/hooks
+# Bypass (conscious): git push --no-verify
+#
+# run_all.sh self-skips suites whose toolchain is missing (no javac / node /
+# python deps / local mysql), so a bare machine is never false-blocked; CI
+# (botai-regression.yml, code-quality.yml) re-checks everything.
+# =============================================================================
+set -u
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT" || exit 1
+
+JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@25}"
+export PATH="$JAVA_HOME/bin:$PATH"
+
+echo "pre-push: running the regression suite (tests/run_all.sh)..."
+if bash "L2J_Mobius_CT_0_Interlude github/tests/run_all.sh"; then
+	exit 0
+fi
+echo "pre-push: run_all.sh FAILED - push blocked." >&2
+echo "  Fix the failing suite, or push consciously: git push --no-verify" >&2
+exit 1
