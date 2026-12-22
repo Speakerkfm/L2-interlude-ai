@@ -1,6 +1,7 @@
 package com.livingworlds.botai.kernel;
 
 import com.livingworlds.botai.director.Hunt;
+import com.livingworlds.botai.director.MassState;
 
 import java.util.ArrayList;
 import java.util.List;

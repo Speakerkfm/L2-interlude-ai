@@ -45,7 +45,7 @@ PROD_SOURCES=(
 BOTAI_GAMEFREE=()
 while IFS= read -r f; do
 	BOTAI_GAMEFREE+=("$f")
-done < <(find java/com/livingworlds/botai -name "*.java" ! -path "*/kernel/BotAiBootstrap.java" ! -path "*/kernel/LivingBotAdapter.java" ! -path "*/kernel/GeoHealerPass.java" ! -path "*/kernel/MassState.java" ! -path "*/kernel/HotFacts.java" ! -path "*/social/MercCommand.java" ! -path "*/social/ClanCrests.java" | sort)
+done < <(find java/com/livingworlds/botai -name "*.java" ! -path "*/kernel/BotAiBootstrap.java" ! -path "*/kernel/LivingBotAdapter.java" ! -path "*/kernel/GeoHealerPass.java" ! -path "*/director/MassState.java" ! -path "*/kernel/HotFacts.java" ! -path "*/social/MercCommand.java" ! -path "*/social/ClanCrests.java" | sort)
 PROD_SOURCES+=("${BOTAI_GAMEFREE[@]}")
 PROD_SOURCES+=(
 	"java/org/l2jmobius/commons/util/ConfigUpdates.java"
