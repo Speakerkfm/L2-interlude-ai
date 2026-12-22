@@ -366,35 +366,42 @@ public final class BotAiBootstrap
 			{
 				LOGGER.info("BotAi geo: seen=" + _geoSeen + " fixed=" + _geoFixed + " queued=" + _geoFixQueue.size());
 			}
-			// Wi 4.4: expire patrol windows so the cap frees up
-			final long sweepNow = System.currentTimeMillis();
-			_pkPatrols.values().removeIf(until -> until < sweepNow);
-			if ((++_clanTick % 5) == 0)
-			{
-				clanSenseTick();
-			}
-			if ((++_directorTick % Math.max(1, BotAiConfig.DIRECTOR_CYCLE_MINUTES)) == 0)
-			{
-				directorTick();
-			}
-			// Wi 5.8: cold->hot triggers (owner decision, 7 of 17)
-			if (BotAiConfig.HOT_TRIGGERS_ENABLED)
-			{
-				hotTriggersTick();
-			}
-			// Wi 5.6: flush the learned store every 5th minute
-			if ((++_directorTick % 5) == 0)
-			{
-				if (_geoLearned != null)
-				{
-					_geoLearned.expireBlocked(30 * 60_000L);
-					_geoLearned.save(_geoLearnedFile);
-				}
-			}
+			cadencedPasses();
 		}
 		catch (Throwable th)
 		{
 			LOGGER.warning("BotAi periodic: cycle skipped: " + th);
+		}
+	}
+
+	/** The cadenced passes: pk-patrol expiry, council every 5th cycle, director
+	 * by its configured minutes, Wi 5.8 hot triggers, Wi 5.6 learned-store flush. */
+	private static void cadencedPasses()
+	{
+		// Wi 4.4: expire patrol windows so the cap frees up
+		final long sweepNow = System.currentTimeMillis();
+		_pkPatrols.values().removeIf(until -> until < sweepNow);
+		if ((++_clanTick % 5) == 0)
+		{
+			clanSenseTick();
+		}
+		if ((++_directorTick % Math.max(1, BotAiConfig.DIRECTOR_CYCLE_MINUTES)) == 0)
+		{
+			directorTick();
+		}
+		// Wi 5.8: cold->hot triggers (owner decision, 7 of 17)
+		if (BotAiConfig.HOT_TRIGGERS_ENABLED)
+		{
+			hotTriggersTick();
+		}
+		// Wi 5.6: flush the learned store every 5th minute
+		if ((++_directorTick % 5) == 0)
+		{
+			if (_geoLearned != null)
+			{
+				_geoLearned.expireBlocked(30 * 60_000L);
+				_geoLearned.save(_geoLearnedFile);
+			}
 		}
 	}
 

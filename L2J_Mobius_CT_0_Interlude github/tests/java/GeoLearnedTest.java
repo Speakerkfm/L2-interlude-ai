@@ -68,7 +68,15 @@ public class GeoLearnedTest
 		check("json roundtrip keeps edges", g2.edgeCount("a", "b") == 2);
 		check("json roundtrip keeps arrivals", g2.driftedAnchor("a", 100, 200, 0.25)[0] > 100);
 
-		// blocked TTL expiry
+		// blocked TTL expiry (sleep first: the strike and the expiry check must
+		// not share a millisecond - delta > 0 is the whole signal here)
+		try
+		{
+			Thread.sleep(2L);
+		}
+		catch (InterruptedException ie)
+		{
+		}
 		g2.expireBlocked(0); // everything older than now=0 -> expired
 		check("blocked expires by TTL", !g2.edgeBlocked("b", "c", 3));
 

@@ -1,8 +1,8 @@
 {
-	"generated": "2026-12-22T13:23:07Z",
-	"commit": "4ea01d73",
+	"generated": "2026-12-22T13:24:37Z",
+	"commit": "7ab2cd21",
 	"pmd_version": "7.30.0",
-	"total": 508,
+	"total": 505,
 	"note": "Counts may only decrease. Regenerate ONLY downward: after a real cleanup, never to make a red build green (see quality/pmd-botai.xml).",
 	"rules": {
 		"AppendCharacterWithChar": {
@@ -66,8 +66,8 @@
 			"sum": 0
 		},
 		"CognitiveComplexity": {
-			"count": 5,
-			"sum": 114
+			"count": 4,
+			"sum": 98
 		},
 		"CollapsibleIfStatements": {
 			"count": 1,
@@ -90,8 +90,8 @@
 			"sum": 0
 		},
 		"CyclomaticComplexity": {
-			"count": 32,
-			"sum": 1451
+			"count": 31,
+			"sum": 1439
 		},
 		"DataClass": {
 			"count": 5,
@@ -138,8 +138,8 @@
 			"sum": 0
 		},
 		"NPathComplexity": {
-			"count": 4,
-			"sum": 3764
+			"count": 3,
+			"sum": 3524
 		},
 		"NcssCount": {
 			"count": 2,
