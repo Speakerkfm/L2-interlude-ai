@@ -31,7 +31,8 @@ flowchart TD
 
 Принципы:
 - **Game-free ядра**: все классы в `layers/mind/social/director` — чистые решения без движка;
-  исполнение (движение, зелья, касты, телепорты) — в адаптере (`BotAiBootstrap`).
+  исполнение (движение, зелья, касты, телепорты) — в адаптере (`kernel/LivingBotAdapter`;
+  R1 2026-12-22 вынесен из `BotAiBootstrap` в свой файл — логика не менялась).
   Отсюда: **ни один класс вне `kernel/` не пишет логов** — весь мониторинг через адаптер.
 - **Асинхронность LLM** (§5.3): тик уходит дальше, ответ приходит позже.
 - **Детерминизм вместо рандома**: splitmix-хэши (Discipline, EngageJitter, AmbushRoll.coin,
@@ -451,7 +452,7 @@ DAO: profiles, grudges, relations, council_decision, llm_call_log, war_chest, wa
 
 ## 9. Инвентарь мониторинга (сводка)
 
-### 9.1 Логи (префиксы `BotAi …`, все — из kernel/BotAiBootstrap)
+### 9.1 Логи (префиксы `BotAi …`, все — из kernel/: BotAiBootstrap + LivingBotAdapter)
 `attack, anti-camp, ambush, anchors, assist, clan sense, council, director, disengage,
 econ, events:, FSM, geo (seen/nudge/teleported/demote/escape/learned/healer/bench),
 goal, hunt-pin, hot, keep-warm, kill, llm, mass, merc, murderer, periodic, presence,

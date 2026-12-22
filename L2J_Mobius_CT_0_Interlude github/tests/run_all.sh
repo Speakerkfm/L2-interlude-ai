@@ -36,13 +36,15 @@ PROD_SOURCES=(
 )
 # botai game-free sources are glob-expanded (the hand list drifted across Wi).
 # Plain while-read, not mapfile: the dev Mac runs bash 3.2, where mapfile does not
-# exist - it killed this whole suite from 17 Dec until 22 Dec. ClanCrests joined
-# the excludes on 22 Dec: it imports the game engine (CrestTable/Clan), which the
-# standalone harness classpath does not carry.
+# exist - it killed this whole suite from 17 Dec until 22 Dec. Excluded is the
+# runtime scaffold: BotAiBootstrap + the kernel classes extracted from it in R1
+# (LivingBotAdapter, GeoHealerPass reach engine/Bootstrap statics; Hunt, MassState,
+# HotFacts are their uncovered state carriers) plus ClanCrests/MercCommand
+# (engine imports) - none of them are standalone-harness material.
 BOTAI_GAMEFREE=()
 while IFS= read -r f; do
 	BOTAI_GAMEFREE+=("$f")
-done < <(find java/com/livingworlds/botai -name "*.java" ! -name "BotAiBootstrap.java" ! -name "LivingBotAdapter*.java" ! -name "MercCommand.java" ! -name "ClanCrests.java" | sort)
+done < <(find java/com/livingworlds/botai -name "*.java" ! -name "BotAiBootstrap.java" ! -name "LivingBotAdapter*.java" ! -name "GeoHealerPass.java" ! -name "Hunt.java" ! -name "MassState.java" ! -name "HotFacts.java" ! -name "MercCommand.java" ! -name "ClanCrests.java" | sort)
 PROD_SOURCES+=("${BOTAI_GAMEFREE[@]}")
 PROD_SOURCES+=(
 	"java/org/l2jmobius/commons/util/ConfigUpdates.java"

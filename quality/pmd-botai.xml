@@ -18,6 +18,10 @@
 		- AvoidUsingVolatile / AvoidSynchronized*: intentional cheap cross-thread
 		  publication; real races are SpotBugs' job, not PMD's.
 		- RedundantFieldInitializer: explicit defaults are documentation here.
+		- OnDemandImport (added R1, 2026-12-22): kernel/LivingBotAdapter and kernel/
+		  GeoHealerPass hold one deliberate `import static BotAiBootstrap.*` - the
+		  bridge between the two halves of the pre-R1 god class. Dissolves in R8/R9
+		  when the services take over the statics.
 	</description>
 
 	<rule ref="category/java/design.xml">
@@ -27,7 +31,9 @@
 	<rule ref="category/java/errorprone.xml">
 		<exclude name="CompareObjectsWithEquals"/>
 	</rule>
-	<rule ref="category/java/bestpractices.xml"/>
+	<rule ref="category/java/bestpractices.xml">
+		<exclude name="OnDemandImport"/>
+	</rule>
 	<rule ref="category/java/multithreading.xml">
 		<exclude name="DoNotUseThreads"/>
 		<exclude name="AvoidUsingVolatile"/>
