@@ -68,6 +68,7 @@
 - BOT-2026-053. LLM-тишина 3ч при живых советах + ok-rate 15–25% у случающихся [proposed] — S
 - BOT-2026-054. war_event не знает типов SKIRMISH/AMBUSH/MASS_BATTLE за всю историю стенда [proposed] — M
 - BOT-2026-055. RESPAWN_RUN 43.6% состояний, ~62 PvE-смерти/мин [proposed] — M
+- BOT-2026-070. livingTeleport AB-BA дедлок (Player↔Monster): cold-сим замерла 45 мин, потребовала рестарт [proposed] — M
 - BOT-2026-056. PvP без летальных исходов → M49 press-the-wounded: 0→108 киллов/ч [done]
 
 ### BOT-2026-051. Обзорные карточки PvP/PK «за 24ч» читают 2-минутный журнал — структурно всегда ноль
@@ -312,6 +313,30 @@
 - 062–069 сгенерированы 2026-12-23 под зафиксированную цель и конвертированы
   в задачи в тот же день; порядок работ — в «Приоритетной очереди к north
   star» наверху файла.
+
+### BOT-2026-070. livingTeleport AB-BA дедлок: Player↔Monster локи в PhantomLivingAdapter.livingTeleport
+
+- **Класс**: дефект (движок, concurrency) · **Слой**: engine vendor + PhantomLivingAdapter
+- **Симптом/факты (инцидент 2026-12-23 22:46–23:20)**: DeadlockWatcher отчёты каждые
+  ~20с; цикл: Thread 5 держит `Player@5a4cbe7f`
+  (`livingTeleport→Player.teleToLocation→onTeleported→spawnMe→addVisibleObject→
+  forEachVisibleObject→getAI`) и ждёт Monster-лок; Thread 6 держит Monster-лок
+  (`MinionList.onMasterTeleported→Monster.teleToLocation→decayMe→removeVisibleObject`)
+  и ждёт Player/другой Monster (`@4588a871`); PlayerAutoSaveTaskManager ждёт
+  Player-лок. Ожидания локов: 225+306+101. Cold-сим замерла 45 мин
+  (decisions.jsonl не рос), hot-активность 5k→1.5k строк/10 мин, CPU 133%.
+  Рестарт 23:20 восстановил всё (decisions 0.2 мин после бута).
+- **Гипотеза корня**: обход видимых объектов под локом источника в
+  teleToLocation/onTeleported нарушает lock-ordering между одновременными
+  телепортами живых ботов (вечерний hunt-churn, миграции M43: migrated=13/ч)
+  и миньонами мастера.
+- **Варианты фикса**: (а) не обходить forEachVisibleObject под локом Creature;
+  (б) единый teleport-исполнитель для livingTeleport (сериализация);
+  (в) глобальный lock-ordering по objectId. Оценка M, риск высокий —
+  отдельная сессия с jstack-репро.
+- **Метрика успеха**: 24ч под hunt-churn без единого DEADLOCK REPORT в java0.log.
+- **Статус**: proposed (подтверждён живым инцидентом; M50-окно пережило
+  45-мин заморозку, казны в БД целы).
 
 ### BOT-2026-062. Энчант-гонка: экипировка как статус [proposed · приоритет #3]
 
