@@ -31,7 +31,9 @@ Living Worlds: ИИ-кланы и правдоподобный PvP для L2J Mo
 
 ## Обязательные гейты (не обсуждаются)
 
-Любое изменение, затрагивающее `java/com/livingworlds/botai/`, `quality/`,
+Любое изменение, затрагивающее `java/com/livingworlds/botai/`,
+`java/org/l2jmobius/gameserver/livingpop/` (2026-12-24, решение владельца:
+там живёт статусная гонка — требования качества те же), `quality/`,
 `scripts/quality-*`, `scripts/hooks/` или `tests/`, завершается прогоном:
 
 ```bash

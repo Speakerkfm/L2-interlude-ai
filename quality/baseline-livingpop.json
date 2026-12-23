@@ -1,0 +1,301 @@
+{
+	"generated": "2026-12-23T19:21:15Z",
+	"commit": "c5727d41",
+	"pmd_version": "7.30.0",
+	"total": 5712,
+	"note": "Counts may only decrease. Regenerate ONLY downward: after a real cleanup, never to make a red build green (see quality/pmd-botai.xml).",
+	"rules": {
+		"AbstractClassWithoutAbstractMethod": {
+			"count": 1,
+			"sum": 0
+		},
+		"AppendCharacterWithChar": {
+			"count": 1,
+			"sum": 0
+		},
+		"AssignmentInOperand": {
+			"count": 128,
+			"sum": 0
+		},
+		"AvoidAccessibilityAlteration": {
+			"count": 6,
+			"sum": 0
+		},
+		"AvoidBranchingStatementAsLastInLoop": {
+			"count": 17,
+			"sum": 0
+		},
+		"AvoidCatchingGenericException": {
+			"count": 264,
+			"sum": 0
+		},
+		"AvoidDecimalLiteralsInBigDecimalConstructor": {
+			"count": 1,
+			"sum": 0
+		},
+		"AvoidDeeplyNestedIfStmts": {
+			"count": 150,
+			"sum": 0
+		},
+		"AvoidDuplicateLiterals": {
+			"count": 107,
+			"sum": 0
+		},
+		"AvoidFieldNameMatchingMethodName": {
+			"count": 29,
+			"sum": 0
+		},
+		"AvoidFileStream": {
+			"count": 2,
+			"sum": 0
+		},
+		"AvoidInstantiatingObjectsInLoops": {
+			"count": 486,
+			"sum": 0
+		},
+		"AvoidLiteralsInIfCondition": {
+			"count": 530,
+			"sum": 0
+		},
+		"AvoidReassigningLoopVariables": {
+			"count": 4,
+			"sum": 0
+		},
+		"AvoidReassigningParameters": {
+			"count": 4,
+			"sum": 0
+		},
+		"CheckResultSet": {
+			"count": 1,
+			"sum": 0
+		},
+		"ClassCastExceptionWithToArray": {
+			"count": 1,
+			"sum": 0
+		},
+		"ClassWithOnlyPrivateConstructorsShouldBeFinal": {
+			"count": 4,
+			"sum": 0
+		},
+		"CloseResource": {
+			"count": 37,
+			"sum": 0
+		},
+		"CognitiveComplexity": {
+			"count": 454,
+			"sum": 15565
+		},
+		"CollapsibleIfStatements": {
+			"count": 8,
+			"sum": 0
+		},
+		"ConsecutiveAppendsShouldReuse": {
+			"count": 138,
+			"sum": 0
+		},
+		"ConsecutiveLiteralAppends": {
+			"count": 73,
+			"sum": 0
+		},
+		"CouplingBetweenObjects": {
+			"count": 59,
+			"sum": 0
+		},
+		"CyclomaticComplexity": {
+			"count": 694,
+			"sum": 31791
+		},
+		"DataClass": {
+			"count": 3,
+			"sum": 0
+		},
+		"EmptyCatchBlock": {
+			"count": 54,
+			"sum": 0
+		},
+		"ExceptionAsFlowControl": {
+			"count": 8,
+			"sum": 0
+		},
+		"ExcessiveImports": {
+			"count": 14,
+			"sum": 0
+		},
+		"ExcessiveParameterList": {
+			"count": 100,
+			"sum": 0
+		},
+		"ExcessivePublicCount": {
+			"count": 18,
+			"sum": 0
+		},
+		"ExhaustiveSwitchHasDefault": {
+			"count": 5,
+			"sum": 0
+		},
+		"ForLoopCanBeForeach": {
+			"count": 1,
+			"sum": 0
+		},
+		"ForLoopVariableCount": {
+			"count": 4,
+			"sum": 0
+		},
+		"GodClass": {
+			"count": 75,
+			"sum": 0
+		},
+		"GuardLogStatement": {
+			"count": 428,
+			"sum": 0
+		},
+		"ImmutableField": {
+			"count": 1,
+			"sum": 0
+		},
+		"ImplicitFunctionalInterface": {
+			"count": 10,
+			"sum": 0
+		},
+		"InefficientEmptyStringCheck": {
+			"count": 1,
+			"sum": 0
+		},
+		"InefficientStringBuffering": {
+			"count": 3,
+			"sum": 0
+		},
+		"InsufficientStringBufferDeclaration": {
+			"count": 38,
+			"sum": 0
+		},
+		"LiteralsFirstInComparisons": {
+			"count": 92,
+			"sum": 0
+		},
+		"LogicInversion": {
+			"count": 5,
+			"sum": 0
+		},
+		"LooseCoupling": {
+			"count": 81,
+			"sum": 0
+		},
+		"MethodReturnsInternalArray": {
+			"count": 4,
+			"sum": 0
+		},
+		"NPathComplexity": {
+			"count": 205,
+			"sum": 18622030431000094483
+		},
+		"NcssCount": {
+			"count": 67,
+			"sum": 17190
+		},
+		"NonExhaustiveSwitch": {
+			"count": 3,
+			"sum": 0
+		},
+		"NonStaticInitializer": {
+			"count": 1,
+			"sum": 0
+		},
+		"NullAssignment": {
+			"count": 127,
+			"sum": 0
+		},
+		"OneDeclarationPerLine": {
+			"count": 1,
+			"sum": 0
+		},
+		"PreserveStackTrace": {
+			"count": 1,
+			"sum": 0
+		},
+		"PublicMemberInNonPublicType": {
+			"count": 134,
+			"sum": 0
+		},
+		"ReplaceJavaUtilCalendar": {
+			"count": 2,
+			"sum": 0
+		},
+		"ReplaceJavaUtilDate": {
+			"count": 2,
+			"sum": 0
+		},
+		"ReturnEmptyCollectionRatherThanNull": {
+			"count": 58,
+			"sum": 0
+		},
+		"SignatureDeclareThrowsException": {
+			"count": 27,
+			"sum": 0
+		},
+		"SimpleDateFormatNeedsLocale": {
+			"count": 2,
+			"sum": 0
+		},
+		"SimplifyBooleanReturns": {
+			"count": 6,
+			"sum": 0
+		},
+		"SwitchDensity": {
+			"count": 4,
+			"sum": 0
+		},
+		"TooManyFields": {
+			"count": 6,
+			"sum": 0
+		},
+		"TooManyMethods": {
+			"count": 138,
+			"sum": 0
+		},
+		"UnusedAssignment": {
+			"count": 10,
+			"sum": 0
+		},
+		"UnusedFormalParameter": {
+			"count": 13,
+			"sum": 0
+		},
+		"UnusedLocalVariable": {
+			"count": 6,
+			"sum": 0
+		},
+		"UnusedNullCheckInEquals": {
+			"count": 1,
+			"sum": 0
+		},
+		"UnusedPrivateField": {
+			"count": 7,
+			"sum": 0
+		},
+		"UnusedPrivateMethod": {
+			"count": 67,
+			"sum": 0
+		},
+		"UseCollectionIsEmpty": {
+			"count": 1,
+			"sum": 0
+		},
+		"UseConcurrentHashMap": {
+			"count": 586,
+			"sum": 0
+		},
+		"UseEnumCollections": {
+			"count": 4,
+			"sum": 0
+		},
+		"UseLocaleWithCaseConversions": {
+			"count": 27,
+			"sum": 0
+		},
+		"UseVarargs": {
+			"count": 62,
+			"sum": 0
+		}
+	}
+}

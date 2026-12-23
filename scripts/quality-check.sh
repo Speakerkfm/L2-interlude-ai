@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # =============================================================================
-# PMD ratchet for botai (stage 1 of the 2026-12-22 quality plan).
+# PMD ratchet for botai and livingpop (stage 1 of the 2026-12-22 quality plan;
+# livingpop joined 2026-12-24 by the owner's decision: the same quality
+# requirements apply where the status race lives).
 #
 # Runs PMD 7 with quality/pmd-botai.xml over java/com/livingworlds/botai and
-# compares the per-rule counts with quality/baseline.json: every count (and the
-# summed value of the complexity rules) may only go DOWN. New rules firing is
-# a failure. To re-baseline after a real cleanup: scripts/quality-check.sh
-# --update-baseline - and only ever downward.
+# java/org/l2jmobius/gameserver/livingpop, and compares the per-rule counts
+# with quality/baseline.json and quality/baseline-livingpop.json: every count
+# (and the summed value of the complexity rules) may only go DOWN. New rules
+# firing is a failure. To re-baseline after a real cleanup:
+# scripts/quality-check.sh --update-baseline - and only ever downward.
 #
 # Needs scripts/quality-setup.sh once (PMD) and scripts/dev-build.sh once
 # (build/bin engine classes form PMD's aux-classpath, so findings are stable
@@ -66,6 +69,30 @@ fi
 python3 "$ROOT/quality/pmd_ratchet.py" \
 	--csv "$OUT/pmd-botai.csv" \
 	--baseline "$ROOT/quality/baseline.json" \
+	--commit "$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)" \
+	--pmd-version "$PMD_VERSION" \
+	$UPDATE
+
+echo ">>> PMD $PMD_VERSION over java/org/l2jmobius/gameserver/livingpop (ruleset: quality/pmd-botai.xml)"
+set +e
+"$PMD_BIN" check \
+	--dir "$SERVER/java/org/l2jmobius/gameserver/livingpop" \
+	--rulesets "$ROOT/quality/pmd-botai.xml" \
+	--aux-classpath "$AUX" \
+	--format csv \
+	--report-file "$OUT/pmd-livingpop.csv" \
+	--no-cache --no-progress > "$OUT/pmd-livingpop.log" 2>&1
+RC=$?
+set -e
+if [ "$RC" != "0" ] && [ "$RC" != "4" ]; then
+	echo "quality-check: PMD itself failed over livingpop (rc=$RC):" >&2
+	tail -5 "$OUT/pmd-livingpop.log" >&2
+	exit 2
+fi
+
+python3 "$ROOT/quality/pmd_ratchet.py" \
+	--csv "$OUT/pmd-livingpop.csv" \
+	--baseline "$ROOT/quality/baseline-livingpop.json" \
 	--commit "$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)" \
 	--pmd-version "$PMD_VERSION" \
 	$UPDATE
