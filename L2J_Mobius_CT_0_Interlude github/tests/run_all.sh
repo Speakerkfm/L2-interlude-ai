@@ -405,6 +405,8 @@ JAVA_MAIN_CLASSES=(
 	"ModuleClanTitheTest"
 	"LivingListsTest"
 	"EnchantRatesTest"
+	# M52 2026-12-23: scroll-buy wants the target level, not just the safe one (BOT-2026-062).
+	"EnchantScrollBuyTest"
 	"AbnormalMezGroupTest"
 	"PlayerGearRulesTest"
 	"GiveItemsTest"

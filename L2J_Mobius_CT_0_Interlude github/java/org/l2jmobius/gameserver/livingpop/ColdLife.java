@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -657,6 +656,23 @@ public final class ColdLife
 
 		/** @return what the town trader asks a bot for one (buyFromTrader's price), 0 when it has no price */
 		default long traderSellPrice(int itemId)
+		{
+			return 0L;
+		}
+
+		/** M52 (BOT-2026-062): what the town's own vendor shelf ASKS a bot for one (the item's reference price; vendorPrice is what it pays), 0 when the item is none. */
+		default long shelfPrice(int itemId)
+		{
+			return 0L;
+		}
+
+		/**
+		 * M52 (BOT-2026-062): a bot buys from the town's vendor shelf itself (no stock behind it), one go, at most
+		 * {@code unitPrice} each — the supply the scroll race needs: no enchant scroll ever drops on this server,
+		 * so the trader stock other bots sold never primes on its own.
+		 * @return how many it bought
+		 */
+		default long buyFromVendor(ColdBot bot, String town, int itemId, long count, long unitPrice)
 		{
 			return 0L;
 		}
@@ -2178,44 +2194,53 @@ public final class ColdLife
 		{
 			return;
 		}
-		// Per scroll, what its gear takes to the safe level: a scroll goes on the least enchanted piece of its grade (enchantTarget), so the pieces that share
-		// a scroll are bought for together.
+		// M52 (BOT-2026-062): what its gear takes to the level it AIMS for (Enchanting.wantedScrolls — the safe level,
+		// a gambler's weapon to its gamble target while it affords the loss): the pieces that share a scroll are
+		// bought for together, all of them at once or none.
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final Map<Integer, Long> wanted = new TreeMap<>();
-		final Map<Integer, String> forWhat = new HashMap<>();
-		for (Map.Entry<LivingGear.Slot, Integer> entry : gear.entrySet())
-		{
-			final LivingGear.Piece piece = shop.items().piece(entry.getValue());
-			if ((piece == null) || (piece.grade() < 1) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || LivingGear.secondCopy(gear, entry.getKey()))
-			{
-				continue; // as enchantTarget: no shield, one copy of a pair
-			}
-			final int missing = Enchanting.safe(piece.fullBody()) - bot.getEnchant(piece.itemId());
-			final int scroll = Enchanting.normalScroll(piece.grade(), entry.getKey() == LivingGear.Slot.WEAPON);
-			if ((missing > 0) && (scroll > 0))
-			{
-				wanted.merge(scroll, (long) missing, Long::sum);
-				forWhat.merge(scroll, piece.name(), (a, b) -> a + ", " + b);
-			}
-		}
+		final boolean gambler = Enchanting.gambler(bot.getId());
+		final Integer weaponId = gear.get(LivingGear.Slot.WEAPON);
+		final LivingGear.Piece weaponPiece = (weaponId == null) ? null : shop.items().piece(weaponId);
+		final boolean weaponBackup = gambler && (weaponPiece != null) && gambleBackup(bot, weaponPiece, context);
+		final Map<Integer, Long> wanted = Enchanting.wantedScrolls(gear, shop.items(), bot::getEnchant, gambler, weaponBackup);
 		for (Map.Entry<Integer, Long> want : wanted.entrySet())
 		{
 			final int scroll = want.getKey();
 			final long buy = want.getValue() - bot.getItems().held().getOrDefault(scroll, 0L);
-			final long price = storage.traderSellPrice(scroll);
-			if ((buy <= 0L) || (price <= 0L) || (storage.stocked(town.name(), scroll) < buy) || ((buy * price) > upgradeBudget(bot, bot.getAdena(), context)))
+			if (buy <= 0L)
 			{
-				continue; // all of them at once, or none: a level or two alone is not worth its price
+				continue;
+			}
+			final long stockPrice = storage.traderSellPrice(scroll);
+			final long vendorPrice = storage.shelfPrice(scroll);
+			final long fromStock = (stockPrice > 0L) ? Math.min(buy, storage.stocked(town.name(), scroll)) : 0L;
+			final long fromVendor = buy - fromStock; // the vendor's own shelf: no scroll ever drops on this server, the stock alone never primes (M52)
+			if (((fromStock > 0L) && (stockPrice <= 0L)) || ((fromVendor > 0L) && (vendorPrice <= 0L)))
+			{
+				continue; // priced nowhere: all of them at once, or none
+			}
+			final long cost = (fromStock * stockPrice) + (fromVendor * vendorPrice);
+			if (cost > upgradeBudget(bot, bot.getAdena(), context))
+			{
+				continue;
 			}
 			final long spentBefore = bot.getAdena();
 			long bought = 0L;
-			while ((bought < buy) && (storage.buyFromTrader(bot, town.name(), List.of(scroll), price) != 0))
+			if (fromStock > 0L)
 			{
-				bought++;
+				while ((bought < fromStock) && (storage.buyFromTrader(bot, town.name(), List.of(scroll), stockPrice) != 0))
+				{
+					bought++; // the single-item path, as the quest progression test drives it
+				}
+			}
+			if (fromVendor > 0L)
+			{
+				bought += storage.buyFromVendor(bot, town.name(), scroll, fromVendor, vendorPrice);
 			}
 			if (bought > 0L)
 			{
-				events.add(new DecisionLog.Event(null, "Bought " + bought + ((bought < buy) ? (" of the " + buy + " (the trader ran short)") : "") + " enchant scroll(s) (item " + scroll + ") from the trader in " + town.name() + " to take its " + forWhat.get(scroll) + " to the safe level, for " + DecisionLog.num(spentBefore - bot.getAdena()) + " adena"));
+				final boolean gamble = weaponBackup && (scroll == Enchanting.normalScroll(weaponPiece.grade(), true));
+				events.add(new DecisionLog.Event(null, "Bought " + bought + ((bought < buy) ? (" of the " + buy) : "") + " enchant scroll(s) (item " + scroll + ") in " + town.name() + ((fromVendor > 0L) ? (" (" + fromStock + " from the trader's stock, " + (bought - Math.min(fromStock, bought)) + " from the vendor)") : " (from the trader's stock)") + (gamble ? " to push its weapon past the safe level" : " to take its gear to the safe level") + ", for " + DecisionLog.num(spentBefore - bot.getAdena()) + " adena"));
 			}
 		}
 	}

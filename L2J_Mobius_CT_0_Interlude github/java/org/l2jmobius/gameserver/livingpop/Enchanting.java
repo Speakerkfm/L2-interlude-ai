@@ -20,6 +20,7 @@ package org.l2jmobius.gameserver.livingpop;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Enchanting for the bots, by the stock rules: the scrolls (EnchantItemData.xml), the odds (EnchantItemGroups.xml: sure up
@@ -117,6 +118,45 @@ public final class Enchanting
 		long h = (botId ^ 0x3C6EF372FE94F82BL) * 0x9E3779B97F4A7C15L;
 		h ^= (h >>> 29);
 		return ((h >>> 11) / (double) (1L << 53)) < GAMBLER_SHARE;
+	}
+
+	/**
+	 * M52 (BOT-2026-062): per normal scroll, how many a bot's town visit buys to take the gear it wears to the level
+	 * it aims for ({@link #target} — the safe level, a gambler's weapon to its gamble target when it affords the loss).
+	 * A shield is never enchanted and one copy of a doubled pair is left plain (as enchantTarget); a piece at or past
+	 * its target wants nothing. The town trader's stock was the only supply, and no scroll ever dropped anywhere, so
+	 * the visit also buys the shortfall from the vendor shelf (buyFromVendor) — the all-or-nothing rule stays.
+	 * @param gear the item id in each worn slot
+	 * @param items the pieces those ids are
+	 * @param enchantOf the enchant level of an item id the bot owns
+	 * @param gambler whether the bot is one that risks its weapon past the safe level
+	 * @param weaponBackup whether it could buy its weapon again (gambleBackup)
+	 * @return scroll item id to how many to buy
+	 */
+	public static Map<Integer, Long> wantedScrolls(Map<LivingGear.Slot, Integer> gear, LivingGear.Items items, java.util.function.IntUnaryOperator enchantOf, boolean gambler, boolean weaponBackup)
+	{
+		final Map<Integer, Long> wanted = new TreeMap<>();
+		for (Map.Entry<LivingGear.Slot, Integer> entry : gear.entrySet())
+		{
+			final LivingGear.Piece piece = items.piece(entry.getValue());
+			if ((piece == null) || (piece.grade() < 1) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || LivingGear.secondCopy(gear, entry.getKey()))
+			{
+				continue;
+			}
+			final boolean weapon = piece.kind() == LivingGear.Kind.WEAPON;
+			final int scroll = normalScroll(piece.grade(), weapon);
+			if (scroll == 0)
+			{
+				continue;
+			}
+			final int target = target(new Scroll(scroll, piece.grade(), weapon, false), weapon, piece.fullBody(), gambler, weaponBackup);
+			final long missing = target - enchantOf.applyAsInt(piece.itemId());
+			if (missing > 0)
+			{
+				wanted.merge(scroll, missing, Long::sum);
+			}
+		}
+		return wanted;
 	}
 
 	/**

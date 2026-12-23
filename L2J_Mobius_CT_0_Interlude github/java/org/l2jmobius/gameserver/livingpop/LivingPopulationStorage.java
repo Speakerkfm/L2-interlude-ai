@@ -407,6 +407,30 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	}
 
 	@Override
+	public long shelfPrice(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		return (item == null) ? 0L : Math.max(0L, item.getReferencePrice()); // what the shelf asks, as LivingGiveItems prices scrolls
+	}
+
+	@Override
+	public long buyFromVendor(ColdBot bot, String town, int itemId, long count, long unitPrice)
+	{
+		final long n = ((unitPrice <= 0L) || (count <= 0L) || ((count * unitPrice) > bot.getAdena())) ? 0L : count;
+		if (n <= 0L)
+		{
+			return 0L;
+		}
+		final long paid = n * unitPrice;
+		bot.setAdena(bot.getAdena() - paid); // the vendor mints it: no stock owner to pay, as the grocer's consumables
+		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town, paid);
+		EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, n, paid);
+		bot.getItems().takeIn(itemId, n);
+		_host.syncShopkeepers();
+		return n;
+	}
+
+	@Override
 	public long buyFromTrader(ColdBot bot, String town, int itemId, long count, long maxPrice)
 	{
 		final long price = traderSellPrice(itemId);
