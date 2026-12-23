@@ -334,9 +334,9 @@
   в задачи в тот же день; порядок работ — в «Приоритетной очереди к north
   star» наверху файла.
 
-### BOT-2026-070. livingTeleport AB-BA дедлок: Player↔Monster локи в PhantomLivingAdapter.livingTeleport
+### BOT-2026-070. Дедлок Creature.getAI lazy-init: миньоны двух мастеров AB-BA, сим замерла 45 мин
 
-- **Класс**: дефект (движок, concurrency) · **Слой**: engine vendor + PhantomLivingAdapter
+- **Класс**: дефект (движок vendor, concurrency) · **Слой**: engine vendor (Creature.getAI)
 - **Симптом/факты (инцидент 2026-12-23 22:46–23:20)**: DeadlockWatcher отчёты каждые
   ~20с; цикл: Thread 5 держит `Player@5a4cbe7f`
   (`livingTeleport→Player.teleToLocation→onTeleported→spawnMe→addVisibleObject→
@@ -346,17 +346,24 @@
   Player-лок. Ожидания локов: 225+306+101. Cold-сим замерла 45 мин
   (decisions.jsonl не рос), hot-активность 5k→1.5k строк/10 мин, CPU 133%.
   Рестарт 23:20 восстановил всё (decisions 0.2 мин после бута).
-- **Гипотеза корня**: обход видимых объектов под локом источника в
-  teleToLocation/onTeleported нарушает lock-ordering между одновременными
-  телепортами живых ботов (вечерний hunt-churn, миграции M43: migrated=13/ч)
-  и миньонами мастера.
-- **Варианты фикса**: (а) не обходить forEachVisibleObject под локом Creature;
-  (б) единый teleport-исполнитель для livingTeleport (сериализация);
-  (в) глобальный lock-ordering по objectId. Оценка M, риск высокий —
-  отдельная сессия с jstack-репро.
-- **Метрика успеха**: 24ч под hunt-churn без единого DEADLOCK REPORT в java0.log.
-- **Статус**: proposed (подтверждён живым инцидентом; M50-окно пережило
-  45-мин заморозку, казны в БД целы).
+- **Корень (уточнён стеками 2026-12-24, M53)**: ядро цикла — не livingTeleport
+  (он был коллатеральным звеном цепочки), а **lazy-init getAI берёт инстансный
+  монитор**: два потока в `Monster.onTeleported` (держат локи своих мастеров)
+  через `MinionList.onMasterTeleported → decayMe → World.removeVisibleObject`
+  приходят в getAI **соседнего** мастера; оба заходят в `synchronized(this)`
+  инициализации → каждый ждёт монитор, который держит другой. Живёт давно:
+  в ротациях java1/java2/java4 — сотни отчётов за дни (Dec 20 та же форма),
+  плотность ботов его амплитудирует.
+- **Фикс (M53)**: `Creature.getAI` — DCL на выделенном статическом
+  `AI_INIT_LOCK` вместо `synchronized(this)`; initAI() не берёт чужих
+  локов, инстансный монитор больше не пересекается ни с кем.
+- **Харнесс**: `AiInitLockOrderTest` — детерминированный кросс-граб
+  (барьер внутри обоих synchronized-блоков): на старом коде оба потока
+  виснут навсегда (RED пойман и main-потоком), на новом проходят;
+  в run_all.sh добавлен (препас Creature-дерева с -sourcepath).
+- **Метрика успеха**: 24ч под hunt-churn без единого DEADLOCK REPORT.
+- **Статус**: verify-window (M53, деплой jar 00:06 Dec 24, бут чистый,
+  SEVERE=0; окно — 2ч ночного churn + вечер следующего дня).
 
 ### BOT-2026-062. Энчант-гонка: экипировка как статус [verify-window · M52]
 

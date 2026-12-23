@@ -407,6 +407,9 @@ JAVA_MAIN_CLASSES=(
 	"EnchantRatesTest"
 	# M52 2026-12-23: scroll-buy wants the target level, not just the safe one (BOT-2026-062).
 	"EnchantScrollBuyTest"
+	# M53 2026-12-24: Creature.getAI lazy-init must not take the instance monitor
+	# (BOT-2026-070, the 2026-12-23 22:46 MinionList AB-BA that froze the cold sim).
+	"AiInitLockOrderTest"
 	"AbnormalMezGroupTest"
 	"PlayerGearRulesTest"
 	"GiveItemsTest"
@@ -449,11 +452,23 @@ else
 		rm -f build/jacoco.exec
 	fi
 	rm -rf build/test-classes
-	if javac -d build/test-classes "${PROD_SOURCES[@]}" tests/java/*.java; then
+	# The lock-order harness exercises the vendor Creature tree; -sourcepath compiles
+	# exactly what Creature references (third-party deps from dist/libs), before the
+	# curated sources. Creature.java itself is an explicit unit: always from source.
+	if ! javac -d build/test-classes -sourcepath java -cp "dist/libs/*" "java/org/l2jmobius/gameserver/model/actor/Creature.java" "tests/java/AiInitLockOrderTest.java"; then
+		echo "    Creature tree compile failed."
+	fi
+	if javac -d build/test-classes -cp "build/test-classes:dist/libs/*" "${PROD_SOURCES[@]}" tests/java/*.java; then
 		for main in "${JAVA_MAIN_CLASSES[@]}"; do
 			echo
 			echo ">>> Java: ${main}"
-			if java ${JACOCO_AGENT:+-javaagent:$JACOCO_AGENT=destfile=build/jacoco.exec,append=true} -cp "build/test-classes:dist/libs/mysql-connector-j-9.5.0.jar" "${main}"; then
+			# The lock-order harness rides the vendor Creature tree: the jar fills
+			# what the precompile did not emit (supertypes, engine deps).
+			MAIN_CP="build/test-classes:dist/libs/mysql-connector-j-9.5.0.jar"
+			if [ "${main}" = "AiInitLockOrderTest" ]; then
+				MAIN_CP="build/test-classes:dist/libs/*"
+			fi
+			if java ${JACOCO_AGENT:+-javaagent:$JACOCO_AGENT=destfile=build/jacoco.exec,append=true} -cp "${MAIN_CP}" "${main}"; then
 				record "java ${main}" 0
 			else
 				record "java ${main}" 1

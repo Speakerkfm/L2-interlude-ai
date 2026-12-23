@@ -301,6 +301,12 @@ public abstract class Creature extends WorldObject
 	
 	private volatile CreatureAI _ai = null;
 	
+	/** Locks {@link #getAI()}'s lazy init, never the instance monitor: a thread holding one
+	 * creature's monitor (MinionList.onMasterTeleported) can reach another creature's init
+	 * (World.removeVisibleObject -> getAI), and taking the other's instance monitor there
+	 * deadlocks the two threads permanently (BOT-2026-070, DeadlockWatcher 2026-12-23 22:46). */
+	private static final Object AI_INIT_LOCK = new Object();
+	
 	/** Future Skill Cast */
 	protected Future<?> _skillCast;
 	protected Future<?> _skillCast2;
@@ -2812,7 +2818,7 @@ public abstract class Creature extends WorldObject
 		CreatureAI ai = _ai;
 		if (ai == null)
 		{
-			synchronized (this)
+			synchronized (AI_INIT_LOCK)
 			{
 				ai = _ai;
 				if (ai == null)
