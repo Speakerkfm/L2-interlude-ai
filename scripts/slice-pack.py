@@ -18,7 +18,7 @@ LOG = os.path.join(ROOT, "logs/dev-stand/game-stdout.log")
 JSONL = os.path.join(GAME, "dist/game/log/BotAi-combat.jsonl")
 OUTDIR = os.path.join(ROOT, "logs/slices")
 
-LINE_RE = re.compile(r"\[(\d{2}/\d{2} \d{2}:\d{2}:\d{2})\]")
+LINE_RE = re.compile(r"\[(\d+)/(\d+) (\d+):(\d+):(\d+)\]")
 BOT_RE = re.compile(r"bot=([A-Za-z]+)")
 KIND_RE = re.compile(r"BotAi (\w[\w-]*):")
 
@@ -27,18 +27,39 @@ def now():
     return datetime.datetime.now()
 
 
-def read_log_tail(n=400000):
+def read_log_window(hours=1.0, max_bytes=25_000_000):
+    """Owner 2026-12-23: an hourly slice reads only the last hour of events,
+    never the whole multi-boot tail. Timestamps are '[D/M HH:MM:SS]'; the boot
+    log is today, so month/day come from 'now' (same trick as gen-dashboard
+    _log_ts). Lines without a parseable stamp are dropped (continuation noise).
+    """
     if not os.path.exists(LOG):
         return []
     with open(LOG, errors="ignore") as f:
         f.seek(0, 2)
         size = f.tell()
-        f.seek(max(0, size - n * 160))
-        return f.read().splitlines()[-n:]
+        f.seek(max(0, size - max_bytes))
+        raw = f.read().splitlines()
+    base = datetime.datetime.now()
+    cutoff = base - datetime.timedelta(hours=hours)
+    out = []
+    for l in raw:
+        m = LINE_RE.match(l)
+        if not m:
+            continue
+        try:
+            t = base.replace(day=int(m.group(1)), month=int(m.group(2)),
+                              hour=int(m.group(3)), minute=int(m.group(4)),
+                              second=int(m.group(5)), microsecond=0)
+        except ValueError:
+            continue
+        if cutoff <= t <= base + datetime.timedelta(minutes=5):
+            out.append(l)
+    return out
 
 
 def main():
-    lines = read_log_tail()
+    lines = read_log_window(hours=1.0)
     pack = {"ts": now().isoformat(timespec="seconds"), "lines_read": len(lines)}
 
     # active bots + sample
