@@ -1540,6 +1540,13 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 			{
 				continue;
 			}
+			// M46 (0-rb-kill root, 2026-12-23): 411 wasted Might of Heaven casts
+			// on Carnamakos (race=CONSTRUCT) - undead-only nukes burn the 3s GCD for
+			// zero damage against other races. The engine's own condition gate is truth.
+			if (!sk.checkCondition(player, boss, false))
+			{
+				continue;
+			}
 			if (sk.isDamage())
 			{
 				chosen = sk;
