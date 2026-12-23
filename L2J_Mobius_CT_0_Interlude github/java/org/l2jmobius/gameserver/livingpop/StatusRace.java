@@ -30,6 +30,7 @@ public final class StatusRace
 		public final long adena;
 		public final int clanLevel;
 		public final int infamy; // its PK count: the dark side of dueling fame
+		public final long expIntoLevel; // its progress into the current level (the Veteran tie-break)
 		public final boolean party;
 		public double score;
 		public int rank;
@@ -42,9 +43,10 @@ public final class StatusRace
 		 * @param adena its pocket adena
 		 * @param clanLevel its clan's level, 0 for none
 		 * @param infamy its PK count
+		 * @param expIntoLevel its experience progress into the current level
 		 * @param party whether it hunts in a party
 		 */
-		public Entry(long id, int gearTier, int level, long adena, int clanLevel, int infamy, boolean party)
+		public Entry(long id, int gearTier, int level, long adena, int clanLevel, int infamy, long expIntoLevel, boolean party)
 		{
 			this.id = id;
 			this.gearTier = gearTier;
@@ -52,6 +54,7 @@ public final class StatusRace
 			this.adena = adena;
 			this.clanLevel = clanLevel;
 			this.infamy = infamy;
+			this.expIntoLevel = expIntoLevel;
 			this.party = party;
 		}
 	}
@@ -131,6 +134,71 @@ public final class StatusRace
 	public static int delta(int previousRank, int currentRank)
 	{
 		return previousRank - currentRank;
+	}
+
+	/** A component's crown is only worn over an actual achievement, never over an empty one. */
+	private static final int NONE = 0;
+
+	/** The Veteran: the most progressed, level first then progress into the level, ties by id. */
+	private static final Comparator<Entry> VETERAN_ORDER = Comparator.comparingLong((Entry e) -> e.level).thenComparingLong(e -> e.expIntoLevel).thenComparingLong(e -> e.id);
+
+	/** The Tycoon: the most adena held, ties by id. */
+	private static final Comparator<Entry> TYCOON_ORDER = Comparator.comparingLong((Entry e) -> e.adena).thenComparingLong(e -> e.id);
+
+	/** The Dreadful: the most players killed unflagged, ties by id. */
+	private static final Comparator<Entry> DREADFUL_ORDER = Comparator.comparingInt((Entry e) -> e.infamy).thenComparingLong(e -> e.id);
+
+	/**
+	 * The visible crowns of the race (BOT-2026-068), granted from the same pass: the Champion
+	 * leads the composite, the Veteran is the most progressed, the Tycoon holds the most adena
+	 * (only when someone actually holds any) and the Dreadful has killed the most players
+	 * unflagged (only when anyone has). Ties stay stable by id, and a lost top means the crown
+	 * simply is not in the map anymore - the caller clears what it granted last time.
+	 * @param entries the population, ranked by a previous compute() call
+	 * @return bot id to title, never null, empty for an empty population
+	 */
+	public static java.util.Map<Long, String> titles(List<Entry> entries)
+	{
+		final java.util.Map<Long, String> crowns = new java.util.concurrent.ConcurrentHashMap<>();
+		if (entries.isEmpty())
+		{
+			return crowns;
+		}
+		Entry champion = null;
+		for (Entry entry : entries)
+		{
+			if ((champion == null) || (entry.rank < champion.rank))
+			{
+				champion = entry;
+			}
+		}
+		crown(crowns, champion, "Champion");
+		crown(crowns, java.util.Collections.max(entries, VETERAN_ORDER), "Veteran");
+		final Entry tycoon = java.util.Collections.max(entries, TYCOON_ORDER);
+		if (tycoon.adena > NONE)
+		{
+			crown(crowns, tycoon, "Tycoon");
+		}
+		final Entry dreadful = java.util.Collections.max(entries, DREADFUL_ORDER);
+		if (dreadful.infamy > NONE)
+		{
+			crown(crowns, dreadful, "Dreadful");
+		}
+		return crowns;
+	}
+
+	/**
+	 * Grants a crown unless the same bot already wears a stronger one (Champion outranks all).
+	 * @param crowns where the crown lands
+	 * @param holder the component's holder
+	 * @param title the crown's title
+	 */
+	private static void crown(java.util.Map<Long, String> crowns, Entry holder, String title)
+	{
+		if (!crowns.containsKey(holder.id))
+		{
+			crowns.put(holder.id, title);
+		}
 	}
 
 	/**

@@ -347,6 +347,7 @@ public class LivingPopulationManager
 	private long _nextBirthAt; // when the next wave of new bots is born (resolver thread)
 	private long _statusRaceAt; // BOT-2026-071: when the status rank pass next runs (resolver thread)
 	private int _statusRacePasses; // how many rank passes have run, for the periodic log line
+	private final java.util.Map<Long, String> _statusTitles = new java.util.concurrent.ConcurrentHashMap<>(); // BOT-2026-068: the crowns the last pass granted (resolver thread)
 	private volatile int _populationTarget; // PopulationSize, until the monitor lowers it while running
 	// Bots the monitor asked to remove, by id. Each is cooled first if hot, then its row and character are deleted.
 	private final Set<Long> _removals = ConcurrentHashMap.newKeySet();
@@ -1252,12 +1253,6 @@ public class LivingPopulationManager
 		return _testGear.testGearRelease(reply);
 	}
 
-	/** Ends a bot's test hold once its own gear is back: drops the backup, gives back its newbie reward flag, lets it shop for gear and saves the file. */
-	private void endTestHold(long id, ColdBot bot)
-	{
-		_testGear.endTestHold(id, bot);
-	}
-
 	/** TestGearBots: OFF (none), AUTO (the grade each bot's level allows) or a grade 0 (no grade) to 5 (S). */
 	public static final int TEST_GEAR_OFF = -2;
 	private static final long TEST_GEAR_EVERY_MS = 60_000L;
@@ -1452,15 +1447,6 @@ public class LivingPopulationManager
 	}
 
 	/**
-	 * A held bot carries the shots and arrows of its test set's grade, topped up (cold: the counts on its row; live: the
-	 * items too, see {@link #stockTestConsumables}), so it never hunts without them because nobody sells them.
-	 */
-	private void stockTestBot(ColdBot bot, GearCatalog gear)
-	{
-		_testGear.stockTestBot(bot, gear);
-	}
-
-	/**
 	 * TestGearAll on AUTO: a real character that levels into a new grade gets that grade's test set, as the bots do.
 	 * @param player the character
 	 * @param oldLevel its level before
@@ -1475,37 +1461,6 @@ public class LivingPopulationManager
 	public int testGearHeld()
 	{
 		return _testGear.testGearHeld();
-	}
-
-	/** Runs a GM command's work on the population thread and tells the result. */
-	private String onPopulationThread(java.util.function.Consumer<String> reply, java.util.function.Supplier<String> work)
-	{
-		return _testGear.onPopulationThread(reply, work);
-	}
-
-	/**
-	 * Puts the test set of the grade on one bot and holds it (population thread).
-	 * @return 1 when dressed, 0 when there is no set (no set of that grade for its class, or its row has no per-slot gear
-	 *         yet), -1 when it is between cold and live (its character is not there to dress)
-	 */
-	private int dressTestGear(ColdBot bot, int grade, GearCatalog gear)
-	{
-		return _testGear.dressTestGear(bot, grade, gear);
-	}
-
-	/** Puts a set on a bot's row, and on its character when it is live (population thread). */
-	/**
-	 * @param dressing whether this puts a test set on (a live bot also gets the test loadout), else its own gear back
-	 * @param after runs once the gear is on the row and, for a live bot, on its character (on the thread that did it)
-	 */
-	private void wearTestGear(ColdBot bot, Map<LivingGear.Slot, Integer> set, GearCatalog gear, String note, java.util.function.Consumer<Boolean> after)
-	{
-		_testGear.wearTestGear(bot, set, gear, note, after);
-	}
-
-	private Path testGearFile()
-	{
-		return _stateFiles.testGearFile();
 	}
 
 	/** Writes the held bots' own gear (and whether they had claimed their newbie reward) through a temporary file, so a crash mid-write never leaves a cut file. */
@@ -4108,7 +4063,7 @@ public class LivingPopulationManager
 					final org.l2jmobius.gameserver.model.clan.Clan clan = clanTable.getClan((int) clanId);
 					clanLevel = (clan == null) ? 0 : clan.getLevel();
 				}
-				entries.add(new StatusRace.Entry(bot.getId(), bot.getGearTier(), bot.getLevel(), bot.getAdena(), clanLevel, bot.getPkKills(), bot.getParty() != 0L));
+				entries.add(new StatusRace.Entry(bot.getId(), bot.getGearTier(), bot.getLevel(), bot.getAdena(), clanLevel, bot.getPkKills(), bot.getExpIntoLevel(), bot.getParty() != 0L));
 				pass.add(bot);
 			}
 			final double gini = StatusRace.compute(entries);
@@ -4117,6 +4072,7 @@ public class LivingPopulationManager
 				final StatusRace.Entry entry = entries.get(i);
 				pass.get(i).setStatus(entry.score, entry.rank, StatusRace.delta(pass.get(i).getStatusRank(), entry.rank));
 			}
+			applyStatusTitles(StatusRace.titles(entries));
 			_statusRacePasses++;
 			if ((_statusRacePasses % 10) == 1) // one line per ~10 minutes: the pass itself runs silently every minute
 			{
@@ -4136,6 +4092,61 @@ public class LivingPopulationManager
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: the status race pass failed: " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * BOT-2026-068: wears the race's crowns on the live characters. A crown the pass no longer
+	 * grants is cleared off, so a lost top is visible as a bare name - exactly like a player
+	 * losing a rank. A cold bot picks its crown up within a minute of going hot.
+	 * @param crowns bot id to title for this pass, as {@link StatusRace#titles} returned it
+	 */
+	private void applyStatusTitles(java.util.Map<Long, String> crowns)
+	{
+		final java.util.Map<Long, org.l2jmobius.gameserver.model.actor.Player> live = org.l2jmobius.gameserver.managers.PhantomManager.getInstance().livingPopulationPhantoms();
+		for (java.util.Map.Entry<Long, String> grant : crowns.entrySet())
+		{
+			wearCrown(grant.getKey(), grant.getValue(), live.get(grant.getKey()));
+		}
+		for (long id : _statusTitles.keySet())
+		{
+			if (!crowns.containsKey(id))
+			{
+				wearCrown(id, null, live.get(id)); // the pass no longer grants it: bare the head
+			}
+		}
+	}
+
+	/**
+	 * One crown change: the live character (when the bot is hot) hears the new title, the pass
+	 * remembers what it granted, and the line keeps the turnover observable.
+	 * @param id the bot's id
+	 * @param title the crown this pass grants, null to clear
+	 * @param player the bot's live character, null when it is cold
+	 */
+	private void wearCrown(long id, String title, org.l2jmobius.gameserver.model.actor.Player player)
+	{
+		final String held = _statusTitles.get(id);
+		if (java.util.Objects.equals(title, held))
+		{
+			return;
+		}
+		if (player != null)
+		{
+			player.setTitle((title == null) ? "" : title);
+			player.broadcastTitleInfo();
+		}
+		if (title == null)
+		{
+			_statusTitles.remove(id);
+		}
+		else
+		{
+			_statusTitles.put(id, title);
+		}
+		if (LOGGER.isLoggable(Level.INFO))
+		{
+			LOGGER.info("LivingPopulation: status crown " + ((title == null) ? "lost" : "granted") + ": bot:" + id + " -> " + ((title == null) ? held : title));
 		}
 	}
 
@@ -5256,17 +5267,6 @@ public class LivingPopulationManager
 		_coldResolver.cursedSpan(bot, kills, huntedMs, died, life, now, events);
 	}
 
-	private void bearerSpan(ColdBot bot, CursedWeapon cw, long huntedMs, boolean died, ColdLife.Context life, long now, List<DecisionLog.Event> events)
-	{
-		_coldResolver.bearerSpan(bot, cw, huntedMs, died, life, now, events);
-	}
-
-	/** The bearer fell: the weapon vanishes at its chance, else the given bot takes it up (it vanishes when there is none). */
-	private void loseCursed(ColdBot bearer, CursedWeapon cw, ColdBot taker, List<DecisionLog.Event> takerEvents)
-	{
-		_coldResolver.loseCursed(bearer, cw, taker, takerEvents);
-	}
-
 	/** A cursed weapon's bearer cannot be in a party (stock CursedWeapon kicks the holder out): the bot leaves its bot party. */
 	private static void leavePartyForCursed(ColdBot bot, List<DecisionLog.Event> events)
 	{
@@ -5328,11 +5328,6 @@ public class LivingPopulationManager
 		return LivingPopulationColdResolver.holdsCursed(bot);
 	}
 
-	private static void diedToCursed(ColdBot bot, CursedWeapon cw, ColdLife.Context life, long now, List<DecisionLog.Event> events)
-	{
-		LivingPopulationColdResolver.diedToCursed(bot, cw, life, now, events);
-	}
-
 	/** Whether cold noble bots play the Grand Olympiad (ColdOlympiad setting). */
 	private volatile boolean _coldOlympiad = true;
 
@@ -5385,15 +5380,6 @@ public class LivingPopulationManager
 	}
 
 	/**
-	 * @return the world raid boss nearest this level that the raid director knows, the reference a 4.0 duel's numbers are measured on (as a siege's
-	 *         strongest guard is for a clash), or null without one (raids off: the duel takes 2.0's numbers)
-	 */
-	private RaidDirector.BossInfo duelReference(int level)
-	{
-		return _worldActivities.duelReference(level);
-	}
-
-	/**
 	 * @return a bot's side in a 4.0 duel: measured on its own body against the reference boss (as a raid member that also fights when it heals), with
 	 *         the potions it carries whatever its seat, its own M.Def and its magic share (as a siege's member), or null while it is being measured. The
 	 *         raid bookkeeping the measure writes (its shot rate and pet upkeep for the next raid) is left as it was.
@@ -5422,22 +5408,10 @@ public class LivingPopulationManager
 		_worldActivities.coldHeroShout();
 	}
 
-	/** Hourly: every cold bot with a character gets its hero claim, weapon or loss (see {@link #olympiadHero}). */
+	/** Hourly: every cold bot with a character gets its hero claim, weapon or loss. */
 	private void olympiadHeroes(ColdLife.Context life)
 	{
 		_worldActivities.olympiadHeroes(life);
-	}
-
-	/**
-	 * A cold noble bot is a hero when the stock Hero list says so (the month's top of its class in the nobles records the cold Olympiad writes):
-	 * it claims the status as a player does at the Monument of Heroes, takes the weapon of its class, and loses both when its period ends
-	 * ({@link ColdHeroes}). A hot bot's character is looked after in the handoff step.<br>
-	 * shortcut: claimed wherever the bot is, at the next hourly pass, not at a Monument; a period's end shows here up to an hour late (a pass less
-	 * often, or one at the period roll, closes that); walk it to a Monument when bots visit one. Hero skills are not used by the cold model.
-	 */
-	private void olympiadHero(ColdBot bot, ColdLife.Context life)
-	{
-		_worldActivities.olympiadHero(bot, life);
 	}
 
 	/** @return the bot's side in an Olympiad duel against {@code foe} (its raid numbers with the foe as the boss), or null when it has no template */
@@ -5672,12 +5646,6 @@ public class LivingPopulationManager
 		return _coldResolver.partyChoice(combat, bot, level, perKill, soloKills, now, expToNextLevel);
 	}
 
-	/** @return whether another member of the bot's clan hunts its zone (as of the last party tick) */
-	private boolean clanmateHunting(ColdBot bot)
-	{
-		return _coldResolver.clanmateHunting(bot);
-	}
-
 	/**
 	 * The bot's real party of living bots, as the party rules give it: the members' kill rates added up, the bot's share of
 	 * the experience by the server's party rules, a drop shared by the member count, and its deaths spread over the members.
@@ -5707,15 +5675,6 @@ public class LivingPopulationManager
 	}
 
 	/**
-	 * The fish go where a hunting span's loot goes: real items in its bag through {@link ColdLife#pickUp} (carry and weight
-	 * limits), else into the town's stock under its id when town stock shops are on, else their sell value is added to its loot.
-	 */
-	private void stowCatch(ColdBot bot, Map<Integer, Long> caught, long now, ColdLife.Context life, List<DecisionLog.Event> events)
-	{
-		_worldActivities.stowCatch(bot, caught, now, life, events);
-	}
-
-	/**
 	 * @param itemId an item
 	 * @return whether it is a fish (or fishing chest) a bot can catch: the town trader never stocks these and a vendor's store shows at most one
 	 */
@@ -5727,12 +5686,6 @@ public class LivingPopulationManager
 	private void endFishing(ColdBot bot, long now, ColdLife.Context life, long lurePrice)
 	{
 		_worldActivities.endFishing(bot, now, life, lurePrice);
-	}
-
-	/** @return whether the bot attacks in a party fight: healers and buffers do not, the Warcryer line does (BotParties.swings) */
-	private static boolean swingsInParty(ColdBot bot)
-	{
-		return LivingPopulationColdResolver.swingsInParty(bot);
 	}
 
 	/**

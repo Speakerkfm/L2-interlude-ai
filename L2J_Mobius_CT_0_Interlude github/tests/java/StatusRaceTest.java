@@ -41,7 +41,12 @@ public class StatusRaceTest
 
 	private static Entry entry(long id, int gearTier, int level, long adena, int clanLevel, int infamy, boolean party)
 	{
-		return new Entry(id, gearTier, level, adena, clanLevel, infamy, party);
+		return new Entry(id, gearTier, level, adena, clanLevel, infamy, 0L, party);
+	}
+
+	private static Entry crowned(long id, int level, long expIntoLevel, long adena, int infamy)
+	{
+		return new Entry(id, 5, level, adena, 0, infamy, expIntoLevel, false);
 	}
 
 	public static void main(String[] args)
@@ -106,6 +111,41 @@ public class StatusRaceTest
 		check(StatusRace.delta(5, 3) == 2, "delta: 5th to 3rd is +2 (climbed)");
 		check(StatusRace.delta(0, 9) == -9, "delta: first ever pass reports the fall from unknown as negative");
 		check(StatusRace.delta(4, 4) == 0, "delta: holding position is 0");
+		// titles: granted from the same pass, turnover and removal are the caller's diff
+		check(StatusRace.titles(new ArrayList<>()).isEmpty(), "titles: empty population crowns nobody");
+
+		final List<Entry> world = new ArrayList<>();
+		world.add(crowned(1, 52, 900000L, 500000L, 7)); // the top of everything
+		world.add(crowned(2, 52, 100000L, 900000L, 3));
+		world.add(crowned(3, 51, 100000L, 100000L, 0));
+		StatusRace.compute(world);
+		java.util.Map<Long, String> crowns = StatusRace.titles(world);
+		check("Champion".equals(crowns.get(1L)), "titles: the composite leader is the Champion");
+		// world: Veteran is the most progressed (level, then exp): bot 1
+		// Tycoon holds the most adena: bot 2. Dreadful the most PKs: bot 1.
+		check("Tycoon".equals(crowns.get(2L)), "titles: the richest wears Tycoon");
+		// Champion (bot 1) outranks its other tops: no second crown on the same head
+		check(crowns.size() == 2, "titles: a Champion keeps a single crown (Veteran folds into Champion)");
+
+		// turnover: the money moves, the crown follows within a pass
+		final List<Entry> moved = new ArrayList<>();
+		moved.add(crowned(1, 52, 900000L, 800000L, 7)); // the Champion takes the money too
+		moved.add(crowned(2, 52, 100000L, 200000L, 3));
+		moved.add(crowned(3, 51, 100000L, 100000L, 0));
+		StatusRace.compute(moved);
+		crowns = StatusRace.titles(moved);
+		check("Tycoon".equals(crowns.get(1L)) == false, "titles: a Champion never wears Tycoon");
+		check(crowns.containsKey(2L) == false, "titles: the lost top is simply absent from the map");
+
+		// zero guards: a broke world crowns no Tycoon, a peaceful one no Dreadful
+		final List<Entry> broke = new ArrayList<>();
+		broke.add(crowned(10, 30, 0L, 0L, 0));
+		broke.add(crowned(11, 30, 0L, 0L, 0));
+		StatusRace.compute(broke);
+		crowns = StatusRace.titles(broke);
+		check(crowns.containsKey(10L) || crowns.containsKey(11L), "titles: a broke peaceful world still has a Champion and a Veteran");
+		check(!"Tycoon".equals(crowns.get(10L)) && !"Tycoon".equals(crowns.get(11L)), "titles: no Tycoon when nobody holds adena");
+		check(!"Dreadful".equals(crowns.get(10L)) && !"Dreadful".equals(crowns.get(11L)), "titles: no Dreadful when nobody has killed");
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
