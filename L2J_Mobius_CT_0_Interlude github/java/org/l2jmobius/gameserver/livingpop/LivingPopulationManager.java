@@ -4105,7 +4105,7 @@ public class LivingPopulationManager
 				final long clanId = bot.getClanId();
 				if (clanId != 0L)
 				{
-					final org.l2jmobius.gameserver.model.Clan clan = clanTable.getClan((int) clanId);
+					final org.l2jmobius.gameserver.model.clan.Clan clan = clanTable.getClan((int) clanId);
 					clanLevel = (clan == null) ? 0 : clan.getLevel();
 				}
 				entries.add(new StatusRace.Entry(bot.getId(), bot.getGearTier(), bot.getLevel(), bot.getAdena(), clanLevel, bot.getPkKills(), bot.getParty() != 0L));
