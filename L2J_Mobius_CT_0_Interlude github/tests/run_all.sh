@@ -291,6 +291,8 @@ JAVA_MAIN_CLASSES=(
 	"BehaviorKernelTest"
 	"TickMonitorTest"
 	"CombatFsmTest"
+	# M49 2026-12-23: hp-aware fight fatigue (press the wounded, BOT-2026-056).
+	"FightFatigueTest"
 	"PotionThresholdsTest"
 	"L1ScoringTest"
 	"FocusBusTest"

@@ -190,6 +190,8 @@ private int _withdrawCount;
 	private long _pkPatrolNextRollMs;
 	/** P1: unresolved-fight watchdog — potion stalemates must disengage. */
 	private long _fightStartMs;
+	/** M49: target id whose press episode is already logged (episode, never per-tick). */
+	private int _pressLoggedId;
 	private final java.util.Map<Long, Long> _pairCooldownUntil = new java.util.concurrent.ConcurrentHashMap<>();
 	private CombatState _lastState = CombatState.IDLE;
 	private long _lastSeenAtMs;
@@ -704,6 +706,7 @@ private int _withdrawCount;
 				event(com.livingworlds.botai.events.BotEventType.PURSUE_BREAK, capTarget > 0 ? capTarget : 0);
 				_intendedTargetId = 0;
 				_attackedTargetId = 0;
+				_pressLoggedId = 0;
 				_pursuitChainTargetId = 0L;
 				return true;
 			}
@@ -2468,12 +2471,14 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 			_fightStartMs = 0;
 			_intendedTargetId = 0;
 			_attackedTargetId = 0;
+			_pressLoggedId = 0;
 			return;
 		}
 		if (!pairAllowed(target))
 		{
 			_intendedTargetId = 0;
 			_attackedTargetId = 0;
+			_pressLoggedId = 0;
 			return;
 		}
 		if (watchdogStalemate(player, target))
@@ -2492,7 +2497,10 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 
 	/**
 	 * P1: unresolved-fight watchdog — two potion-stocked bots can trade heals
-	 * forever; disengage and cool the pair off.
+	 * forever; disengage and cool the pair off. M49: hp-aware — a wounded
+	 * target with a healthy self is pressed to FIGHT_PRESS_MAX_MS instead of
+	 * fatiguing at the 45s cap (BOT-2026-056: the cap cut every fight before
+	 * the lethal window; 2006 stalemates, 0 kills, SUM(pvpkills) frozen).
 	 */
 	private boolean watchdogStalemate(Player player, Player target)
 	{
@@ -2502,7 +2510,19 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 			_fightStartMs = now;
 			return false;
 		}
-		if ((now - _fightStartMs) <= BotAiConfig.FIGHT_MAX_MS)
+		final double targetHpFrac = hpFrac(target);
+		final double selfHpFrac = hpFrac(player);
+		final long fightMs = now - _fightStartMs;
+		if (com.livingworlds.botai.layers.FightFatigue.pressing(fightMs, targetHpFrac, selfHpFrac))
+		{
+			// episode, never per-tick: log the press once per fight
+			if (_pressLoggedId != target.getObjectId())
+			{
+				logPressEpisode(player, target, targetHpFrac, selfHpFrac);
+			}
+			return false;
+		}
+		if (fightMs <= BotAiConfig.FIGHT_MAX_MS)
 		{
 			return false;
 		}
@@ -2511,10 +2531,29 @@ private static boolean _healerBenchRetry(String anchorName, long benchedAtMs)
 		_fightStartMs = 0;
 		_intendedTargetId = 0;
 		_attackedTargetId = 0;
+		_pressLoggedId = 0;
 		player.getAI().setIntention(Intention.ACTIVE);
 		player.setTarget(null);
 		repickAnchor(player);
 		return true;
+	}
+
+	/** M49: current hp as a fraction of max (1.0 when max is unknown). */
+	private static double hpFrac(Player c)
+	{
+		return c.getMaxHp() > 0 ? c.getCurrentHp() / (double) c.getMaxHp() : 1.0;
+	}
+
+	/** M49: the press episode logs once per fight (the flag flip lives here). */
+	private void logPressEpisode(Player player, Player target, double targetHpFrac, double selfHpFrac)
+	{
+		_pressLoggedId = target.getObjectId();
+		if (LOGGER.isLoggable(java.util.logging.Level.INFO))
+		{
+			LOGGER.info("BotAi press: bot=" + player.getName() + " (id=" + _id + ") vs " + target.getName()
+				+ " (hp=" + Math.round(targetHpFrac * 100) + "%, self " + Math.round(selfHpFrac * 100) + "%) — extending past "
+				+ (BotAiConfig.FIGHT_MAX_MS / 1000) + "s");
+		}
 	}
 
 	/**
