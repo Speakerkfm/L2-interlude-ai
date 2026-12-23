@@ -494,6 +494,18 @@ goal, hunt-pin, hot, keep-warm, kill, llm, mass, merc, murderer, periodic, prese
 profiles, pursue, punish, rb-hunt, rb-engage, rb-kill, rb-contest, roster, selftest,
 stand, travel, ultimatum, windows, withdraw-divert, zone, zerg-evasion` — ~80 форматов.
 
+### 9.4 M49: hp-aware усталость боя (press-the-wounded)
+
+Wi 2.9c watchdog обрезал любой незавершённый бой на 45с; в безвоенную эпоху это
+ровно до летального окна: 2006 stalemate-disengage за 6ч, 0 PvP-киллов,
+SUM(pvpkills) заморожен при 7000 живых pvp-кастов. `layers/FightFatigue`:
+пока hp цели < 35% и своё hp > 50%, бой тянется до 90с (FIGHT_PRESS_MAX_MS);
+здоровая/отхилившаяся цель и раненый агрессор устают на старом капе.
+Харнесс `FightFatigueTest` (границы: пороги строгие, hp≈0 — окно добивания).
+Ручки: `fightPressMaxSec`, `pressTargetHpPct`, `pressSelfHpPct` (BotAi.ini);
+эпизод-лог «BotAi press:» один раз за бой. Код-долг оплачен: `loadFightKnobs`
+(NcssCount 302→301).
+
 ### 9.2 Метрики
 | Источник | Что | Куда |
 |---|---|---|
