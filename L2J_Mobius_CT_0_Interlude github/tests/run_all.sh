@@ -562,6 +562,15 @@ else
 	record "dashboard kill24 selftest" 1
 fi
 
+# ---- status-race index math (BOT-2026-069) -------------------------------
+echo
+echo ">>> status index: percentile/gini/ladder/mobility selftest"
+if "${PY:-python3}" "${ROOT_DIR}/../scripts/status_index.py" --selftest >/dev/null; then
+	record "status index selftest" 0
+else
+	record "status index selftest" 1
+fi
+
 # ---- Python brain tests ---------------------------------------------------
 echo
 echo ">>> Python: brain regression tests"

@@ -496,6 +496,66 @@ def _kill_stats():
     return pvp24, pk24, per
 
 
+STATUS_TOP_OUT = SERVER / "dist" / "game" / "log" / "BotAi-status-top.json"
+
+
+def _status_race():
+    """BOT-2026-069: the north star made measurable. Six equal components per
+    bot, each a percentile rank across the living population (auto-calibrated,
+    outlier-proof): gear (the module's own tier ladder), clan (its clan's
+    level), pvp (lifetime pvp+pk), group (in a party), level, wealth (adena +
+    items worth). Composite = equal mean; gini tells whether the race is SPREAD
+    (AGENTS.md: everyone rising alike is a failed simulation); the top-10
+    ladder's hourly turnover tells whether it MOVES."""
+    import status_index as si
+    bots = []
+    try:
+        lp = json.loads((SERVER / "dist" / "game" / "log" / "LivingPopulation.json").read_text(errors="ignore"))
+        bots = [b for b in lp.get("bots", []) if isinstance(b, dict) and b.get("id") is not None]
+    except Exception:
+        return {"n": 0, "gini": 0.0, "mobility": 0.0, "top": []}
+    # engine truth joins: char row (clan, pvp/pk) + clan levels
+    pvp = {}
+    clan_of = {}
+    for row in q("SELECT c.charId, c.clanid, c.pvpkills, c.pkkills FROM characters c "
+                "JOIN living_population_bots b ON b.char_id = c.charId"):
+        pvp[row[0]] = int(row[2] or 0) + int(row[3] or 0)
+        clan_of[row[0]] = int(row[1] or 0)
+    clan_lvl = {r[0]: int(r[1] or 0) for r in q("SELECT clan_id, clan_level FROM clan_data")}
+    char_by_bot = {r[0]: r[1] for r in q("SELECT id, char_id FROM living_population_bots WHERE char_id IS NOT NULL AND char_id > 0")}
+    comp = {"gear": {}, "clan": {}, "pvp": {}, "group": {}, "level": {}, "wealth": {}}
+    for b in bots:
+        bid = str(b["id"])
+        cid = char_by_bot.get(bid)
+        comp["gear"][bid] = float(b.get("gearTier") or 0) * 10.0 + float(b.get("gearLevel") or 0)
+        comp["clan"][bid] = float(clan_lvl.get(clan_of.get(cid), 0))
+        comp["pvp"][bid] = float(pvp.get(cid, 0))
+        comp["group"][bid] = 1.0 if b.get("party") else 0.0
+        comp["level"][bid] = float(b.get("level") or 0)
+        comp["wealth"][bid] = float(b.get("adena") or 0) + float(b.get("itemsWorth") or 0)
+    ranks = {c: si.percentile_ranks(comp[c]) for c in si.COMPONENTS}
+    names = {str(b["id"]): b.get("name") for b in bots}
+    scores = {bid: si.composite({c: ranks[c].get(bid, 0.0) for c in si.COMPONENTS})
+              for bid in names}
+    top = si.ladder(scores, names, 10)
+    # mobility: turnover of the top-10 against the last hourly snapshot
+    hour = int(datetime.now().timestamp() // 3600)
+    try:
+        saved = json.loads(STATUS_TOP_OUT.read_text(errors="ignore"))
+    except Exception:
+        saved = None
+    mob = 0.0
+    if saved:
+        mob = si.mobility([e["name"] for e in top], saved.get("top", []))
+    if (saved is None) or si.should_refresh(saved.get("hour", 0), hour):
+        try:
+            STATUS_TOP_OUT.write_text(json.dumps({"hour": hour, "top": [e["name"] for e in top]}))
+        except Exception:
+            pass
+    return {"n": len(bots), "gini": round(si.gini(list(scores.values())), 3),
+            "mobility": round(mob, 3), "top": top}
+
+
 def build_payload():
     """One JSON file the l2admin BotAi section reads (log/BotAi-dashboard.json).
     Ids stay raw here; the page decodes labels — the decode maps live in one
@@ -536,6 +596,7 @@ def build_payload():
         "pvpKills24": pvp24,
         "pkKills24": pk24,
         "botStats": bot_stats,
+        "statusRace": _status_race(),
         "kpi": {
             "incidents24": scalar("SELECT COUNT(*) FROM war_event WHERE event_type IN ('SKIRMISH','AMBUSH') AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),
             "pk24": scalar("SELECT COUNT(*) FROM war_event WHERE event_type='PK' AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"),

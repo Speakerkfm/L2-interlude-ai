@@ -170,6 +170,7 @@ function baiPaint(id){
   let html = "";
   if (id === "__bai_ov"){
     const dir = (d && d.director) || {};
+    const sr = (d && d.statusRace) || null;
     const gini = dir.gini != null ? dir.gini : "?";
     html = baiKpiCard("PvP incidents / 24h", d && d.kpi.incidents24) +
       baiKpiCard("PvP kills / 24h", d && d.pvpKills24) +
@@ -183,7 +184,17 @@ function baiPaint(id){
       baiKpiCard("Clan-power gini (alert > 0.45)", gini, Number(gini) > 0.45) +
       baiKpiCard("L0 p95, ms (budget 8)", d && d.p95, Number(d && d.p95) > 8) +
       baiKpiCard("Encounter rate", dir.encounter) +
-      baiKpiCard("Incidents / hour", dir.incPh);
+      baiKpiCard("Incidents / hour", dir.incPh) +
+      /* BOT-2026-069: the north star verdict — status spread + movement */
+      baiKpiCard("Status gini (healthy 0.3–0.6)", sr && sr.gini,
+        sr && (Number(sr.gini) < 0.2 || Number(sr.gini) > 0.75)) +
+      baiKpiCard("Top-10 turnover / hour", sr && sr.mobility);
+    if (d && d.statusRace && d.statusRace.top && d.statusRace.top.length){
+      const srq = d.statusRace;
+      html += '<div class="bai-card bai-wide"><span>Status ladder — top ' + srq.top.length + ' of ' + baiNum(srq.n) + ' bots</span><ol class="bai-list">' +
+        srq.top.map(e => '<li><strong>' + escapeHtml(e.name) + '</strong> <em>' + Number(e.score).toFixed(3) + '</em></li>').join("") +
+        '</ol><small>equal-weight v1: gear · clan · pvp · group · level · wealth (percentile ranks)</small></div>';
+    }
     if (d && d.tokens) html += '<p class="bai-note">Council LLM: ' + baiNum(d.tokens.calls) + " calls/24h · " + baiNum(d.tokens.tokens) + " tokens · " + baiNum(d.tokens.degraded) + " failed</p>";
   }
   else if (id === "__bai_feat"){
