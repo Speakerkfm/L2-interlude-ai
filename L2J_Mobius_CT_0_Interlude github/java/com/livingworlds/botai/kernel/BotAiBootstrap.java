@@ -1181,27 +1181,36 @@ public final class BotAiBootstrap
 		}
 	}
 
-	/** Foreign (non-hunting) parties within 4k of the live boss position. */
+	/**
+	 * Foreign (non-hunting) parties within 4k of the live boss position.
+	 * M47: engine cold raid parties out-raced our hunts to the boss (83/192
+	 * bosses dead within one boot hour, all our funnels closing "slain
+	 * elsewhere") — they are invisible to hotBots(), so the M36 block never
+	 * fired for them. Every world player outside the living population counts:
+	 * engine phantoms and real players alike; our own hunting parties do not.
+	 */
 	private static int foreignPartiesNear(int x, int y)
 	{
 		final java.util.Set<Long> foreign = new java.util.HashSet<>();
-		for (Map.Entry<Long, Player> fe : hotBots().entrySet())
+		final java.util.Collection<Player> world = org.l2jmobius.gameserver.model.World.getInstance().getPlayers();
+		for (Player fp : world)
 		{
-			final Player fp = fe.getValue();
-			if ((fp == null) || !fp.isOnline() || fp.isDead())
+			if ((fp == null) || !fp.isOnline() || fp.isDead() || (fp.getParty() == null))
 			{
 				continue;
 			}
 			final long dx = fp.getX() - x;
 			final long dy = fp.getY() - y;
-			if ((dx * dx + dy * dy) < 16_000_000L) // 4000 units
+			if ((dx * dx + dy * dy) >= 16_000_000L) // 4000 units
 			{
-				final long fpk = LivingBotAdapter.partyKeyOf(fp, fe.getKey());
-				if ((fpk != 0) && !_rbLedger.active(fpk))
-				{
-					foreign.add(Long.valueOf(fpk));
-				}
+				continue;
 			}
+			final long fpk = Long.valueOf(fp.getParty().getLeader().getObjectId()).longValue();
+			if (_rbLedger.active(fpk))
+			{
+				continue;
+			}
+			foreign.add(Long.valueOf(fpk));
 		}
 		return foreign.size();
 	}

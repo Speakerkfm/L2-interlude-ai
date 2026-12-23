@@ -114,8 +114,24 @@ public final class LlmGateway
 	{
 		Exception first = null;
 		final long t0 = System.nanoTime(); // M39: latency is an l2admin gauge
-		for (int attempt = 0; attempt < 2; attempt++)
+		// M47b: all councils fire in the same tick-second; the provider tier
+		// accepts 1-2 concurrent calls and instantly 429s the rest (3ms fails,
+		// one 200 per burst). Retry a 429 after a pause instead of instantly
+		// re-hitting the same limit, and keep the burst off the wire at once.
+		for (int attempt = 0; attempt < 4; attempt++)
 		{
+			if (attempt > 0)
+			{
+				try
+				{
+					Thread.sleep(1500L * attempt);
+				}
+				catch (InterruptedException ie)
+				{
+					Thread.currentThread().interrupt();
+					break;
+				}
+			}
 			try
 			{
 				final LlmReply ok = callOnce(req);
@@ -125,6 +141,10 @@ public final class LlmGateway
 			catch (Exception e)
 			{
 				first = e;
+				if (!String.valueOf(e.getMessage()).contains("429"))
+				{
+					break; // only rate limits are worth waiting for
+				}
 			}
 		}
 		_lastDurationMs = (int) Math.min(86_400_000L, (System.nanoTime() - t0) / 1_000_000L);
