@@ -349,6 +349,7 @@ public class LivingPopulationManager
 	private int _statusRacePasses; // how many rank passes have run, for the periodic log line
 	private final java.util.Map<Long, String> _statusTitles = new java.util.concurrent.ConcurrentHashMap<>(); // BOT-2026-068: the crowns the last pass granted (resolver thread)
 	private boolean _statusRivalsPrimed; // BOT-2026-073: the first pass lays the rivals out silently - only later pressure changes tell a story
+	private boolean _statusDreamsPrimed; // BOT-2026-074: the same for dreams - the first pass names them, later ones tell of fulfillments
 	private volatile int _populationTarget; // PopulationSize, until the monitor lowers it while running
 	// Bots the monitor asked to remove, by id. Each is cooled first if hot, then its row and character are deleted.
 	private final Set<Long> _removals = ConcurrentHashMap.newKeySet();
@@ -4054,6 +4055,7 @@ public class LivingPopulationManager
 				bot.setStatus(entry.score, entry.rank, StatusRace.delta(bot.getStatusRank(), entry.rank));
 			}
 			applyStatusRivals(entries, byId, now);
+			applyStatusDreams(entries, byId, now);
 			applyStatusTitles(StatusRace.titles(entries));
 			_statusRacePasses++;
 			if ((_statusRacePasses % 10) == 1) // one line per ~10 minutes: the pass itself runs silently every minute
@@ -4102,6 +4104,49 @@ public class LivingPopulationManager
 				bot.getDecisions().add(now, null, "Passed in the status race: " + rivals.ahead + " of its rivals run above it now");
 			}
 		}
+	}
+
+	/**
+	 * BOT-2026-074: names every bot's dream - the nearest milestone on its own lane - and tells
+	 * the story when a lane climbs past one (the weapon step rose, the rival to out-level got
+	 * higher, the clan level climbed). Derived, never stored: the dream always fits the bot's
+	 * reach, and the first pass names them all silently.
+	 * @param entries the ranked population, in population order
+	 * @param byId the same bots by id
+	 * @param now the sim time, for the decision events
+	 */
+	private void applyStatusDreams(List<StatusRace.Entry> entries, Map<Long, ColdBot> byId, long now)
+	{
+		final List<StatusRace.Entry> ladder = new ArrayList<>(entries);
+		ladder.sort(java.util.Comparator.comparingInt(e -> e.rank));
+		final boolean primed = _statusDreamsPrimed;
+		_statusDreamsPrimed = true;
+		for (StatusRace.Entry entry : ladder)
+		{
+			final ColdBot bot = byId.get(entry.id);
+			final StatusArchetype kind = bot.getStatusArchetype();
+			final StatusRace.Rivals rivals = StatusRace.rivalsOf(ladder, entry.id);
+			int rivalLevel = entry.level;
+			if ((rivals.ahead > 0) && (rivals.ids.length > 0))
+			{
+				final ColdBot rival = byId.get(rivals.ids[0]);
+				rivalLevel = (rival == null) ? entry.level : rival.getLevel();
+			}
+			final StatusDream.Dream before = bot.getStatusDream();
+			final StatusDream.Dream dream = StatusDream.of(kind, weaponEnchantOf(bot), rivalLevel, entry.clanLevel);
+			bot.setStatusDream(dream);
+			if (primed && StatusDream.fulfilled(before, dream))
+			{
+				bot.getDecisions().add(now, null, "Dream fulfilled: " + before.text());
+			}
+		}
+	}
+
+	/** @return a bot's weapon enchant level, 0 when it wears no weapon */
+	private int weaponEnchantOf(ColdBot bot)
+	{
+		final Integer weapon = LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON);
+		return (weapon == null) ? 0 : bot.getEnchant(weapon);
 	}
 
 	/**
@@ -6626,12 +6671,6 @@ public class LivingPopulationManager
 		return _raidRuntime.raidFailBoundMs();
 	}
 
-	/** @return the key a bot's body and matchup rows are shared under */
-	private static String coldKey(ColdBot bot, List<Integer> gear, ColdRotation.Shots shots, Map<Integer, Long> reagents, int[] newbie, int[] pet)
-	{
-		return LivingPopulationRaidRuntime.coldKey(bot, gear, shots, reagents, newbie, pet);
-	}
-
 	/** @return a bot's pet as {level, total exp} from its row, or null before it has one */
 	static long[] petState(ColdBot bot)
 	{
@@ -6665,18 +6704,6 @@ public class LivingPopulationManager
 		return _coldResolver.chestKeysWanted(bot);
 	}
 
-	/** The server's death penalty debuff and its highest level (Player.increaseDeathPenaltyBuffLevel). */
-	private static final int DEATH_PENALTY_SKILL = LivingPopulationRaidRuntime.DEATH_PENALTY_SKILL;
-	private static final int DEATH_PENALTY_MAX = LivingPopulationRaidRuntime.DEATH_PENALTY_MAX;
-
-	/** @return the skill reagents a bot carries enough of (Spirit Ore, Cursed Bone ...), by item id: its body carries them, so their skills are cast */
-	private static Map<Integer, Long> coldReagents(ColdBot bot)
-	{
-		return LivingPopulationColdResolver.coldReagents(bot);
-	}
-
-	/** @return the shots a bot has charged: soulshots or spiritshots (blessed when its row buys them), while it carries any */
-
 	/**
 	 * Builds a table as if the bot had no shots charged: the table a 4.0 hunter switches to once its shots run out mid-span (ColdLoop.Unshot). Hold
 	 * ColdBody.class.
@@ -6684,11 +6711,6 @@ public class LivingPopulationManager
 	private static <T> T unshot(java.util.function.Supplier<T> build)
 	{
 		return LivingPopulationColdResolver.unshot(build);
-	}
-
-	private static ColdRotation.Shots coldShots(ColdBot bot)
-	{
-		return LivingPopulationRaidRuntime.coldShots(bot);
 	}
 
 	/** @return the bot's matchup table on its shared body and rows (not owning the body), or null when its class has no template. Hold ColdBody.class. */
@@ -7874,18 +7896,6 @@ public class LivingPopulationManager
 		return TownStock.gradeFits(item.getCrystalType().getLevel(), levels);
 	}
 
-	/** @return the file that keeps the shot demand across restarts, next to the snapshot */
-	private Path shotDemandFile()
-	{
-		return _stateFiles.shotDemandFile();
-	}
-
-	/** @return the file that keeps each area's busy hours across restarts, next to the snapshot */
-	private Path busyHoursFile()
-	{
-		return _stateFiles.busyHoursFile();
-	}
-
 	private final Object _busyLock = new Object(); // one load or save at a time
 	private boolean _busyLoaded; // false after a load that threw: the file on disk may be good, so a save must not replace it with an empty record
 
@@ -7898,16 +7908,6 @@ public class LivingPopulationManager
 	private void saveBusyHours()
 	{
 		_stateFiles.saveBusyHours();
-	}
-
-	private Path raidTimersFile()
-	{
-		return _stateFiles.raidTimersFile();
-	}
-
-	private Path raidStatsFile()
-	{
-		return _stateFiles.raidStatsFile();
 	}
 
 	private void loadRaidStats()
@@ -8222,11 +8222,6 @@ public class LivingPopulationManager
 		@Override public LivingPopulationConfig config() { return _config; }
 	}, LOGGER);
 
-	private Path clockFile()
-	{
-		return _stateFiles.clockFile();
-	}
-
 	/** Restores the sim clock's offset from real time (left by a faster run), so the clock never goes backwards. */
 	private void loadClock()
 	{
@@ -8239,22 +8234,12 @@ public class LivingPopulationManager
 		_stateFiles.saveClock();
 	}
 
-	private Path gearOrdersFile()
-	{
-		return _stateFiles.gearOrdersFile();
-	}
-
 	private void loadGearOrders()
 	{
 		_stateFiles.loadGearOrders();
 		_stateFiles.loadBuyOrders();
 		_stateFiles.loadMarketPrices();
 		_townStock.setSaleListener(_market::noteSold); // sales are counted on or off, so turning the market on starts from real numbers
-	}
-
-	private Path requestsFile()
-	{
-		return _stateFiles.requestsFile();
 	}
 
 	private void loadRequests()
@@ -8596,11 +8581,6 @@ public class LivingPopulationManager
 		return false;
 	}
 
-	private Path strifeFile()
-	{
-		return _stateFiles.strifeFile();
-	}
-
 	/** Restores the Seal of Strife contest (its tally, holder and round) with the settings as they are now. */
 	private void loadStrife()
 	{
@@ -8677,12 +8657,6 @@ public class LivingPopulationManager
 		_stateFiles.saveMarket();
 	}
 
-	/** @return the file that keeps the money and market counters across restarts, next to the snapshot */
-	private Path ledgerFile()
-	{
-		return _stateFiles.ledgerFile();
-	}
-
 	/** Brings back the money and market counters, so the last hour and day are not lost to a restart. */
 	private void loadLedger()
 	{
@@ -8720,12 +8694,6 @@ public class LivingPopulationManager
 	private void resumeReset()
 	{
 		_stateFiles.resumeReset();
-	}
-
-	/** @return the monitor's request file, next to the snapshot */
-	private Path requestFile()
-	{
-		return _stateFiles.requestFile();
 	}
 
 	/**

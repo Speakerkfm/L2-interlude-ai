@@ -113,6 +113,7 @@ public class ColdBot
 	private volatile StatusArchetype _statusArchetype; // BOT-2026-072: its lane in the race, derived once from its stable id and traits; never saved
 	private volatile long[] _statusRivals = new long[0]; // BOT-2026-073: its rivals' ids on the ladder, rewritten by each rank pass; not saved
 	private volatile int _statusRivalsAhead; // how many of them run above it - the pressure it feels; not saved
+	private volatile StatusDream.Dream _statusDream; // BOT-2026-074: the milestone its lane chases now, derived each pass; not saved
 	private volatile ColdRisk.State _risk = ColdRisk.State.EMPTY;
 	private volatile ClassPath.Quest _quest;
 	private volatile QuestBook.State _quests = new QuestBook.State();
@@ -1601,6 +1602,34 @@ public class ColdBot
 		_statusRivalsAhead = Math.max(0, ahead);
 	}
 
+	/** @return the milestone its lane chases now (BOT-2026-074), null before the first rank pass */
+	public StatusDream.Dream getStatusDream()
+	{
+		return _statusDream;
+	}
+
+	/**
+	 * Writes the rank pass's dream.
+	 * @param dream the milestone its lane chases now, null for none
+	 */
+	public void setStatusDream(StatusDream.Dream dream)
+	{
+		_statusDream = dream;
+	}
+
+	/**
+	 * The rank pass's members as one JSON string: where the bot stands, its rivals, its lane
+	 * and the dream its lane chases (BOT-2026-071/072/073/074).
+	 * @return the status block, starting with a comma
+	 */
+	private String statusJson()
+	{
+		final String score = String.format(Locale.US, "%.4f", _statusScore);
+		final String rivals = java.util.Arrays.toString(_statusRivals).replace(" ", "");
+		final String dream = (_statusDream == null) ? "" : _statusDream.text();
+		return ",\"status\":{\"score\":" + score + ",\"rank\":" + _statusRank + ",\"delta\":" + _statusDelta + ",\"rivals\":" + rivals + ",\"ahead\":" + _statusRivalsAhead + "},\"archetype\":\"" + getStatusArchetype().name() + "\",\"dream\":\"" + dream + "\"";
+	}
+
 	/** Holds the PKs a quest took off a hot bot, for the live character to lose (the row is read back from it at the next capture); not saved. */
 	public synchronized void holdPkRelief(int removed)
 	{
@@ -2666,7 +2695,7 @@ public class ColdBot
 		}
 		if (_statusRank > 0) // BOT-2026-071: the rank pass has run; the bot knows its place in the race - and its lane (BOT-2026-072)
 		{
-			extra.append(",\"status\":{\"score\":").append(String.format(Locale.US, "%.4f", _statusScore)).append(",\"rank\":").append(_statusRank).append(",\"delta\":").append(_statusDelta).append(",\"rivals\":").append(java.util.Arrays.toString(_statusRivals).replace(" ", "")).append(",\"ahead\":").append(_statusRivalsAhead).append("},\"archetype\":\"").append(getStatusArchetype().name()).append('"');
+			extra.append(statusJson());
 		}
 		final String spareText = _spares.isEmpty() ? "" : _spares.encode(_items.held()); // only the spares it holds are saved; the list itself is not trimmed here (FPC-484)
 		final String spares = spareText.isEmpty() ? "" : (",\"spares\":\"" + spareText + "\"");

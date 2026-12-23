@@ -100,6 +100,7 @@ PROD_SOURCES+=(
 	"java/org/l2jmobius/gameserver/livingpop/WarBattleRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/StatusRace.java"
 	"java/org/l2jmobius/gameserver/livingpop/StatusArchetype.java"
+	"java/org/l2jmobius/gameserver/livingpop/StatusDream.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotTraits.java"
 	"java/org/l2jmobius/gameserver/modules/SupportBand.java"
 	"java/org/l2jmobius/gameserver/handler/StockBoard.java"
@@ -419,6 +420,9 @@ JAVA_MAIN_CLASSES=(
 	# M56 2026-12-24: the personal path to status - archetype lanes from traits,
 	# tycoons gamble twice over (BOT-2026-072).
 	"StatusArchetypeTest"
+	# M58 2026-12-24: the dream each lane chases - the nearest milestone, told
+	# when it is passed (BOT-2026-074).
+	"StatusDreamTest"
 	"AbnormalMezGroupTest"
 	"PlayerGearRulesTest"
 	"GiveItemsTest"
