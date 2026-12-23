@@ -2092,7 +2092,7 @@ public final class ColdLife
 			{
 				continue; // the pieces enchantTarget would take
 			}
-			final boolean gambler = onWeapon && !scroll.blessed() && Enchanting.gambler(bot.getId());
+			final boolean gambler = onWeapon && !scroll.blessed() && Enchanting.gambler(bot.getId(), bot.getTraits());
 			need += Math.max(0, Enchanting.target(scroll, onWeapon, piece.fullBody(), gambler, gambler && gambleBackup(bot, piece, context)) - bot.getEnchant(piece.itemId()));
 		}
 		return need;
@@ -2198,7 +2198,7 @@ public final class ColdLife
 		// a gambler's weapon to its gamble target while it affords the loss): the pieces that share a scroll are
 		// bought for together, all of them at once or none.
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final boolean gambler = Enchanting.gambler(bot.getId());
+		final boolean gambler = Enchanting.gambler(bot.getId(), bot.getTraits());
 		final Integer weaponId = gear.get(LivingGear.Slot.WEAPON);
 		final LivingGear.Piece weaponPiece = (weaponId == null) ? null : shop.items().piece(weaponId);
 		final boolean weaponBackup = gambler && (weaponPiece != null) && gambleBackup(bot, weaponPiece, context);
@@ -2282,7 +2282,7 @@ public final class ColdLife
 				continue; // a bot does not enchant its shield (kept from when FuncEnchant had no shield case; it now adds shield defence, so a shield enchanted hot still counts: Enchanting.boost); of two of one ring only the copy that carries the enchant
 			}
 			final int level = bot.getEnchant(piece.itemId());
-			final boolean gambler = onWeapon && !scroll.blessed() && Enchanting.gambler(bot.getId());
+			final boolean gambler = onWeapon && !scroll.blessed() && Enchanting.gambler(bot.getId(), bot.getTraits());
 			final int target = Enchanting.target(scroll, onWeapon, piece.fullBody(), gambler, gambler && gambleBackup(bot, piece, context));
 			if ((level < target) && (level < bestLevel))
 			{

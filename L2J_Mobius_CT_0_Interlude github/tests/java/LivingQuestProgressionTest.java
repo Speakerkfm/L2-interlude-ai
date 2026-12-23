@@ -27,6 +27,7 @@ import java.util.Set;
 
 import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.BotSpares;
+import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.ColdFishing;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
@@ -1462,9 +1463,10 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		int gamblers = 0;
 		long calm = -1L;
 		long bold = -1L;
+		final BotTraits sociable = new BotTraits(100, 1, 1, 1, 1); // a warlord lane: the base share, as before the archetype hook
 		for (long id = 1L; id <= 1000L; id++)
 		{
-			final boolean g = Enchanting.gambler(id);
+			final boolean g = Enchanting.gambler(id, sociable);
 			gamblers += g ? 1 : 0;
 			calm = ((calm < 0L) && !g) ? id : calm;
 			bold = ((bold < 0L) && g) ? id : bold;

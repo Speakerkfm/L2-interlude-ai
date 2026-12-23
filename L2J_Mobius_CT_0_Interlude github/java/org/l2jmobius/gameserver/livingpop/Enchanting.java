@@ -46,6 +46,9 @@ public final class Enchanting
 	/** MANUAL: the share of bots that risk their weapon past the safe level. */
 	private static final double GAMBLER_SHARE = 0.05; // few: past the safe level a failure destroys the weapon, a heavy loss on a low rate server
 
+	/** MANUAL: a tycoon risks its weapon twice over - its greed burns money on enchant (BOT-2026-072). */
+	private static final double TYCOON_GAMBLER_SHARE = 0.12;
+
 	/** An enchant scroll: the grade it works on (1 D to 5 S), weapon or armor (armor scrolls do jewelry too), blessed or not. */
 	public record Scroll(int itemId, int grade, boolean weapon, boolean blessed)
 	{
@@ -112,12 +115,18 @@ public final class Enchanting
 		return (current < safe(fullBody)) ? 1.0 : OVER_CHANCE;
 	}
 
-	/** @return whether a bot is one that risks its weapon past the safe level (a stable roll from its id) */
-	public static boolean gambler(long botId)
+	/**
+	 * @return whether a bot is one that risks its weapon past the safe level (a stable roll from its id):
+	 *         a tycoon does it twice as often - burning money on enchant is the tycoon's way up (BOT-2026-072)
+	 * @param botId the bot's stable row id
+	 * @param traits its personality, never null
+	 */
+	public static boolean gambler(long botId, BotTraits traits)
 	{
+		final double share = (StatusArchetype.of(botId, traits) == StatusArchetype.TYCOON) ? TYCOON_GAMBLER_SHARE : GAMBLER_SHARE;
 		long h = (botId ^ 0x3C6EF372FE94F82BL) * 0x9E3779B97F4A7C15L;
 		h ^= (h >>> 29);
-		return ((h >>> 11) / (double) (1L << 53)) < GAMBLER_SHARE;
+		return ((h >>> 11) / (double) (1L << 53)) < share;
 	}
 
 	/**
