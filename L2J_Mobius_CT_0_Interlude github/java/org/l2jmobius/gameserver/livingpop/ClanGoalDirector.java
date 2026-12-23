@@ -81,6 +81,8 @@ final class ClanGoalDirector
 
 		/** @return what an NPC shop asks for one, or 0 when no shop sells it */
 		long shopPrice(int itemId);
+		/** @return what the community-board market (a multisell a player uses) asks for one, or 0 when it sells none */
+		long marketPrice(int itemId);
 
 		/** @return how a party battle between clans at war measures bots for a fight at this top level, or null when there is no measure (cold 4.0 and raids on are needed) */
 		default ClanWars.PartyMeasure partyMeasure(int level)
@@ -208,8 +210,9 @@ final class ClanGoalDirector
 				final ClanRules.Cost cost = ClanRules.levelCost(clan.getLevel());
 				if ((cost != null) && (cost.item() != 0) && (clan.getWarehouse().getItemByItemId(cost.item()) == null) && !memberHolds(members, cost.item()))
 				{
-					// The level needs an item no member has found: the treasury buys it, never from an NPC shop (none sells it).
-					final Bought bought = buy(clan, cost.item(), 1, ClanGoals.spendable(goal, clan.getWarehouse().getAdena(), reserve, settings), 0L, host, settings, now, "for the next clan level");
+					// The level needs an item no member has found: the cheapest seller wins, and for the level-up items that is the
+					// community-board market (no NPC shop sells them, BOT-2026-058) at what a player pays there.
+					final Bought bought = buy(clan, cost.item(), 1, ClanGoals.spendable(goal, clan.getWarehouse().getAdena(), reserve, settings), host.marketPrice(cost.item()), host, settings, now, "for the next clan level");
 					goal = goal.spending(bought.spent());
 					if (bought.count() < 1)
 					{
@@ -401,7 +404,8 @@ final class ClanGoalDirector
 
 	/**
 	 * @return whether the item the next clan level needs can be had: none is needed, the warehouse or a member holds one, or someone
-	 *         sells it within what a new goal may spend (Blood Mark and the later level items are sold by no NPC shop)
+	 *         sells it within what a new goal may spend (Blood Mark and the later level items are sold by no NPC shop — the
+	 *         community-board market is the seller of last resort, BOT-2026-058)
 	 */
 	private boolean levelItemObtainable(Clan clan, ClanRules.Entry entry, List<ColdBot> members, int itemId, Host host, ClanGoals.Settings settings)
 	{
@@ -410,7 +414,7 @@ final class ClanGoalDirector
 			return true;
 		}
 		final long budget = ClanGoals.budget(clan.getWarehouse().getAdena(), reserve(clan, entry), settings);
-		return (budget > 0L) && !ClanGoals.cheapest(sellers(clan, itemId, 1, 0L, host), 1, budget, ClanGoals.fairCap(host.traderPrice(itemId), settings)).isEmpty();
+		return (budget > 0L) && !ClanGoals.cheapest(sellers(clan, itemId, 1, host.marketPrice(itemId), host), 1, budget, ClanGoals.fairCap(host.traderPrice(itemId), settings)).isEmpty();
 	}
 
 	/** @return whether someone sells one of the item within what a new goal may spend from the treasury now */

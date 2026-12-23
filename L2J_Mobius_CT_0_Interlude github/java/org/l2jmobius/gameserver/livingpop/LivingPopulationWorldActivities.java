@@ -211,6 +211,12 @@ final class LivingPopulationWorldActivities
 			final GearCatalog gear = _host.gear();
 			return (gear == null) ? 0L : gear.vendorPrice(itemId);
 		}
+
+		@Override
+		public long marketPrice(int itemId)
+		{
+			return CommunityMarket.price(itemId);
+		}
 	}
 	interface QuestRaid
 	{

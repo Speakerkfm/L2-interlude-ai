@@ -52,8 +52,10 @@ public final class ClanRules
 	public static final int[] AMBITIONS = {2, 5, 7, 8};
 	/** MANUAL (user decision 2c): the weights of the ambitions in percent, low to top. */
 	static final int[] AMBITION_WEIGHTS = {40, 30, 20, 10};
-	/** MANUAL (user decision 3): the tithe band in percent of income for each ambition. */
-	public static final double[][] TITHE_BANDS = {{1, 2}, {3, 5}, {6, 8}, {9, 10}};
+	/** MANUAL (owner decision 2026-12-23, BOT-2026-058): the tithe band in percent of income for each ambition.
+	 * Raised from {{1,2},{3,5},{6,8},{9,10}}: the old bands filled treasuries too slowly for the status race
+	 * (goal budgets of tens of adena, level goals going stale unfunded), while members' gear spends ran on. */
+	public static final double[][] TITHE_BANDS = {{12, 18}, {20, 25}, {28, 32}, {35, 45}};
 
 	/** MANUAL (user decision 3): the war stance and the weight of each in percent. */
 	public enum Stance
