@@ -345,6 +345,8 @@ public class LivingPopulationManager
 	private volatile int _coldModel = 4; // ColdModel: 4 (cold sim 4.0's fight loop, the default) or 2 (ZoneCombat)
 	/** Cold sim 4.0's matchup rows, by class, level, skills, gear and shots (shared by the bots that match; resolver thread only). */
 	private long _nextBirthAt; // when the next wave of new bots is born (resolver thread)
+	private long _statusRaceAt; // BOT-2026-071: when the status rank pass next runs (resolver thread)
+	private int _statusRacePasses; // how many rank passes have run, for the periodic log line
 	private volatile int _populationTarget; // PopulationSize, until the monitor lowers it while running
 	// Bots the monitor asked to remove, by id. Each is cooled first if hot, then its row and character are deleted.
 	private final Set<Long> _removals = ConcurrentHashMap.newKeySet();
@@ -4082,6 +4084,62 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * BOT-2026-071: the status rank pass. Ranks the whole living population over six components
+	 * (gear, clan, infamy, party, level, wealth - the Java port of the exporter's status_index),
+	 * then writes each bot its composite, ladder position and rank delta. Every decision reads its
+	 * own place directly afterwards, like a player keeping the leaderboard open: no chat mechanics,
+	 * the knowledge is never older than one rank pass (a minute). A periodic line keeps the pass
+	 * observable: population, gini and the current leader.
+	 */
+	private void statusRacePass()
+	{
+		try
+		{
+			final int n = _bots.size();
+			final List<StatusRace.Entry> entries = StatusRace.newList(n);
+			final List<ColdBot> pass = new ArrayList<>(n);
+			final org.l2jmobius.gameserver.data.sql.ClanTable clanTable = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance();
+			for (ColdBot bot : _bots)
+			{
+				int clanLevel = 0;
+				final long clanId = bot.getClanId();
+				if (clanId != 0L)
+				{
+					final org.l2jmobius.gameserver.model.Clan clan = clanTable.getClan((int) clanId);
+					clanLevel = (clan == null) ? 0 : clan.getLevel();
+				}
+				entries.add(new StatusRace.Entry(bot.getId(), bot.getGearTier(), bot.getLevel(), bot.getAdena(), clanLevel, bot.getPkKills(), bot.getParty() != 0L));
+				pass.add(bot);
+			}
+			final double gini = StatusRace.compute(entries);
+			for (int i = 0; i < entries.size(); i++)
+			{
+				final StatusRace.Entry entry = entries.get(i);
+				pass.get(i).setStatus(entry.score, entry.rank, StatusRace.delta(pass.get(i).getStatusRank(), entry.rank));
+			}
+			_statusRacePasses++;
+			if ((_statusRacePasses % 10) == 1) // one line per ~10 minutes: the pass itself runs silently every minute
+			{
+				String leader = "-";
+				double best = -1.0;
+				for (int i = 0; i < entries.size(); i++)
+				{
+					if (entries.get(i).score > best)
+					{
+						best = entries.get(i).score;
+						leader = pass.get(i).getName() + " (" + String.format(java.util.Locale.US, "%.3f", best) + ")";
+					}
+				}
+				LOGGER.info("LivingPopulation: status race pass " + _statusRacePasses + ": n=" + entries.size() + " gini=" + String.format(java.util.Locale.US, "%.3f", gini) + " leader=" + leader);
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the status race pass failed: " + e.getMessage(), e);
+		}
+	}
+
+	/**
 	 * Every resolver tick (not during a population reset): the bots of switched-off designs are removed, random bots are removed to make
 	 * room for switched-on designs, designs are born into free slots, and edits made after birth (name, look, playstyle, home town) reach
 	 * their bots once they are cold.
@@ -4978,6 +5036,11 @@ public class LivingPopulationManager
 			catch (Exception e)
 			{
 				LOGGER.log(Level.WARNING, "LivingPopulation: the custom bots step failed: " + e.getMessage(), e);
+			}
+			if (now >= _statusRaceAt) // BOT-2026-071: every bot learns its place in the race, never older than a minute
+			{
+				_statusRaceAt = now + 60_000L;
+				statusRacePass();
 			}
 		}
 

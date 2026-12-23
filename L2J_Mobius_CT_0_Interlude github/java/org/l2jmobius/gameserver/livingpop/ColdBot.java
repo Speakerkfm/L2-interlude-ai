@@ -107,6 +107,9 @@ public class ColdBot
 	private volatile int _karma; // its karma (a red name when above 0), saved in the counters; a hot bot's live character holds the real value and capture reads it back
 	private volatile int _pkKills; // its PK count, saved in the counters
 	private volatile int _pkRelief; // PKs a quest took off a hot bot, waiting for the live character (holdPkRelief); not saved
+	private volatile double _statusScore; // BOT-2026-071: its composite in the status race, rewritten by each rank pass; not saved
+	private volatile int _statusRank; // its ladder position (1 = the top of the population), 0 before the first pass; not saved
+	private volatile int _statusDelta; // its rank change the last pass saw (positive = climbed); not saved
 	private volatile ColdRisk.State _risk = ColdRisk.State.EMPTY;
 	private volatile ClassPath.Quest _quest;
 	private volatile QuestBook.State _quests = new QuestBook.State();
@@ -1521,6 +1524,41 @@ public class ColdBot
 		_pkKills = Math.max(0, pkKills);
 	}
 
+	/**
+	 * The rank pass (BOT-2026-071) rewrites the bot's place in the status race; every decision can then read it
+	 * directly, like a player keeping the leaderboard open.
+	 * @return its composite score in [0,1]
+	 */
+	public double getStatusScore()
+	{
+		return _statusScore;
+	}
+
+	/** @return its ladder position, 1 = the top of the population, 0 before the first pass */
+	public int getStatusRank()
+	{
+		return _statusRank;
+	}
+
+	/** @return its rank change the last pass saw, positive = climbed */
+	public int getStatusDelta()
+	{
+		return _statusDelta;
+	}
+
+	/**
+	 * Writes the rank pass result.
+	 * @param score the composite in [0,1]
+	 * @param rank the 1-based ladder position
+	 * @param delta the rank change (previous - current)
+	 */
+	public void setStatus(double score, int rank, int delta)
+	{
+		_statusScore = score;
+		_statusRank = rank;
+		_statusDelta = delta;
+	}
+
 	/** Holds the PKs a quest took off a hot bot, for the live character to lose (the row is read back from it at the next capture); not saved. */
 	public synchronized void holdPkRelief(int removed)
 	{
@@ -2583,6 +2621,10 @@ public class ColdBot
 		if (!_revenge.entries(0L, Long.MAX_VALUE).isEmpty())
 		{
 			extra.append(",\"revenge\":").append(_revenge.toJson());
+		}
+		if (_statusRank > 0) // BOT-2026-071: the rank pass has run; the bot knows its place in the race
+		{
+			extra.append(",\"status\":{\"score\":").append(String.format(Locale.US, "%.4f", _statusScore)).append(",\"rank\":").append(_statusRank).append(",\"delta\":").append(_statusDelta).append("}");
 		}
 		final String spareText = _spares.isEmpty() ? "" : _spares.encode(_items.held()); // only the spares it holds are saved; the list itself is not trimmed here (FPC-484)
 		final String spares = spareText.isEmpty() ? "" : (",\"spares\":\"" + spareText + "\"");

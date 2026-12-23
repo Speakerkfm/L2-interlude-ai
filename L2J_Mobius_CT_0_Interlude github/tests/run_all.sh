@@ -98,6 +98,7 @@ PROD_SOURCES+=(
 	"java/org/l2jmobius/gameserver/managers/PhantomSupportBands.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanWarBattles.java"
 	"java/org/l2jmobius/gameserver/livingpop/WarBattleRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/StatusRace.java"
 	"java/org/l2jmobius/gameserver/modules/SupportBand.java"
 	"java/org/l2jmobius/gameserver/handler/StockBoard.java"
 	"java/org/l2jmobius/gameserver/handler/CommunityBoardOverrides.java"
@@ -410,6 +411,9 @@ JAVA_MAIN_CLASSES=(
 	# M53 2026-12-24: Creature.getAI lazy-init must not take the instance monitor
 	# (BOT-2026-070, the 2026-12-23 22:46 MinionList AB-BA that froze the cold sim).
 	"AiInitLockOrderTest"
+	# M54 2026-12-24: the status race the bots see - the Java port of status_index
+	# (BOT-2026-071, rank/score/delta on every living bot each minute).
+	"StatusRaceTest"
 	"AbnormalMezGroupTest"
 	"PlayerGearRulesTest"
 	"GiveItemsTest"

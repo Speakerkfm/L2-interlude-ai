@@ -1,0 +1,212 @@
+package org.l2jmobius.gameserver.livingpop;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.function.ToLongFunction;
+
+/**
+ * BOT-2026-071: the status race the bots themselves see. Pure math, the Java port of the exporter's
+ * scripts/status_index.py (M51): per-bot percentile ranks over six equal components (gear, clan,
+ * infamy, party, level, wealth), the composite score, the population gini and the rank ladder.
+ * Game-free by design: the manager feeds raw numbers per pass, nothing here reads the world.
+ *
+ * <p>The rank pass writes the result back onto every bot (score, rank, delta), so any decision
+ * reads its own place directly - like a player keeping the leaderboard open (the owner's
+ * reformulation: no chat mechanics, knowledge never older than one rank pass).
+ */
+public final class StatusRace
+{
+	/** The six components, equal weight; a missing one counts as the bottom rank. */
+	public static final int COMPONENTS = 6;
+
+	/** One bot's raw inputs; compute() fills score and rank. */
+	public static final class Entry
+	{
+		public final long id;
+		public final int gearTier;
+		public final int level;
+		public final long adena;
+		public final int clanLevel;
+		public final int infamy; // its PK count: the dark side of dueling fame
+		public final boolean party;
+		public double score;
+		public int rank;
+
+		/**
+		 * Creates the entry.
+		 * @param id the bot's stable id (the ladder's tie-break)
+		 * @param gearTier its gear tier
+		 * @param level its level
+		 * @param adena its pocket adena
+		 * @param clanLevel its clan's level, 0 for none
+		 * @param infamy its PK count
+		 * @param party whether it hunts in a party
+		 */
+		public Entry(long id, int gearTier, int level, long adena, int clanLevel, int infamy, boolean party)
+		{
+			this.id = id;
+			this.gearTier = gearTier;
+			this.level = level;
+			this.adena = adena;
+			this.clanLevel = clanLevel;
+			this.infamy = infamy;
+			this.party = party;
+		}
+	}
+
+	private StatusRace()
+	{
+	}
+
+	/**
+	 * Ranks the whole population: percentile ranks per component (ties share the mean position,
+	 * the same semantics as the python etalon), the equal-weight composite, then the ladder order
+	 * (score descending, ties stable by id). A single bot ranks first with a bottom score.
+	 * @param entries the population, filled in place
+	 * @return the gini of the composite scores
+	 */
+	public static double compute(List<Entry> entries)
+	{
+		final int n = entries.size();
+		if (n == 0)
+		{
+			return 0.0;
+		}
+		final double[] gear = componentRanks(entries, e -> e.gearTier);
+		final double[] clan = componentRanks(entries, e -> e.clanLevel);
+		final double[] infamy = componentRanks(entries, e -> e.infamy);
+		final double[] party = componentRanks(entries, e -> e.party ? 1L : 0L);
+		final double[] level = componentRanks(entries, e -> e.level);
+		final double[] wealth = componentRanks(entries, e -> e.adena);
+		final double[] scores = new double[n];
+		for (int i = 0; i < n; i++)
+		{
+			scores[i] = (gear[i] + clan[i] + infamy[i] + party[i] + level[i] + wealth[i]) / COMPONENTS;
+			entries.get(i).score = scores[i];
+		}
+		ladderRanks(entries, scores);
+		return gini(scores);
+	}
+
+	/**
+	 * The gini over the composite scores: 0 for empty or single, uniform is 0, one-hog near 1.
+	 * The sorted form of sum(|xi-xj|)/(2*n^2*mean), O(n log n), identical math to the etalon.
+	 * @param scores the composite scores
+	 * @return the gini
+	 */
+	public static double gini(double[] scores)
+	{
+		final int n = scores.length;
+		if (n < 2)
+		{
+			return 0.0;
+		}
+		final double[] xs = scores.clone();
+		Arrays.sort(xs);
+		double total = 0.0;
+		for (double x : xs)
+		{
+			total += x;
+		}
+		if (total <= 0.0)
+		{
+			return 0.0;
+		}
+		double weighted = 0.0;
+		for (int i = 0; i < n; i++)
+		{
+			weighted += (2 * (i + 1) - n - 1) * xs[i];
+		}
+		return weighted / (n * total);
+	}
+
+	/**
+	 * The delta a bot sees when the pass rewrites its rank: positive means it climbed.
+	 * @param previousRank its rank before this pass (0 when it had none yet)
+	 * @param currentRank its rank after this pass
+	 * @return previousRank - currentRank
+	 */
+	public static int delta(int previousRank, int currentRank)
+	{
+		return previousRank - currentRank;
+	}
+
+	/**
+	 * Percentile ranks of one component: sorted by (value, id), ties share the mean position.
+	 * @param entries the population
+	 * @param value the component extractor
+	 * @return per-entry rank in [0,1]
+	 */
+	private static double[] componentRanks(List<Entry> entries, ToLongFunction<Entry> value)
+	{
+		final int n = entries.size();
+		final double[] ranks = new double[n];
+		if (n <= 1)
+		{
+			return ranks; // a lone bot is the bottom of its own scale, like the etalon
+		}
+		final Integer[] order = new Integer[n];
+		for (int i = 0; i < n; i++)
+		{
+			order[i] = i;
+		}
+		final List<Entry> list = entries;
+		final ToLongFunction<Entry> read = value;
+		Arrays.sort(order, Comparator.<Integer> comparingLong(i -> read.applyAsLong(list.get(i))).thenComparingLong(i -> list.get(i).id));
+		int i = 0;
+		while (i < n)
+		{
+			int j = i;
+			final long vi = read.applyAsLong(list.get(order[i].intValue()));
+			while ((j + 1 < n) && (read.applyAsLong(list.get(order[j + 1].intValue())) == vi))
+			{
+				j++;
+			}
+			final double meanRank = (i + j) / 2.0 + 1.0; // 1-based mean position of the tie block
+			for (int k = i; k <= j; k++)
+			{
+				ranks[order[k].intValue()] = (meanRank - 1.0) / (n - 1);
+			}
+			i = j + 1;
+		}
+		return ranks;
+	}
+
+	/**
+	 * The ladder: score descending, ties stable by id; ranks are 1-based positions.
+	 * @param entries the population
+	 * @param scores their composite scores, same indexing
+	 */
+	private static void ladderRanks(List<Entry> entries, double[] scores)
+	{
+		final int n = entries.size();
+		final Integer[] order = new Integer[n];
+		for (int i = 0; i < n; i++)
+		{
+			order[i] = i;
+		}
+		final List<Entry> list = entries;
+		final double[] sc = scores;
+		Arrays.sort(order, (a, b) ->
+		{
+			final int byScore = Double.compare(sc[b.intValue()], sc[a.intValue()]);
+			return (byScore != 0) ? byScore : Long.compare(list.get(a.intValue()).id, list.get(b.intValue()).id);
+		});
+		for (int position = 0; position < n; position++)
+		{
+			list.get(order[position].intValue()).rank = position + 1;
+		}
+	}
+
+	/**
+	 * Convenience for the pass: an entry list sized to the population.
+	 * @param expectedSize the population size
+	 * @return a new list
+	 */
+	public static List<Entry> newList(int expectedSize)
+	{
+		return new ArrayList<>(expectedSize);
+	}
+}
