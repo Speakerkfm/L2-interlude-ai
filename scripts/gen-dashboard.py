@@ -9,7 +9,7 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -379,17 +379,75 @@ def _director_last():
     return {}
 
 
+KILLS24_OUT = SERVER / "dist" / "game" / "log" / "BotAi-kills24.json"
+
+
+def _ingest_kill24(state, hour, pvp_sum, pk_sum):
+    """BOT-2026-051: fold engine lifetime kill sums into a rolling-24h ledger.
+
+    Pure. The exporter's 1s --watch pass diffs characters.pvpkills/pkkills
+    (engine ground truth) so the 24h window survives the event journal's size
+    rotation (~2 min). A sum drop (DB wipe/re-import) re-baselines instead of
+    going negative; already-counted history stays in its bucket.
+    Returns (state, pvp24, pk24)."""
+    if state is None:
+        return {"lastPvp": pvp_sum, "lastPk": pk_sum, "buckets": []}, 0, 0
+    buckets = [b for b in state["buckets"] if hour - b[0] < 24]
+    last_pvp, last_pk = state["lastPvp"], state["lastPk"]
+    dp, dk = pvp_sum - last_pvp, pk_sum - last_pk
+    if dp >= 0 and dk >= 0:
+        if buckets and buckets[-1][0] == hour:
+            buckets[-1][1] += dp
+            buckets[-1][2] += dk
+        else:
+            buckets.append([hour, dp, dk])
+        last_pvp, last_pk = pvp_sum, pk_sum
+    else:  # wipe/re-import: re-baseline, keep counted buckets
+        last_pvp, last_pk = pvp_sum, pk_sum
+    st = {"lastPvp": last_pvp, "lastPk": last_pk, "buckets": buckets}
+    return st, sum(b[1] for b in buckets), sum(b[2] for b in buckets)
+
+
+def selftest_kill24():
+    """BOT-2026-051 harness: rolling-24h kill ledger must survive the
+    event journal's size rotation (~2 min) by diffing engine sums."""
+    # 1) accumulate across passes (journal rotation invisible)
+    st, _, _ = _ingest_kill24(None, 100, 50, 5)
+    st, p24, k24 = _ingest_kill24(st, 101, 53, 5)   # +3 pvp in the 2nd hour
+    st, p24, k24 = _ingest_kill24(st, 101, 55, 6)   # +2 pvp +1 pk same hour
+    assert (p24, k24) == (5, 1), f"accumulate: {(p24, k24)}"
+    # 2) first run: no history -> zeros, not the whole lifetime sum
+    st0, p0, k0 = _ingest_kill24(None, 100, 10927, 896)
+    assert (p0, k0) == (0, 0), f"first run: {(p0, k0)}"
+    # 3) DB wipe (sum drops): re-baseline, never negative, history kept
+    st1, _, _ = _ingest_kill24(st0, 100, 10927, 896)
+    st2, p2, k2 = _ingest_kill24(st1, 100, 9000, 800)
+    assert (p2, k2) == (0, 0), f"wipe: {(p2, k2)}"
+    st3, p3, k3 = _ingest_kill24(st2, 100, 9010, 800)
+    assert (p3, k3) == (10, 0), f"post-wipe: {(p3, k3)}"
+    # 4) prune: buckets older than 24h leave the window
+    stp = {"lastPvp": 100, "lastPk": 10, "buckets": [[0, 100, 10]]}
+    stp, pp, kp = _ingest_kill24(stp, 25, 100, 10)   # bucket hour 0 vs now-hour 25
+    assert (pp, kp) == (0, 0), f"prune: {(pp, kp)}"
+    # 5) same-hour resume keeps bucket monotonic
+    st4, p4, k4 = _ingest_kill24(st3, 100, 9015, 802)
+    assert (p4, k4) == (15, 2), f"same-hour resume: {(p4, k4)}"
+    print("selftest_kill24: OK")
+
+
 def _kill_stats():
-    """Header totals (24h) come from the event journal; per-bot pvp/pk are
-    LIFETIME counters from the engine DB (owner request 2026-12-19): the
-    journal rotates by size and its per-bot slice showed 3-4 for killers
-    with 34 lifetime kills. Deaths stay journal-based (rolling window).
-    A KILL row's meta is 1 when the victim was innocent (a PK); DEATH rows
+    """BOT-2026-051: header totals are a rolling-24h ledger diffed from the
+    engine's own characters.pvpkills/pkkills. The event journal rotates by
+    size every ~2 minutes, so a "24h" aggregate over it was structurally
+    ~always 0 (owner report 2026-12-23: cards at zero while 6950 pvp casts
+    flowed). The ledger sidecar BotAi-kills24.json survives rotation by
+    design; one supervised --watch writes it (a second exporter instance
+    racing in the same second would double-count — don't run two).
+    Per-bot pvp/pk are LIFETIME counters from the engine DB (owner request
+    2026-12-19). Deaths stay journal-based (rolling window): DEATH rows
     carry the victim as botId."""
     ev = SERVER / "dist" / "game" / "log" / "BotAi-events.jsonl"
     per = {}
-    pvp24 = pk24 = 0
-    floor24 = (datetime.now() - timedelta(hours=24)).timestamp() * 1000
     try:
         with ev.open(errors="ignore") as fh:
             for line in fh:
@@ -397,15 +455,26 @@ def _kill_stats():
                     e = json.loads(line)
                 except Exception:
                     continue
-                if e.get("type") == "KILL":
-                    pk = float(e.get("meta", 0) or 0) >= 1
-                    if e.get("ts", 0) >= floor24:
-                        if pk:
-                            pk24 += 1
-                        else:
-                            pvp24 += 1
-                elif e.get("type") == "DEATH":
+                if e.get("type") == "DEATH":
                     per.setdefault(str(e.get("botId", "")), {"pvp": 0, "pk": 0, "deaths": 0})["deaths"] += 1
+    except Exception:
+        pass
+    # ---- rolling 24h from engine ground truth (BOT-2026-051) ----
+    pvp24 = pk24 = 0
+    try:
+        rows = q("SELECT COALESCE(SUM(pvpkills),0), COALESCE(SUM(pkkills),0) "
+                "FROM characters WHERE charId IN (SELECT char_id FROM living_population_bots)")
+        pvp_sum, pk_sum = int(rows[0][0]), int(rows[0][1])
+        state = None
+        try:
+            state = json.loads(KILLS24_OUT.read_text(errors="ignore"))
+        except Exception:
+            state = None
+        hour = int(datetime.now().timestamp() // 3600)
+        state, pvp24, pk24 = _ingest_kill24(state, hour, pvp_sum, pk_sum)
+        tmp = KILLS24_OUT.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(state))
+        tmp.replace(KILLS24_OUT)
     except Exception:
         pass
     # lifetime overlay: journal id -> LivingPopulation name -> characters row
@@ -724,6 +793,9 @@ def main():
     import sys as _s
     watch = "--watch" in _s.argv
     as_json = "--json" in _s.argv
+    if "--selftest" in _s.argv:
+        selftest_kill24()
+        return 0
     while True:
         if as_json:
             _export_json()

@@ -509,6 +509,7 @@ stand, travel, ultimatum, windows, withdraw-divert, zone, zerg-evasion` — ~80 
 | `llm_call_log` | calls/tokens/degraded/cache + `duration_ms` (M39) | дашборд tokens, p50/p95 |
 | `bot_grudge`/`clan_wars`/`war_chest` | обиды/войны/казны | дашборд KPI |
 | `BotAi-dashboard.json` | весь payload (обновление 1с) | l2admin |
+| `BotAi-kills24.json` | rolling-24h kill-ledger (M48): сайдкар экспортёра, диффы `SUM(characters.pvpkills/pkkills)` 1 раз/с; переживает ротацию events.jsonl (~2 мин), где прежний «24h»-счёт жил 720× короче окна и был структурно 0 | l2admin pvpKills24/pkKills24 |
 
 ### 9.3 Главные пробелы — ЗАКРЫТЫ (M39, l2admin → BotAi World → Features)
 

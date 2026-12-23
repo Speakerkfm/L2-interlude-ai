@@ -551,6 +551,15 @@ else
 	record "l2admin ini defaults" 1
 fi
 
+# ---- dashboard exporter: rolling-24h kill ledger (BOT-2026-051) ----------
+echo
+echo ">>> dashboard: kill-24h ledger selftest"
+if "${PY:-python3}" "${ROOT_DIR}/../scripts/gen-dashboard.py" --selftest >/dev/null; then
+	record "dashboard kill24 selftest" 0
+else
+	record "dashboard kill24 selftest" 1
+fi
+
 # ---- Python brain tests ---------------------------------------------------
 echo
 echo ">>> Python: brain regression tests"
