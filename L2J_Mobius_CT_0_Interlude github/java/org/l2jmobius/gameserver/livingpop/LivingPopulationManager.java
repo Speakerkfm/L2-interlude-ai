@@ -348,6 +348,7 @@ public class LivingPopulationManager
 	private long _statusRaceAt; // BOT-2026-071: when the status rank pass next runs (resolver thread)
 	private int _statusRacePasses; // how many rank passes have run, for the periodic log line
 	private final java.util.Map<Long, String> _statusTitles = new java.util.concurrent.ConcurrentHashMap<>(); // BOT-2026-068: the crowns the last pass granted (resolver thread)
+	private boolean _statusRivalsPrimed; // BOT-2026-073: the first pass lays the rivals out silently - only later pressure changes tell a story
 	private volatile int _populationTarget; // PopulationSize, until the monitor lowers it while running
 	// Bots the monitor asked to remove, by id. Each is cooled first if hot, then its row and character are deleted.
 	private final Set<Long> _removals = ConcurrentHashMap.newKeySet();
@@ -3107,15 +3108,6 @@ public class LivingPopulationManager
 		_orders.lapse(gone, merchant);
 	}
 
-	/**
-	 * Gives a hunter or player adena back. A real player who is offline is owed it: the amount is saved with the requests and
-	 * paid when the player is next online.
-	 */
-	private void refund(long id, long adena)
-	{
-		_orders.refund(id, adena);
-	}
-
 	/** Pays the refunds owed to players who are online again. */
 	private void payOwed()
 	{
@@ -3137,28 +3129,14 @@ public class LivingPopulationManager
 		return _orders.handleRequestCommand(sender, bot, text);
 	}
 
-	/** @return the crafter's answer to a gear trade command (population thread) */
-	private String requestAnswer(Player sender, ColdBot bot, String line, String lower)
-	{
-		return _orders.requestAnswer(sender, bot, line, lower);
-	}
-
 	/** Makes a player's request: sets aside the stock its piece needs and queues it. @return what she says */
 	private String playerRequest(Player sender, ColdBot crafter, String what, long now)
 	{
 		return _orders.playerRequest(sender, crafter, what, now);
 	}
 
-	/** The player is with Sateya in the sale town: it pays and takes its piece. @return what she says */
-	private String playerTrade(Player sender, ColdBot bot)
-	{
-		return _orders.playerTrade(sender, bot);
-	}
-
 	// How close a player must be to Sateya (or the town's arrival point when she has left it) to trade with her.
 	// A player's request goes first in her queue.
-	// How long a player's request keeps the hunters' wishes waiting.
-	private static final long REQUEST_BUSY_MS = 60 * 60_000L;
 
 	/**
 	 * @return the unit price a shot sells at in a shop: its production cost plus 1 once the shop holds enough shots for
@@ -4046,7 +4024,7 @@ public class LivingPopulationManager
 	 * the knowledge is never older than one rank pass (a minute). A periodic line keeps the pass
 	 * observable: population, gini and the current leader.
 	 */
-	private void statusRacePass()
+	private void statusRacePass(long now)
 	{
 		try
 		{
@@ -4067,11 +4045,15 @@ public class LivingPopulationManager
 				pass.add(bot);
 			}
 			final double gini = StatusRace.compute(entries);
+			final Map<Long, ColdBot> byId = new java.util.concurrent.ConcurrentHashMap<>(entries.size() * 2);
 			for (int i = 0; i < entries.size(); i++)
 			{
 				final StatusRace.Entry entry = entries.get(i);
-				pass.get(i).setStatus(entry.score, entry.rank, StatusRace.delta(pass.get(i).getStatusRank(), entry.rank));
+				final ColdBot bot = pass.get(i);
+				byId.put(entry.id, bot);
+				bot.setStatus(entry.score, entry.rank, StatusRace.delta(bot.getStatusRank(), entry.rank));
 			}
+			applyStatusRivals(entries, byId, now);
 			applyStatusTitles(StatusRace.titles(entries));
 			_statusRacePasses++;
 			if ((_statusRacePasses % 10) == 1) // one line per ~10 minutes: the pass itself runs silently every minute
@@ -4092,6 +4074,33 @@ public class LivingPopulationManager
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: the status race pass failed: " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * BOT-2026-073: every bot's rivals are the nearest ladder positions, and being passed is felt
+	 * at once - the passed bot's decision log carries the pressure line. Nothing is stored: the
+	 * rivals move with the ladder each pass.
+	 * @param entries the ranked population, in population order
+	 * @param byId the same bots by id
+	 * @param now the sim time, for the decision events
+	 */
+	private void applyStatusRivals(List<StatusRace.Entry> entries, Map<Long, ColdBot> byId, long now)
+	{
+		final List<StatusRace.Entry> ladder = new ArrayList<>(entries);
+		ladder.sort(java.util.Comparator.comparingInt(e -> e.rank));
+		final boolean primed = _statusRivalsPrimed;
+		_statusRivalsPrimed = true;
+		for (StatusRace.Entry entry : ladder)
+		{
+			final ColdBot bot = byId.get(entry.id);
+			final StatusRace.Rivals rivals = StatusRace.rivalsOf(ladder, entry.id);
+			final int wasAhead = bot.getStatusRivalsAhead();
+			bot.setStatusRivals(rivals.ids, rivals.ahead);
+			if (primed && (rivals.ahead > wasAhead))
+			{
+				bot.getDecisions().add(now, null, "Passed in the status race: " + rivals.ahead + " of its rivals run above it now");
+			}
 		}
 	}
 
@@ -5051,7 +5060,7 @@ public class LivingPopulationManager
 			if (now >= _statusRaceAt) // BOT-2026-071: every bot learns its place in the race, never older than a minute
 			{
 				_statusRaceAt = now + 60_000L;
-				statusRacePass();
+				statusRacePass(now);
 			}
 		}
 
@@ -6623,25 +6632,6 @@ public class LivingPopulationManager
 		return LivingPopulationRaidRuntime.coldKey(bot, gear, shots, reagents, newbie, pet);
 	}
 
-	/**
-	 * @return the Newbie Helper's buffs a bot has on now, for its cold body, in order
-	 * shortcut: the Life Cubic for Beginners (4338) is left off the cold body (its effect summons a cubic, which a detached body does not keep), upgrade with ColdCubics reading it.
-	 */
-	private static int[] newbieBuffsOn(ColdBot bot)
-	{
-		return LivingPopulationRaidRuntime.newbieBuffsOn(bot);
-	}
-
-	/**
-	 * The pet a cold bot hunts with: the first collar or flute in its bag, at the level its row keeps (started at the pet's own level the first time), while
-	 * it carries the pet's food. Summoners keep to their servitors.
-	 * @return {collar, level}, or null when it hunts without one
-	 */
-	private static int[] coldPet(ColdBot bot)
-	{
-		return LivingPopulationRaidRuntime.coldPet(bot);
-	}
-
 	/** @return a bot's pet as {level, total exp} from its row, or null before it has one */
 	static long[] petState(ColdBot bot)
 	{
@@ -6673,24 +6663,6 @@ public class LivingPopulationManager
 	public long chestKeysWanted(ColdBot bot)
 	{
 		return _coldResolver.chestKeysWanted(bot);
-	}
-
-	/** In town after its shopping, a cold bot with a pet buys what its pet eats in an hour of fighting, less what it carries (PhantomManager.livingBuyPetFood's rule). */
-	private static void buyColdPetFood(ColdBot bot, List<DecisionLog.Event> events)
-	{
-		LivingPopulationColdResolver.buyColdPetFood(bot, events);
-	}
-
-	/** In town after its shopping, a cold bot with a Dragon Bugle tops its Food for Strider up to {@link BotMounts#FOOD_STOCK}: its live character's mount eats it by itself when hungry. */
-	private static void buyColdStriderFood(ColdBot bot, List<DecisionLog.Event> events)
-	{
-		LivingPopulationColdResolver.buyColdStriderFood(bot, events);
-	}
-
-	/** In town after its shopping, a cold bot that hunts near the Beast Farm buys the Golden Spices a tamed beast takes in an hour, when its buffs pay for them (ColdLife.spicesToBuy). */
-	private static void buyColdSpices(ColdBot bot, ColdLife.Context life, List<DecisionLog.Event> events)
-	{
-		LivingPopulationColdResolver.buyColdSpices(bot, life, events);
 	}
 
 	/** The server's death penalty debuff and its highest level (Player.increaseDeathPenaltyBuffLevel). */

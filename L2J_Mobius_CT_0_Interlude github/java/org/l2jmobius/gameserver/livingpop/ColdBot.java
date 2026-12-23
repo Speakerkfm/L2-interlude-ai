@@ -111,6 +111,8 @@ public class ColdBot
 	private volatile int _statusRank; // its ladder position (1 = the top of the population), 0 before the first pass; not saved
 	private volatile int _statusDelta; // its rank change the last pass saw (positive = climbed); not saved
 	private volatile StatusArchetype _statusArchetype; // BOT-2026-072: its lane in the race, derived once from its stable id and traits; never saved
+	private volatile long[] _statusRivals = new long[0]; // BOT-2026-073: its rivals' ids on the ladder, rewritten by each rank pass; not saved
+	private volatile int _statusRivalsAhead; // how many of them run above it - the pressure it feels; not saved
 	private volatile ColdRisk.State _risk = ColdRisk.State.EMPTY;
 	private volatile ClassPath.Quest _quest;
 	private volatile QuestBook.State _quests = new QuestBook.State();
@@ -1576,6 +1578,29 @@ public class ColdBot
 		return kind;
 	}
 
+	/** @return its rivals' ids on the ladder (BOT-2026-073), a copy, never null, rewritten by each rank pass */
+	public long[] getStatusRivals()
+	{
+		return _statusRivals.clone();
+	}
+
+	/** @return how many of its rivals run above it - the pressure it feels */
+	public int getStatusRivalsAhead()
+	{
+		return _statusRivalsAhead;
+	}
+
+	/**
+	 * Writes the rank pass's rivals.
+	 * @param rivals the rivals' ids, at most three
+	 * @param ahead how many of them run above the bot
+	 */
+	public void setStatusRivals(long[] rivals, int ahead)
+	{
+		_statusRivals = (rivals == null) ? new long[0] : rivals.clone();
+		_statusRivalsAhead = Math.max(0, ahead);
+	}
+
 	/** Holds the PKs a quest took off a hot bot, for the live character to lose (the row is read back from it at the next capture); not saved. */
 	public synchronized void holdPkRelief(int removed)
 	{
@@ -2641,7 +2666,7 @@ public class ColdBot
 		}
 		if (_statusRank > 0) // BOT-2026-071: the rank pass has run; the bot knows its place in the race - and its lane (BOT-2026-072)
 		{
-			extra.append(",\"status\":{\"score\":").append(String.format(Locale.US, "%.4f", _statusScore)).append(",\"rank\":").append(_statusRank).append(",\"delta\":").append(_statusDelta).append("},\"archetype\":\"").append(getStatusArchetype().name()).append('"');
+			extra.append(",\"status\":{\"score\":").append(String.format(Locale.US, "%.4f", _statusScore)).append(",\"rank\":").append(_statusRank).append(",\"delta\":").append(_statusDelta).append(",\"rivals\":").append(java.util.Arrays.toString(_statusRivals).replace(" ", "")).append(",\"ahead\":").append(_statusRivalsAhead).append("},\"archetype\":\"").append(getStatusArchetype().name()).append('"');
 		}
 		final String spareText = _spares.isEmpty() ? "" : _spares.encode(_items.held()); // only the spares it holds are saved; the list itself is not trimmed here (FPC-484)
 		final String spares = spareText.isEmpty() ? "" : (",\"spares\":\"" + spareText + "\"");

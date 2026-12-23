@@ -1466,7 +1466,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		final BotTraits sociable = new BotTraits(100, 1, 1, 1, 1); // a warlord lane: the base share, as before the archetype hook
 		for (long id = 1L; id <= 1000L; id++)
 		{
-			final boolean g = Enchanting.gambler(id, sociable);
+			final boolean g = Enchanting.gambler(id, sociable, 0);
 			gamblers += g ? 1 : 0;
 			calm = ((calm < 0L) && !g) ? id : calm;
 			bold = ((bold < 0L) && g) ? id : bold;

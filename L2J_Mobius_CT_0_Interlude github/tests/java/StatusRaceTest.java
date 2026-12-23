@@ -137,6 +137,30 @@ public class StatusRaceTest
 		check("Tycoon".equals(crowns.get(1L)) == false, "titles: a Champion never wears Tycoon");
 		check(crowns.containsKey(2L) == false, "titles: the lost top is simply absent from the map");
 
+		// rivals: the nearest ladder positions, above first, at most three, felt at once (BOT-2026-073)
+		final List<Entry> ladderWorld = new ArrayList<>();
+		ladderWorld.add(crowned(1, 40, 10L, 400_000L, 0)); // adena ladder: 1 < 2 < 3 < 4 < 5
+		ladderWorld.add(crowned(2, 41, 10L, 500_000L, 0));
+		ladderWorld.add(crowned(3, 42, 10L, 600_000L, 0));
+		ladderWorld.add(crowned(4, 43, 10L, 700_000L, 0));
+		ladderWorld.add(crowned(5, 44, 10L, 800_000L, 0));
+		StatusRace.compute(ladderWorld);
+		final List<Entry> rankedLadder = new ArrayList<>(ladderWorld);
+		rankedLadder.sort(java.util.Comparator.comparingInt(e -> e.rank));
+		final StatusRace.Rivals topRivals = StatusRace.rivalsOf(rankedLadder, rankedLadder.get(0).id);
+		check((topRivals.ids.length == 3) && (topRivals.ahead == 0), "the leader is pressed by nobody: three below, none above");
+		final StatusRace.Rivals midRivals = StatusRace.rivalsOf(rankedLadder, rankedLadder.get(2).id);
+		check((midRivals.ids.length == 3) && (midRivals.ahead == 2), "the middle bot tracks its three nearest, two above it");
+		check(midRivals.ids[0] == rankedLadder.get(1).id, "the nearest rival above comes first");
+		final StatusRace.Rivals bottomRivals = StatusRace.rivalsOf(rankedLadder, rankedLadder.get(rankedLadder.size() - 1).id);
+		check((bottomRivals.ids.length == 3) && (bottomRivals.ahead == 3), "the last bot's three nearest all run above it: full pressure");
+		final StatusRace.Rivals missingRivals = StatusRace.rivalsOf(rankedLadder, 999L);
+		check((missingRivals.ids.length == 0) && (missingRivals.ahead == 0), "a bot outside the ladder has no rivals");
+		final List<Entry> alone = new ArrayList<>();
+		alone.add(crowned(7, 40, 10L, 100_000L, 0));
+		StatusRace.compute(alone);
+		check(StatusRace.rivalsOf(alone, 7L).ids.length == 0, "a lone bot has nobody to race");
+
 		// zero guards: a broke world crowns no Tycoon, a peaceful one no Dreadful
 		final List<Entry> broke = new ArrayList<>();
 		broke.add(crowned(10, 30, 0L, 0L, 0));

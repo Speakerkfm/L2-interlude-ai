@@ -49,6 +49,13 @@ public final class Enchanting
 	/** MANUAL: a tycoon risks its weapon twice over - its greed burns money on enchant (BOT-2026-072). */
 	private static final double TYCOON_GAMBLER_SHARE = 0.12;
 
+	/** MANUAL: each rival running above adds this much to the gamble share (BOT-2026-073: pressure converts to risk). */
+	private static final double RIVAL_GAMBLE_STEP = 0.04;
+
+	/** MANUAL: the caps - a pressed bot still gambles at most this often. */
+	private static final double TYCOON_GAMBLE_CAP = 0.20;
+	private static final double GAMBLER_CAP = 0.17;
+
 	/** An enchant scroll: the grade it works on (1 D to 5 S), weapon or armor (armor scrolls do jewelry too), blessed or not. */
 	public record Scroll(int itemId, int grade, boolean weapon, boolean blessed)
 	{
@@ -117,13 +124,16 @@ public final class Enchanting
 
 	/**
 	 * @return whether a bot is one that risks its weapon past the safe level (a stable roll from its id):
-	 *         a tycoon does it twice as often - burning money on enchant is the tycoon's way up (BOT-2026-072)
+	 *         a tycoon does it twice as often - burning money on enchant is the tycoon's way up
+	 *         (BOT-2026-072) - and a rival running above presses it further (BOT-2026-073)
 	 * @param botId the bot's stable row id
 	 * @param traits its personality, never null
+	 * @param rivalsAhead how many of its ladder rivals run above it right now
 	 */
-	public static boolean gambler(long botId, BotTraits traits)
+	public static boolean gambler(long botId, BotTraits traits, int rivalsAhead)
 	{
-		final double share = (StatusArchetype.of(botId, traits) == StatusArchetype.TYCOON) ? TYCOON_GAMBLER_SHARE : GAMBLER_SHARE;
+		final boolean tycoon = StatusArchetype.of(botId, traits) == StatusArchetype.TYCOON;
+		final double share = Math.min(tycoon ? TYCOON_GAMBLE_CAP : GAMBLER_CAP, (tycoon ? TYCOON_GAMBLER_SHARE : GAMBLER_SHARE) + (RIVAL_GAMBLE_STEP * Math.max(0, rivalsAhead)));
 		long h = (botId ^ 0x3C6EF372FE94F82BL) * 0x9E3779B97F4A7C15L;
 		h ^= (h >>> 29);
 		return ((h >>> 11) / (double) (1L << 53)) < share;

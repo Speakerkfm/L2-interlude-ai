@@ -21,6 +21,29 @@ public final class StatusRace
 	/** The six components, equal weight; a missing one counts as the bottom rank. */
 	public static final int COMPONENTS = 6;
 
+	/** One bot's rivals (BOT-2026-073): the nearest ladder positions, and how many run above it. */
+	public static final class Rivals
+	{
+		/** The rivals' ids, nearest ladder positions first, at most {@link #RIVALS_MAX}. */
+		public final long[] ids;
+		/** How many of them run above the bot - the pressure it feels. */
+		public final int ahead;
+
+		/**
+		 * Creates the rivals.
+		 * @param ids the rivals' ids (copied, never stored as given)
+		 * @param ahead how many of them run above the bot
+		 */
+		public Rivals(long[] ids, int ahead)
+		{
+			this.ids = (ids == null) ? new long[0] : ids.clone();
+			this.ahead = Math.max(0, ahead);
+		}
+	}
+
+	/** How many rivals a bot tracks (BOT-2026-073). */
+	public static final int RIVALS_MAX = 3;
+
 	/** One bot's raw inputs; compute() fills score and rank. */
 	public static final class Entry
 	{
@@ -91,6 +114,63 @@ public final class StatusRace
 		}
 		ladderRanks(entries, scores);
 		return gini(scores);
+	}
+
+	/**
+	 * BOT-2026-073: a bot's rivals are the nearest positions on the ladder it already knows - one
+	 * to three of them, the ones just above first, then the ones just below. Nothing is stored:
+	 * the rivals move with the ladder every pass, so a bot that was passed feels it at once.
+	 * @param entries the population in ladder order (rank ascending, as a sort by the compute()
+	 *            ranks gives it - positions are list indices here, not rank fields)
+	 * @param id the bot whose rivals are wanted
+	 * @return its rivals (empty when the bot or the ladder is not there)
+	 */
+	public static Rivals rivalsOf(List<Entry> entries, long id)
+	{
+		final int n = entries.size();
+		final int mine = ladderIndexOf(entries, id);
+		if ((mine < 0) || (n < 2))
+		{
+			return new Rivals(new long[0], 0);
+		}
+		final long[] ids = new long[RIVALS_MAX];
+		int picked = 0;
+		int ahead = 0;
+		for (int step = 1; step <= RIVALS_MAX; step++)
+		{
+			final int above = mine - step;
+			if ((picked < RIVALS_MAX) && (above >= 0))
+			{
+				ids[picked] = entries.get(above).id;
+				picked++;
+				ahead++;
+			}
+			final int below = mine + step;
+			if ((picked < RIVALS_MAX) && (below < n))
+			{
+				ids[picked] = entries.get(below).id;
+				picked++;
+			}
+		}
+		return new Rivals(java.util.Arrays.copyOf(ids, picked), ahead);
+	}
+
+	/**
+	 * Where a bot sits in the ladder-ordered list.
+	 * @param entries the population in ladder order
+	 * @param id the bot's id
+	 * @return its index, -1 when it is not there
+	 */
+	private static int ladderIndexOf(List<Entry> entries, long id)
+	{
+		for (int i = 0; i < entries.size(); i++)
+		{
+			if (entries.get(i).id == id)
+			{
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	/**

@@ -86,22 +86,40 @@ public class StatusArchetypeTest
 		final BotTraits calm = new BotTraits(100, 10, 10, 10, 1);
 		int gambles = 0;
 		int calmGambles = 0;
+		int pressedGambles = 0;
 		final int rolls = 100_000;
 		for (long id = 5_000_000L; id < (5_000_000L + rolls); id++)
 		{
-			if (Enchanting.gambler(id, greedy2))
+			if (Enchanting.gambler(id, greedy2, 0))
 			{
 				gambles++;
 			}
-			if (Enchanting.gambler(id, calm))
+			if (Enchanting.gambler(id, calm, 0))
 			{
 				calmGambles++;
+			}
+			if (Enchanting.gambler(id, calm, 3))
+			{
+				pressedGambles++;
 			}
 		}
 		final double tycoonShare = gambles / (double) rolls;
 		check((tycoonShare > 0.10) && (tycoonShare < 0.14), "tycoons gamble at ~12%, got " + tycoonShare);
 		final double calmShare = calmGambles / (double) rolls;
 		check((calmShare > 0.03) && (calmShare < 0.07), "the calm keep the flat ~5%, got " + calmShare);
+		final double pressedShare = pressedGambles / (double) rolls;
+		check((pressedShare > 0.14) && (pressedShare < 0.20), "three rivals above press the calm to ~17%, got " + pressedShare);
+		check(pressedShare > calmShare, "pressure raises the gamble, never lowers it");
+		int capped = 0;
+		for (long id = 6_000_000L; id < (6_000_000L + rolls); id++)
+		{
+			if (Enchanting.gambler(id, calm, 99))
+			{
+				capped++;
+			}
+		}
+		final double cappedShare = capped / (double) rolls;
+		check((cappedShare > 0.14) && (cappedShare < 0.20), "the cap keeps the pressed share at ~17% however deep, got " + cappedShare);
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
