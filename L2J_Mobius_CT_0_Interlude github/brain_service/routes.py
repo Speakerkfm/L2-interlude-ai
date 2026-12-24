@@ -385,7 +385,7 @@ def chat():
                 reply = contracts.finalize_reply(mode, providers.call_llm(system, list(hist) + [{"role": "user", "content": prompt}], 60, temperature))
                 if reply:
                     hist.append({"role": "assistant", "content": reply})
-        else:  # TRADE or AMBIENT
+        elif mode in ("TRADE", "AMBIENT"):  # NARRATIVE и другие новые моды не должны проваливаться сюда
             speaker = request.headers.get("X-Speaker", "")
             overheard = f"{speaker}: {message}" if speaker else message
             with contracts._log_lock:
