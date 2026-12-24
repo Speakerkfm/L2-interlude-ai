@@ -88,6 +88,9 @@ def create_app(state, store):
 
 	@app.get('/api/ladder')
 	def ladder(grade: str = Query(None), sort: str = Query('score')):
+		# «Общий» — вся лестница без грейд-фильтра (мир как он есть)
+		if grade == 'all':
+			grade = None
 		snap, _ = state.snapshot()
 		dash, _ = state.dashboard()
 		if not snap:

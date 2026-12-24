@@ -6,10 +6,10 @@ const U = require('../src/util.js');
 const V = require('../src/views.js');
 
 assert.strictEqual(U.esc('<b x="1">&\''), '&lt;b x=&quot;1&quot;&gt;&amp;&#39;');
-assert.strictEqual(U.fmtNum(2531000), '2.5 млн');
-assert.strictEqual(U.fmtNum(2000000), '2 млн');
-assert.strictEqual(U.fmtNum(1500), '1.5 тыс');
-assert.strictEqual(U.fmtNum(1000), '1 тыс');
+assert.strictEqual(U.fmtNum(2531000), '2 531 000');
+assert.strictEqual(U.fmtNum(2000000), '2 000 000');
+assert.strictEqual(U.fmtNum(1500), '1 500');
+assert.strictEqual(U.fmtNum(1000), '1 000');
 assert.strictEqual(U.fmtNum(42), '42');
 assert.strictEqual(U.fmtNum(null), '—');
 assert.strictEqual(U.fmtScore(0.8747), '0.87');
@@ -76,7 +76,7 @@ const stable = V.stable({ cards: [
 	{ id: 2, left: true },
 ] }, { login: 'fan', balance: 1000 });
 assert.ok(stable.includes('href="#/dossier/1"') && stable.includes('Ветеран') && stable.includes('покинул мир'));
-assert.ok(stable.includes('fan') && stable.includes('1 тыс'));
+assert.ok(stable.includes('fan') && stable.includes('1 000'));
 
 const authLogin = V.auth('login');
 assert.ok(authLogin.includes('Вход') && authLogin.includes('authLogin'));

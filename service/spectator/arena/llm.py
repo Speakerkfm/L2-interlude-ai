@@ -10,7 +10,7 @@ import time
 import urllib.error
 import urllib.request
 
-WINDOW_SECONDS = 6 * 3600  # окно «дня»: факты за 6 часов (каденция карт владельца)
+WINDOW_SECONDS = 3600  # окно «дня»: факты за час, свежий выпуск каждый час (желание владельца)
 CACHE_STALE_AFTER = WINDOW_SECONDS  # кэш живёт до конца окна
 _BACKOFF = (2.0, 8.0)  # экспоненциальный бэкофф, максимум две попытки
 

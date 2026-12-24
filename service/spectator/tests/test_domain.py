@@ -32,6 +32,19 @@ def test_ladder_filter_and_sort(snapshot, dashboard):
 	assert adena == sorted(adena, reverse=True)
 
 
+def test_ladder_all_is_world_places(snapshot, dashboard):
+	"""«Общий» (grade=None): место = позиция в мире, уникальная по всей лестнице."""
+	all_rows = ladder.build_ladder(snapshot['bots'], dashboard['botStatus'], grade=None)
+	assert all_rows['n'] == 80
+	assert [r['place'] for r in all_rows['rows']] == list(range(1, 81))
+
+
+def test_ladder_grade_places_consecutive(snapshot, dashboard):
+	"""Грейд-режим: места подряд внутри своей весовой категории."""
+	b = ladder.build_ladder(snapshot['bots'], dashboard['botStatus'], grade='B')
+	assert [r['place'] for r in b['rows']] == list(range(1, b['n'] + 1))
+
+
 def test_dossier_sections(snapshot, dashboard, fake_conn, golden):
 	bot = next(b for b in snapshot['bots'] if b['id'] in {int(k) for k in golden['chars']})
 	char = db_reader.fetch_char(fake_conn, bot['id'])

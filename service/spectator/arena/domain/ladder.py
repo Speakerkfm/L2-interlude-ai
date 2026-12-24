@@ -36,11 +36,16 @@ def build_ladder(bots, status_map, grade=None, sort='score'):
 		})
 	key = sort if sort in SORTS else 'score'
 	rows.sort(key=lambda r: (-(r.get(key) or 0), r.get('id') or 0))
-	place_in_grade = {}
-	for row in rows:
-		g = row['grade'] or '-'
-		place_in_grade[g] = place_in_grade.get(g, 0) + 1
-		row['place'] = place_in_grade[g]
+	if grade is None:
+		# «Общий»: место = позиция в мире
+		for i, row in enumerate(rows, 1):
+			row['place'] = i
+	else:
+		place_in_grade = {}
+		for row in rows:
+			g = row['grade'] or '-'
+			place_in_grade[g] = place_in_grade.get(g, 0) + 1
+			row['place'] = place_in_grade[g]
 	return {
 		'n': len(rows),
 		'sort': key,

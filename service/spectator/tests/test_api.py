@@ -95,6 +95,14 @@ def test_ladder_bad_sort_falls_back(client):
 	assert body['sort'] == 'score'
 
 
+def test_ladder_all_grade_is_world(client):
+	"""/api/ladder?grade=all: вся лестница, места = позиции в мире, уникальны."""
+	body = client.get('/api/ladder', params={'grade': 'all'}).json()
+	assert body['n'] >= 50, 'общая лестница покрывает весь корпус'
+	places = [x['place'] for x in body['rows']]
+	assert places == list(range(1, body['n'] + 1))
+
+
 def test_bot_dossier_404(client):
 	assert client.get('/api/bots/99999').status_code == 404
 

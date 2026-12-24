@@ -42,10 +42,13 @@
 	function viewLadder(data, grade, ui) {
 		ui = ui || {};
 		var counts = data.grades || {};
-		var tabs = ['S', 'A', 'B', 'C', 'D'].map(function (g) {
-			return '<button class="chip' + (grade === g ? ' on' : '') + '" data-grade="' + g + '">' +
-				g + ' <i>' + (counts[g] || 0) + '</i></button>';
-		}).join('');
+		var total = Object.keys(counts).reduce(function (acc, k) { return acc + (counts[k] || 0); }, 0);
+		var tabs = ['<button class="chip' + (grade === 'all' ? ' on' : '') + '" data-grade="all">' +
+			'Общий <i>' + total + '</i></button>'].concat(
+			['S', 'A', 'B', 'C', 'D'].map(function (g) {
+				return '<button class="chip' + (grade === g ? ' on' : '') + '" data-grade="' + g + '">' +
+					g + ' <i>' + (counts[g] || 0) + '</i></button>';
+			})).join('');
 		var sorts = [
 			['place', 'место'], ['score', 'рейтинг'], ['level', 'уровень'],
 			['adena', 'богатство'], ['delta', 'рост за сутки']
@@ -53,7 +56,7 @@
 			return '<button class="chip' + (ui.sort === s[0] ? ' on' : '') + '" data-sort="' + s[0] + '">' + s[1] + '</button>';
 		}).join('');
 		return '<div class="grade-tabs">' + tabs + '</div>' +
-			'<p class="grade-note">Грейд — весовая категория по уровню: бот 45-го дерётся за первое место в грейде C, даже если в мире он четырёхсотый.</p>' +
+			'<p class="grade-note">Грейд — весовая категория по уровню: бот 45-го дерётся за первое место в грейде C, даже если в мире он четырёхсотый. «Общий» — вся лестница сразу.</p>' +
 			'<div class="toolbar">' +
 			'<span class="kicker">сортировка:</span>' + sorts +
 			'<div class="grow"></div>' +
@@ -79,7 +82,9 @@
 				'<td class="muted">' + U.esc(r.zone || '') + '</td></tr>';
 		}).join('');
 		var shown = (data.rows || []).length;
-		var total = counts[grade] || shown;
+		var total = grade === 'all'
+			? Object.keys(counts).reduce(function (acc, k) { return acc + (counts[k] || 0); }, 0)
+			: (counts[grade] || shown);
 		return '<table class="ladder"><thead><tr><th style="width:64px">#</th><th>Имя</th><th class="num">Рейтинг</th>' +
 			'<th class="num">Рост</th><th class="num">Уровень</th><th class="num">Богатство</th><th>Где сейчас</th></tr></thead>' +
 			'<tbody>' + (rows || '<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">В этом грейде пока никого</td></tr>') + '</tbody></table>' +
@@ -165,8 +170,7 @@
 		var members = (c.members || []).map(function (m) {
 			return '<div class="mrow"><span class="mn">' + U.botLink(m.bot, m.name) + '</span>' +
 				'<span class="mr">ур. ' + (m.level || '?') +
-				(m.role && m.role !== 'member' ? ' · ' + U.esc(roleRu(m.role)) : '') +
-				(m.mood != null ? ' · ' + U.esc(m.moodWhy || '') : '') + '</span></div>';
+				(m.role && m.role !== 'member' ? ' · ' + U.esc(roleRu(m.role)) : '') + '</span></div>';
 		}).join('') || '<p class="muted">Состав скрыт.</p>';
 		var goals = (c.goals || []).map(function (g) { return '<li>' + U.esc(g.text) +
 			(g.waits ? ' <span class="muted">' + U.esc(g.waits) + '</span>' : '') + '</li>'; }).join('');
@@ -220,9 +224,23 @@
 		var head = '<section class="card"><h3>' + cardName(card.cadence) +
 			' <span class="muted">закроется <time data-closes="' + card.closes_at + '">' +
 			U.esc(fmtHM(close)) + '</time></span></h3>';
-		if (card.status !== 'open') {
+		if (card.status === 'submitted') {
 			var resolveAt = new Date(card.closes_at + 10 * 60 * 1000);
+			var marked = (card.questions || []).map(function (q) {
+				var opts = (q.options || []).map(function (opt, oi) {
+					return '<li class="' + (oi === q.chosen ? 'picked' : (q.chosen == null ? 'skip' : '')) + '">' +
+						U.esc(opt) + (oi === q.chosen ? ' — ваш ответ' : '') + '</li>';
+				}).join('');
+				return '<div class="q"><p>' + U.esc(q.text) + ' <span class="odds">кэф ×' + q.odds + '</span></p>' +
+					'<ul class="picked-opts">' + (opts || '<li class="skip">без ответа</li>') + '</ul></div>';
+			}).join('');
 			return head + '<p class="muted">Ответы приняты. Зачёт около <b>' + U.esc(fmtHM(resolveAt)) +
+				'</b> — по журналам мира, без ручной правки.</p>' +
+				'<details class="submitted"><summary>посмотреть ваши ответы</summary>' + marked + '</details></section>';
+		}
+		if (card.status !== 'open') {
+			var resolveAt2 = new Date(card.closes_at + 10 * 60 * 1000);
+			return head + '<p class="muted">Окно закрыто. Зачёт около <b>' + U.esc(fmtHM(resolveAt2)) +
 				'</b> — по журналам мира, без ручной правки.</p></section>';
 		}
 		var qs = (card.questions || []).map(function (q, i) {
@@ -284,8 +302,7 @@
 				'<div>' + U.gradeBadge(c.grade) + U.crownBadge(c.title) + ' <span class="muted">ур. ' + (c.level || '?') + '</span></div>' +
 				(c.dream ? '<div class="fav-dream">Мечта: ' + U.esc(c.dream) + '</div>' : '') +
 				'<div class="fav-day muted" data-day="' + c.id + '">Собираем события…</div>' +
-				'<div class="fav-foot"><a class="btn" href="#/dossier/' + c.id + '">личное дело</a>' +
-				'<button class="mini" data-unfav="' + c.id + '">убрать из любимцев</button></div></div>';
+				'<div class="fav-foot"><button class="mini" data-unfav="' + c.id + '">убрать из любимцев</button></div></div>';
 		}).join('') || '<section class="card soon"><p class="muted">Любимцев пока нет. Открой личное дело бота и нажми «в любимцы».</p></section>';
 		var head = me ? '<div class="stable-me">' + U.avatar(me.login) + '<b>' + U.esc(me.login) + '</b>' +
 			'<span class="muted">кошелёк ' + U.fmtNum(me.balance) + ' монет</span></div>' : '';

@@ -10,9 +10,7 @@
 
 	function fmtNum(n) {
 		if (n == null) return '—';
-		if (n >= 1000000) return (n / 1000000).toFixed(n % 1000000 === 0 ? 0 : 1) + ' млн';
-		if (n >= 1000) return (n / 1000).toFixed(n % 1000 === 0 ? 0 : 1) + ' тыс';
-		return String(n);
+		return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 	}
 
 	function fmtScore(s) {
