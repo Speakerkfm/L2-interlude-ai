@@ -343,12 +343,20 @@
 		var tick = function () {
 			var els = document.querySelectorAll('[data-closes]');
 			if (!els.length) { clearInterval(timerCards); timerCards = null; return; }
+			var anyDue = false;
 			[].forEach.call(els, function (el) {
 				var left = Number(el.dataset.closes) - Date.now();
-				if (left <= 0) { el.textContent = 'считаем…'; return; }
+				if (left <= 0) { el.textContent = 'считаем…'; anyDue = true; return; }
 				var m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
 				el.textContent = m + ' мин ' + ('0' + s).slice(-2) + ' с';
 			});
+			// окно закрылось: сами приносим вердикт и новую карту, не дожидаясь F5.
+			// не перерисовываем под руками: если юзер уже отметил ответы — ждём.
+			var midAnswer = document.querySelectorAll('form[data-card] input[type=radio]:checked').length > 0;
+			if (anyDue && !midAnswer && !tick._refetching) {
+				tick._refetching = true;
+				setTimeout(function () { tick._refetching = false; renderCards(); }, 4000);
+			}
 		};
 		tick();
 		timerCards = setInterval(tick, 1000);
