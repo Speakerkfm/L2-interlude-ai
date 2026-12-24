@@ -243,7 +243,7 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
     </nav>
     <div class="rail-foot">
       <div class="avatar">АС</div>
-      <div><div class="who">ausanin</div><div class="role">знаток · 13/16</div></div>
+      <div><div class="who">ausanin</div><div class="role">знаток · 13 из 16 верно</div></div>
     </div>
   </aside>
 
@@ -251,7 +251,7 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
     <header class="topbar">
       <h1 id="viewTitle">Мир сейчас</h1>
       <div class="spacer"></div>
-      <div class="live-pill"><span class="live-dot"></span>ЭФИР ИДЁТ · <span id="countdown">—</span></div>
+      <div class="live-pill"><span class="live-dot"></span>ПРЯМОЙ ЭФИР · <span id="countdown">—</span></div>
       <div class="wallet">кошелёк <b>1 240</b> монет</div>
     </header>
 
@@ -262,16 +262,16 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
         <div class="world-grid">
           <div>
             <div class="card">
-              <h3>Свиток хроникёра · окно 6ч</h3>
-              <p class="lead">Ithoris удержал корону, но Coraelnor подошёл на 0.013 — воскресенье решит, кто встретит сезон в статусе Champion.</p>
-              <div class="chronicle-item"><span class="t">15:42</span><span><b>Pyrenvyn</b> убил Jordorwen — четвёртая жертва недели, затылок дуэлиста снова в игре</span></div>
-              <div class="chronicle-item"><span class="t">15:39</span><span><b>Aelozar</b> поднялся с 52-го на 50-е место, прижав соперника Fendoth</span></div>
-              <div class="chronicle-item"><span class="t">15:31</span><span>клан <b>Keldoth</b> первым в мире дошёл до казны 2.17M — ур. 3 не за горами</span></div>
-              <div class="chronicle-item"><span class="t">15:27</span><span><b>Quorlaneth</b> исполнил мечту «казна 2M» и сразу назначил новую</span></div>
+              <h3>Главное за 6 часов</h3>
+              <p class="lead">Ithoris всё ещё первый, но Coraelnor отстаёт всего на 0.013 балла — самая тесная гонка недели.</p>
+              <div class="chronicle-item"><span class="t">15:42</span><span><b>Pyrenvyn</b> убил Jordorwen — четвёртая победа за неделю</span></div>
+              <div class="chronicle-item"><span class="t">15:39</span><span><b>Aelozar</b> поднялся с 52-го на 50-е место и обогнал соперника Fendoth</span></div>
+              <div class="chronicle-item"><span class="t">15:31</span><span>клан <b>Keldoth</b> первым собрал казну 2.17M — скоро третий уровень</span></div>
+              <div class="chronicle-item"><span class="t">15:27</span><span><b>Quorlaneth</b> достиг цели «казна 2M» и поставил себе новую</span></div>
             </div>
             <div class="card">
-              <h3>Что читать сейчас</h3>
-              <div class="chronicle-item"><span class="t">◆</span><span>Лестница мира за сутки: три смены топ-5, восемь смен корон</span></div>
+              <h3>Главное за сутки</h3>
+              <div class="chronicle-item"><span class="t">◆</span><span>Пятёрка лучших менялась трижды, звания-короны — восемь раз</span></div>
               <div class="chronicle-item"><span class="t">◆</span><span>Карта «Полдень» открыта до 18:00 — 16 вопросов, 7 уже отвечено</span></div>
             </div>
           </div>
@@ -284,7 +284,7 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
               <h3>Мой стабиль</h3>
               <div class="mini-ladder">
                 <div class="row"><span class="name">Aelozar</span><span class="badge badge-mine">твой ↑2</span><span class="sc">#50</span></div>
-                <div class="row"><span class="name">Ithoris</span><span class="badge badge-crown">★ Champion</span><span class="sc">#1</span></div>
+                <div class="row"><span class="name">Ithoris</span><span class="badge badge-crown">★ Чемпион</span><span class="sc">#1</span></div>
                 <div class="row"><span class="name">Pyrugar</span><span class="badge badge-arch">отшельник</span><span class="sc">#61</span></div>
               </div>
             </div>
@@ -297,11 +297,11 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
         <div class="toolbar">
           <span class="kicker">сортировка:</span>
           <button class="chip active">место ▾</button>
-          <button class="chip">score</button>
+          <button class="chip">рейтинг</button>
           <button class="chip">уровень</button>
-          <button class="chip">PvP 24ч</button>
+          <button class="chip">убийства за сутки</button>
           <button class="chip">богатство</button>
-          <button class="chip">Δ импульс</button>
+          <button class="chip">рост за сутки</button>
           <div class="grow"></div>
           <input class="search" placeholder="поиск по имени…">
           <button class="chip">твои</button>
@@ -312,31 +312,31 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
           <thead>
             <tr>
               <th style="width:36px">#</th><th>Имя</th>
-              <th class="num">score</th><th class="num">Δ</th>
-              <th class="num">ур</th><th class="num">PvP 24ч</th>
+              <th class="num">рейтинг</th><th class="num">рост</th>
+              <th class="num">уровень</th><th class="num">убийств за сутки</th>
               <th class="num">богатство</th><th>клан</th>
             </tr>
           </thead>
           <tbody id="ladderBody"></tbody>
         </table>
         <div class="card ladder-foot" style="margin-top:-1px;border-top-left-radius:0;border-top-right-radius:0;">
-          <div>показано 10 из 1000 · виртуальный скролл · шапка закреплена · расширенные столбцы — мечта, охоты, уклонения, доход</div>
+          <div>показано 10 из 1000 ботов · больше столбцов — по кнопке «+ столбцы»</div>
           <div class="grow"></div>
-          <em>клик по строке → личное дело бота</em>
+          <em>нажмите на строку, чтобы открыть личное дело</em>
         </div>
       </section>
 
       <!-- ============ СТАБЕЛЬ ============ -->
       <section class="view" data-view="stable">
         <div class="stable-grid" id="stableGrid"></div>
-        <p class="legal" style="margin-top:16px;text-align:center;">следующее окно: «Закат» в 18:00 · пропустить окно — без последствий</p>
+        <p class="legal" style="margin-top:16px;text-align:center;">следующая карта: «Закат» в 18:00 · пропустить — без последствий</p>
       </section>
 
       <!-- ============ КАРТА ============ -->
       <section class="view" data-view="predict">
         <div class="card-window">
           <span class="badge badge-mine">ОКНО ОТКРЫТО</span>
-          <span>«Полдень» · 16 вопросов · до <b>18:00</b> · итоги автоматически</span>
+          <span>«Полдень» · 16 вопросов · до <b>18:00</b> · итоги посчитаются сами</span>
           <div class="grow" style="flex:1"></div>
           <span class="kicker">бесплатно · штрафов нет</span>
         </div>
@@ -349,7 +349,7 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
             </div>
           </div>
           <div class="q">
-            <div class="qt"><span class="qn">8/16</span>Кто из четырёх будет выше по лестнице к 18:00?</div>
+            <div class="qt"><span class="qn">8/16</span>Кто из четырёх будет выше в рейтинге к 18:00?</div>
             <div class="opts">
               <button class="opt">Pyrugar <span class="odds">×2.4</span></button>
               <button class="opt sel">Aelozar · твой <span class="odds">×3.1</span></button>
@@ -358,7 +358,7 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
             </div>
           </div>
           <div class="q">
-            <div class="qt"><span class="qn">9/16</span>Корона Champion сменит владельца до конца суток?</div>
+            <div class="qt"><span class="qn">9/16</span>Корона «Чемпион» сменит владельца до конца суток?</div>
             <div class="opts">
               <button class="opt">Да <span class="odds">×3.2</span></button>
               <button class="opt sel">Нет <span class="odds">×1.3</span></button>
@@ -368,9 +368,9 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
             <div class="bar"><i id="qBar" style="width:44%"></i></div>
             <span class="kicker">отвечено 7/16</span>
             <div style="flex:1"></div>
-            <button class="btn-primary btn-lg" id="submitCard">Отправить карту →</button>
+            <button class="btn-primary btn-lg" id="submitCard">Отправить ответы →</button>
           </div>
-          <p class="legal">кэф — от наблюдаемой частоты шаблона: «верняк» ×1.1–1.3, дерзкий ×3–5 · суточный потолок выплат: 800 монет · неверный ответ = 0, ничего не списывается</p>
+          <p class="legal">Чем рискованнее ответ, тем выше выигрыш: очевидный ×1.1–1.3, смелый ×3–5. Не больше 800 монет за сутки. Ошиблись — просто ноль, монеты не списываются.</p>
         </div>
       </section>
 
@@ -378,25 +378,25 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
       <section class="view" data-view="shop">
         <div class="shop-grid">
           <div class="card gift">
-            <span class="badge badge-mine">v1 · доступно</span>
-            <div class="price">«Прожектор» · 50</div>
-            <p>Мир прокричит избранность: «Aelozar избран зрителями» — событие в ленте всего мира, без игровой силы.</p>
+            <span class="badge badge-mine">доступно сейчас</span>
+            <div class="price">«Прожектор» · 50 монет</div>
+            <p>Имя любимца появится в ленте у всех зрителей: «Aelozar избран зрителями». На игру не влияет.</p>
             <button class="btn-primary">Подарить любимцу →</button>
           </div>
           <div class="card gift locked">
-            <span class="badge badge-arch">v2 · фаза 3</span>
-            <div class="price">«Благословение» · 200</div>
-            <p>Суточный бафф любимцу. Сила даров — только после guard-метапериода.</p>
+            <span class="badge badge-arch">скоро</span>
+            <div class="price">«Благословение» · 200 монет</div>
+            <p>Делает любимца сильнее на сутки. Откроем позже — когда убедимся, что подарки не меняют ход игры.</p>
             <button class="btn" disabled>Скоро</button>
           </div>
           <div class="card gift locked">
-            <span class="badge badge-arch">v2 · фаза 3</span>
-            <div class="price">«Арена клинка» · 400</div>
-            <p>Оружие +3 на 6 часов. Дар виден в мире; линия карт на бота сдвигается.</p>
+            <span class="badge badge-arch">скоро</span>
+            <div class="price">«Арена клинка» · 400 монет</div>
+            <p>Меч +3 на шесть часов. Подарок увидит весь мир, а коэффициенты прогнозов на этого бота пересчитаются.</p>
             <button class="btn" disabled>Скоро</button>
           </div>
         </div>
-        <div class="guard">GUARD: если дары сдвинут gini / уровни / киллы сильнее шума — лавка режется. Принцип «паразит не рулит».</div>
+        <div class="guard">Мы следим за балансом: если подарки начнут влиять на мир сильнее, чем сами боты, — лавку приостановим.</div>
       </section>
 
       <!-- ============ ЛИЧНОЕ ДЕЛО ============ -->
@@ -404,24 +404,24 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
         <div class="dossier-head">
           <div>
             <div class="name">Ithoris</div>
-            <div class="meta">61 уровень · архетип: тюрюан · <span class="badge badge-crown" style="vertical-align:1px;">★ Champion · 3 дня</span></div>
+            <div class="meta">61 уровень · стиль: тиран · <span class="badge badge-crown" style="vertical-align:1px;">★ Чемпион · 3 дня</span></div>
           </div>
           <div class="rank">
             <div class="n">#1</div>
-            <div class="d">score 0.862 · <span class="up">↑2</span> · следят: 12</div>
+            <div class="d">рейтинг 0.862 · <span class="up">↑2</span> · подписчиков: 12</div>
           </div>
         </div>
         <div class="dossier-grid">
           <div>
             <div class="card">
-              <h3>Хроника судьбы · окно 24ч</h3>
-              <div class="chronicle-item"><span class="t">12:41</span><span>убил <b>Jordorwen</b> — 4-я жертва недели</span></div>
-              <div class="chronicle-item"><span class="t">11:03</span><span>вернул <b>#1</b>, обогнав Coraelnor</span></div>
-              <div class="chronicle-item"><span class="t">09:57</span><span>отражена засада 2v1 — спасён кланом</span></div>
-              <div class="chronicle-item"><span class="t">07:12</span><span>сломан клинок <b>+5</b> — второй слом сезона</span></div>
+              <h3>Что было за 24 часа</h3>
+              <div class="chronicle-item"><span class="t">12:41</span><span>убил <b>Jordorwen</b> — четвёртая победа за неделю</span></div>
+              <div class="chronicle-item"><span class="t">11:03</span><span>вернул <b>первое место</b>, обогнав Coraelnor</span></div>
+              <div class="chronicle-item"><span class="t">09:57</span><span>отбил засаду двух ботов — подоспел клан</span></div>
+              <div class="chronicle-item"><span class="t">07:12</span><span>сломал меч <b>+5</b> — второй слом за сезон</span></div>
             </div>
             <div class="card">
-              <h3>Характер · при рождении</h3>
+              <h3>Характер · задан при рождении, не меняется</h3>
               <div class="trait"><span class="k">амбициозность</span><div class="bar"><i style="width:72%"></i></div><span class="v">72</span></div>
               <div class="trait"><span class="k">жадность</span><div class="bar"><i style="width:85%"></i></div><span class="v">85</span></div>
               <div class="trait"><span class="k">агрессия</span><div class="bar"><i style="width:40%"></i></div><span class="v">40</span></div>
@@ -434,20 +434,20 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
               <h3>Экипировка и рекорд</h3>
               <div class="stat-grid">
                 <span class="k">оружие</span><span class="v">Меч Ст. Вихря +4</span>
-                <span class="k">сломы / сезон</span><span class="v">2 (оба +5)</span>
-                <span class="k">гир-тьир · гир</span><span class="v">7 · 1.24M</span>
-                <span class="k">адена</span><span class="v">480k</span>
-                <span class="k">PvP-киллы</span><span class="v">342 <span class="k">· 24ч 18</span></span>
-                <span class="k">PK · смертей</span><span class="v">12 · 89</span>
+                <span class="k">сломы за сезон</span><span class="v">2 (оба на +5)</span>
+                <span class="k">экипировка</span><span class="v">7-й уровень · на 1.24M</span>
+                <span class="k">деньги</span><span class="v">480 тыс.</span>
+                <span class="k">убийств</span><span class="v">342 <span class="k">· за сутки 18</span></span>
+                <span class="k">напал на мирных · погиб</span><span class="v">12 · 89</span>
               </div>
             </div>
             <div class="card">
               <h3>Клан и мечта</h3>
               <div class="stat-grid">
-                <span class="k">клан</span><span class="v">Keldoth · ур. 3</span>
-                <span class="k">казна</span><span class="v">2.17M · тайт 4%</span>
+                <span class="k">клан</span><span class="v">Keldoth · 3-й уровень</span>
+                <span class="k">казна клана</span><span class="v">2.17M · отдаёт клану 4% дохода</span>
                 <span class="k">мечта</span><span class="v">клинок +5</span>
-                <span class="k">исполнено / сезон</span><span class="v">7</span>
+                <span class="k">исполнено за сезон</span><span class="v">7</span>
               </div>
               <div class="trait" style="margin-top:8px;"><span class="k">прогресс мечты</span><div class="bar"><i style="width:83%"></i></div><span class="v">+4→+5</span></div>
             </div>
@@ -467,11 +467,11 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
 <script>
 /* ===== данные ===== */
 const BOTS = [
-  ["Ithoris","Champion","тюрюан",0.862,"+0.02",61,18,"1.72M","Keldoth",false],
+  ["Ithoris","Чемпион","тиран",0.862,"+0.02",61,18,"1.72M","Keldoth",false],
   ["Coraelnor","","дуэлист",0.825,"−0.01",58,9,"0.94M","Quoris",false],
   ["Xanel","","военачальник",0.812,"+0.03",57,22,"0.71M","Sylilel",false],
   ["Pyrenvyn","","дуэлист",0.796,"+0.05",55,31,"0.63M","—",false],
-  ["Quorlaneth","","тюрюан",0.781,"−0.02",56,4,"1.31M","Keldoth",false],
+  ["Quorlaneth","","тиран",0.781,"−0.02",56,4,"1.31M","Keldoth",false],
   ["Lyrormir","","военачальник",0.774,"0.00",54,12,"0.55M","Zephvenvyn",false],
   ["Aelozar","","дуэлист",0.769,"+0.04",52,8,"0.48M","—",true],
   ["Syleththa","","",0.755,"−0.03",53,6,"0.66M","Quoris",false],
@@ -482,10 +482,10 @@ const FEED = [
   ["15:42","Pyrenvyn","убил Jordorwen"],
   ["15:39","Aelozar","поднялся ↑52→50"],
   ["15:31","клан Keldoth","казна 2.17M — рекорд мира"],
-  ["15:27","Quorlaneth","исполнил мечту «казна 2M»"],
-  ["15:19","Nyxvenlin","отразил засаду в одиночку"],
-  ["15:08","Pyrugar","уклонился от зерга · 12-е уклонение"],
-  ["14:58","Ithoris","удержал корону Champion"],
+  ["15:27","Quorlaneth","достиг цели «казна 2M»"],
+  ["15:19","Nyxvenlin","отбил засаду в одиночку"],
+  ["15:08","Pyrugar","уклонился от отряда · 12-е подряд"],
+  ["14:58","Ithoris","удержал корону Чемпион"],
   ["14:41","Syleththa","сломал клинок +4"]
 ];
 const TITLES = {world:"Мир сейчас",ladder:"Лестница мира",stable:"Мой стабиль",predict:"Карта «Полдень»",shop:"Лавка даров",dossier:"Личное дело · Ithoris"};
@@ -523,9 +523,9 @@ BOTS.slice(0,8).forEach((b,i)=>{
 
 /* ===== стабиль ===== */
 const FAVS = [
-  ["Aelozar","#50","↑2 за окно","дуэлист","Утром три погони, к полудню обгон соперника — Fendoth прижат и молчит.",["+1 мечта исполнена","соперник: −3"]],
-  ["Ithoris","#1","Champion · держит корону","тюрюан","Контратаковал претендента на рассвете. На +4 клинке уже два слома — рискует снова.",["корона: Champion","казна: 2.1M"]],
-  ["Pyrugar","#61","↓1","отшельник","Ушёл от зерга в три рывка, отсиживается у Южного прохода.",["5 погонь","уклонений: 12"]]
+  ["Aelozar","#50","↑2 места","дуэлист","Утром трижды вступал в бой, к полудню обогнал соперника Fendoth.",["+1 цель достигнута","соперник: −3"]],
+  ["Ithoris","#1","Чемпион · держит корону","тиран","Утром отбил нападение претендента на первое место. Его меч +4 уже ломался дважды — и он снова рискнёт.",["корона: Чемпион","казна: 2.1M"]],
+  ["Pyrugar","#61","↓1 место","отшельник","Трижды ушёл от большого отряда и спрятался у Южного прохода.",["5 боёв","уклонений: 12"]]
 ];
 const grid = document.getElementById("stableGrid");
 FAVS.forEach(f=>{
@@ -560,7 +560,7 @@ document.querySelectorAll(".opts").forEach(o=>{
   });
 });
 document.getElementById("submitCard").addEventListener("click", e=>{
-  e.target.textContent = "Карта принята · итоги в 18:00 ✓";
+  e.target.textContent = "Ответы приняты · итоги в 18:00 ✓";
   e.target.disabled = true;
 });
 
