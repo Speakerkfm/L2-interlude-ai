@@ -41,7 +41,7 @@
 	}
 
 	var ITEMS = null; // {id: [имя, индекс на листе]} — грузится из /assets/items.json
-	var ICON = { size: 32, cols: 64 };
+	var ICON = { size: 37, cols: 64 }; // 32px тайл +15% (владелец: мелко)
 
 	function setItems(map) { ITEMS = map; }
 
@@ -51,7 +51,8 @@
 		var name = meta ? meta[0] : '';
 		var idx = meta ? meta[1] : -1;
 		var pos = idx >= 0 ? ' style="background-position:' + -(idx % ICON.cols) * ICON.size + 'px ' +
-			'-' + Math.floor(idx / ICON.cols) * ICON.size + 'px"' : '';
+			'-' + Math.floor(idx / ICON.cols) * ICON.size + 'px;background-size:' +
+			ICON.cols * ICON.size + 'px auto"' : '';
 		var label = idx >= 0 ? name : itemIdShort(item);
 		return '<span class="slot' + (idx >= 0 ? ' icon' : ' empty') + '"' + pos +
 			' title="' + esc(itemName(item, name)) + '">' +

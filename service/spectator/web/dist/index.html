@@ -145,11 +145,13 @@ td.empty { text-align: center; }
 .slot.icon {
 	background-image: url('/assets/item-icons.webp');
 	background-repeat: no-repeat; background-origin: content-box;
-	padding: 8px; image-rendering: pixelated; overflow: hidden;
+	padding: 5.5px; overflow: hidden;
 }
 .slot.icon em { display: none; }
 .slot.empty { opacity: .35; }
-.slot i.ench { position: absolute; top: 2px; left: 5px; font-style: normal; font: 700 10px inherit; color: var(--accent); z-index: 1; }
+.slot i.ench { position: absolute; top: 3px; left: 4px; font-style: normal;
+	font: 700 10px inherit; color: #fff; background: rgba(17, 24, 39, .72);
+	padding: 0 4px; border-radius: 3px; z-index: 1; }
 .slot em { font-style: normal; color: var(--ink-3); font: 600 11px inherit; }
 .bot-link, .clan-link { color: inherit; text-decoration: none; border-bottom: 1px dashed var(--ink-3); }
 .bot-link:hover, .clan-link:hover { color: var(--accent); border-color: var(--accent); }
@@ -222,7 +224,7 @@ td.empty { text-align: center; }
 	}
 
 	var ITEMS = null; // {id: [имя, индекс на листе]} — грузится из /assets/items.json
-	var ICON = { size: 32, cols: 64 };
+	var ICON = { size: 37, cols: 64 }; // 32px тайл +15% (владелец: мелко)
 
 	function setItems(map) { ITEMS = map; }
 
@@ -232,7 +234,8 @@ td.empty { text-align: center; }
 		var name = meta ? meta[0] : '';
 		var idx = meta ? meta[1] : -1;
 		var pos = idx >= 0 ? ' style="background-position:' + -(idx % ICON.cols) * ICON.size + 'px ' +
-			'-' + Math.floor(idx / ICON.cols) * ICON.size + 'px"' : '';
+			'-' + Math.floor(idx / ICON.cols) * ICON.size + 'px;background-size:' +
+			ICON.cols * ICON.size + 'px auto"' : '';
 		var label = idx >= 0 ? name : itemIdShort(item);
 		return '<span class="slot' + (idx >= 0 ? ' icon' : ' empty') + '"' + pos +
 			' title="' + esc(itemName(item, name)) + '">' +

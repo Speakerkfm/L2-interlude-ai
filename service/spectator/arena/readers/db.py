@@ -4,6 +4,7 @@
 (docs/spectator-testing.md §2), не юнит-тестом против живой MySQL.
 """
 
+import sys
 import time
 
 
@@ -40,6 +41,9 @@ def fetch_char(conn, bot_id):
 				'WHERE l.id=%s', (bot_id,))
 			row = cur.fetchone()
 	except Exception:
+		import traceback
+		print('fetch_char(%s) failed:' % bot_id, file=sys.stderr)
+		traceback.print_exc()
 		return None
 	if not row:
 		return None
