@@ -29,6 +29,17 @@ const slot = U.slotHtml({ itemId: 12345, enchant: 4, count: 1, loc: 'PAPERDOLL' 
 assert.ok(slot.includes('+4') && slot.includes('2345'));
 assert.ok(U.slotHtml(null).includes('empty'));
 
+/* иконки: известный предмет -> атлас и имя, неизвестный -> короткий id */
+U.setItems({ '10': ['Dagger', 1833] }); // 1833 = 64*28 + 41 -> col 41, row 28
+const withIcon = U.slotHtml({ itemId: 10, enchant: 0, count: 1, loc: 'PAPERDOLL' });
+assert.ok(withIcon.includes('slot icon') && withIcon.includes('Dagger'));
+assert.ok(withIcon.includes('background-position:-1312px -896px'), 'позиция тайла: ' + withIcon);
+assert.ok(U.slotHtml({ itemId: 999999, count: 1, loc: 'INVENTORY', enchant: 0 }).includes('slot empty'));
+
+/* кросслинки */
+assert.ok(U.botLink(7, 'Ael').includes('href="#/dossier/7"'));
+assert.ok(U.botLink(null, 'Ael').startsWith('Ael'));
+
 const bar = U.traitBar('ambition', 120);  // кламп к 100
 assert.ok(bar.includes('width:100%') && bar.includes('>100<'));
 
@@ -49,5 +60,11 @@ assert.ok(d.includes('WARLORD') && d.includes('Мечта') && d.includes('3') &
 
 const clans = V.clans({ rows: [{ name: 'K', level: 2, leader: 'L', size: 10, tithe: 5, treasury: 1000000, goals: [{ text: 'reach clan level 3' }] }] });
 assert.ok(clans.includes('Казна') && clans.includes('reach clan level 3'));
+const clanRow = V.clans({ rows: [{ name: 'K', level: 2, leader: 'L', leaderBot: 9, size: 10, tithe: 5, treasury: 1000000, goals: [] }] });
+assert.ok(clanRow.includes('data-clan="K"') && clanRow.includes('href="#/dossier/9"'));
+
+const clanCard = V.clan({ rows: [{ name: 'K', level: 2, leader: 'L', leaderBot: 9, size: 10, tithe: 5, treasury: 1000000, ambition: 3, goals: [{ text: 'reach clan level 3', waits: 'waits SP' }], members: [{ bot: 3, name: 'M', level: 40, role: 'officer', mood: 40, moodWhy: 'few friends' }], log: [{ at: 1, text: 'New goal' }] }] }, 'K');
+assert.ok(clanCard.includes('href="#/dossier/9"') && clanCard.includes('офицер') && clanCard.includes('New goal'));
+assert.ok(V.clan({ rows: [] }, 'Nope').includes('не найден'));
 
 console.log('spectator ui test: OK');

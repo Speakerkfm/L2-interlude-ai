@@ -18,7 +18,7 @@
 		var parts = hash.split('/');
 		stopTimers();
 		currentRoute = { view: parts[0] || 'world', arg: parts[1] || null };
-		var active = currentRoute.view === 'dossier' ? 'ladder' : currentRoute.view;
+		var active = { dossier: 'ladder', clan: 'clans' }[currentRoute.view] || currentRoute.view;
 		[].forEach.call(navEl.querySelectorAll('button'), function (b) {
 			b.classList.toggle('on', b.dataset.view === active);
 		});
@@ -26,6 +26,7 @@
 		else if (currentRoute.view === 'ladder') renderLadder(currentRoute.arg || 'B');
 		else if (currentRoute.view === 'dossier') renderDossier(currentRoute.arg);
 		else if (currentRoute.view === 'clans') renderClans();
+		else if (currentRoute.view === 'clan') renderClan(currentRoute.arg);
 		else if (currentRoute.view === 'soon') renderSoon(currentRoute.arg);
 	}
 
@@ -80,6 +81,16 @@
 		main.innerHTML = '<p class="muted">Читаем кланы…</p>';
 		api('/api/clans').then(function (data) {
 			main.innerHTML = V.clans(data);
+			[].forEach.call(main.querySelectorAll('.clan-row'), function (r) {
+				r.onclick = function () { go('#/clan/' + encodeURIComponent(r.dataset.clan)); };
+			});
+		}).catch(err);
+	}
+
+	function renderClan(name) {
+		main.innerHTML = '<p class="muted">Открываем клан…</p>';
+		api('/api/clans').then(function (data) {
+			main.innerHTML = V.clan(data, decodeURIComponent(name || ''));
 		}).catch(err);
 	}
 
@@ -116,6 +127,7 @@
 	document.addEventListener('DOMContentLoaded', function () {
 		main = document.getElementById('main');
 		navEl = document.querySelector('nav');
+		api('/assets/items.json').then(function (m) { U.setItems(m); }).catch(function () {});
 		[].forEach.call(navEl.querySelectorAll('button'), function (b) {
 			b.onclick = function () { go(b.dataset.go); };
 		});

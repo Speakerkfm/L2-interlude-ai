@@ -40,18 +40,30 @@
 		return ' <span class="badge crown">' + esc(title) + '</span>';
 	}
 
+	var ITEMS = null; // {id: [имя, индекс на листе]} — грузится из /assets/items.json
+	var ICON = { size: 32, cols: 64 };
+
+	function setItems(map) { ITEMS = map; }
+
 	function slotHtml(item) {
 		if (!item) return '<span class="slot empty"></span>';
-		var ench = item.enchant > 0 ? '+' + item.enchant : '';
-		return '<span class="slot" title="' + esc(itemName(item)) + '">' +
-			(ench ? '<i class="ench">' + ench + '</i>' : '') +
-			'<em>' + esc(itemIdShort(item)) + '</em></span>';
+		var meta = ITEMS && ITEMS[String(item.itemId)];
+		var name = meta ? meta[0] : '';
+		var idx = meta ? meta[1] : -1;
+		var pos = idx >= 0 ? ' style="background-position:' + -(idx % ICON.cols) * ICON.size + 'px ' +
+			'-' + Math.floor(idx / ICON.cols) * ICON.size + 'px"' : '';
+		var label = idx >= 0 ? name : itemIdShort(item);
+		return '<span class="slot' + (idx >= 0 ? ' icon' : ' empty') + '"' + pos +
+			' title="' + esc(itemName(item, name)) + '">' +
+			(item.enchant > 0 ? '<i class="ench">+' + item.enchant + '</i>' : '') +
+			'<em>' + esc(label) + '</em></span>';
 	}
 
-	function itemName(item) {
+	function itemName(item, known) {
 		var parts = [];
 		if (item.enchant > 0) parts.push('+' + item.enchant);
-		parts.push(item.itemId, '×' + (item.count || 1));
+		parts.push(known || item.itemId);
+		if ((item.count || 1) > 1) parts.push('×' + item.count);
 		parts.push(item.loc === 'PAPERDOLL' ? 'надето' : 'в сумке');
 		return parts.join(' ');
 	}
@@ -59,6 +71,11 @@
 	function itemIdShort(item) {
 		var id = String(item.itemId || '');
 		return id.length > 4 ? id.slice(-4) : id;
+	}
+
+	function botLink(id, name) {
+		if (!id || !name) return esc(name || '—');
+		return '<a class="bot-link" href="#/dossier/' + id + '">' + esc(name) + '</a>';
 	}
 
 	function traitBar(name, val) {
@@ -71,7 +88,7 @@
 	var api = {
 		esc: esc, fmtNum: fmtNum, fmtScore: fmtScore, fmtDelta: fmtDelta,
 		deltaCls: deltaCls, gradeBadge: gradeBadge, crownBadge: crownBadge,
-		slotHtml: slotHtml, traitBar: traitBar,
+		slotHtml: slotHtml, traitBar: traitBar, setItems: setItems, botLink: botLink,
 	};
 
 	if (typeof module !== 'undefined' && module.exports) {

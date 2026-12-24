@@ -5,6 +5,7 @@ import os
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from ..domain.dossier import build_dossier
 from ..domain.ladder import build_ladder
@@ -18,6 +19,10 @@ _WEB_DIST = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
 def create_app(state):
 	app = FastAPI(title='Arena spectator', docs_url=None, redoc_url=None)
 
+	_assets = os.path.join(os.path.dirname(_WEB_DIST), '..', 'assets')
+	if os.path.isdir(_assets):
+		app.mount('/assets', StaticFiles(directory=_assets), name='assets')
+
 	@app.get('/')
 	def index():
 		if os.path.isfile(_WEB_DIST):
@@ -29,14 +34,20 @@ def create_app(state):
 	@app.get('/api/world')
 	def world():
 		dash, age = state.dashboard()
+		snap, _ = state.snapshot()
 		if not dash:
 			raise HTTPException(503, 'dashboard source blind')
+		name_to_id = {b.get('name'): b.get('id') for b in (snap or {}).get('bots', [])}
+		race = dict(dash.get('statusRace') or {})
+		for t in race.get('top', []):
+			if 'id' not in t:
+				t['id'] = name_to_id.get(t.get('name'))
 		return {
 			'stamp': dash.get('stamp'),
 			'pvp24': dash.get('pvpKills24'),
 			'pk24': dash.get('pkKills24'),
 			'crowns': dash.get('crowns', []),
-			'statusRace': dash.get('statusRace'),
+			'statusRace': race,
 			'bootEvents': dash.get('bootEvents'),
 			'worldHealth': dash.get('worldHealth'),
 			'clansHealth': dash.get('clansHealth'),
