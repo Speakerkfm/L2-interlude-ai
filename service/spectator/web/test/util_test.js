@@ -20,6 +20,13 @@ assert.strictEqual(U.dreamRu(null), null);
 const ln = U.linkNames('Сбудется ли мечта Rhadoth в этом окне?', { Rhadoth: 5 });
 assert.ok(ln.indexOf('href="#/dossier/5"') > 0 && ln.indexOf('>Rhadoth</a>') > 0);
 assert.strictEqual(U.linkNames('имён нет', null), 'имён нет');
+assert.strictEqual(U.itemRu('Earring of Strength'), 'Серьга силы');
+assert.strictEqual(U.itemRu('Mithril Banded Gaiters'), 'Мифриловые Наборные Набедренники');
+assert.strictEqual(U.itemRu('Shadow Item: Pa\'agrian Sword'), 'Теневой предмет: Меч pa\'agrian');
+assert.strictEqual(U.itemRu('Plated Leather'), 'Пластинчатая Кожа');
+assert.strictEqual(U.itemRu('Leather Tunic'), 'Кожаная Туника');
+assert.strictEqual(U.itemRu('Blessed Spiritshot: C-Grade'), 'Благословенный Заряд Души грейда C');
+assert.strictEqual(U.itemRu('Hoplon'), 'Hoplon'); // имя собственное — как есть
 assert.strictEqual(U.fmtScore(0.8747), '0.87');
 assert.strictEqual(U.fmtDelta(3), '↑3');
 assert.strictEqual(U.fmtDelta(-2), '↓2');

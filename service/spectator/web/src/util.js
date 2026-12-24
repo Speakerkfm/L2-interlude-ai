@@ -65,7 +65,7 @@
 	function itemName(item, known) {
 		var parts = [];
 		if (item.enchant > 0) parts.push('+' + item.enchant);
-		parts.push(known || item.itemId);
+		parts.push(known ? itemRu(known) : item.itemId);
 		if ((item.count || 1) > 1) parts.push('×' + item.count);
 		parts.push(item.loc === 'PAPERDOLL' ? 'надето' : 'в сумке');
 		return parts.join(' ');
@@ -79,6 +79,89 @@
 	function botLink(id, name) {
 		if (!id || !name) return esc(name || '—');
 		return '<a class="bot-link" href="#/dossier/' + id + '">' + esc(name) + '</a>';
+	}
+
+	/* Локализация предметов (SP-R5): словарь топовых токенов живых досье.
+	   Существительное + род; прилагательное согласуется; родительный («of X»
+	   и пред-позиция) идёт после существительного. Неизвестные слова — имена
+	   собственные, остаются как есть. */
+	var RU_NOUN = {
+		earring: ['Серьга', 'f'], ring: ['Кольцо', 'n'], necklace: ['Ожерелье', 'n'],
+		helmet: ['Шлем', 'm'], boots: ['Сапоги', 'p'], gauntlets: ['Рукавицы', 'p'],
+		gaiters: ['Набедренники', 'p'], breastplate: ['Кираса', 'f'], tunic: ['Туника', 'f'],
+		stockings: ['Чулки', 'p'], gloves: ['Перчатки', 'p'], shoes: ['Ботинки', 'p'],
+		shirt: ['Рубашка', 'f'], mail: ['Кольчуга', 'f'], plate: ['Латы', 'p'],
+		sword: ['Меч', 'm'], staff: ['Посох', 'm'], dagger: ['Кинжал', 'm'],
+		bow: ['Лук', 'm'], shield: ['Щит', 'm'], potion: ['Зелье', 'n'],
+		scroll: ['Свиток', 'm'], fragment: ['Осколок', 'm'], rod: ['Удочка', 'f'],
+		bracer: ['Нарукавник', 'm'], key: ['Ключ', 'm'], arrow: ['Стрела', 'f'],
+		pants: ['Штаны', 'p'], collar: ['Ошейник', 'm'], cap: ['Шапка', 'f'],
+		food: ['Корм', 'm'], soulshot: ['Заряд Души', 'm'], leather: ['Кожа', 'f'],
+		varnish: ['Лак', 'm'], coal: ['Уголь', 'm'], bone: ['Кость', 'f'],
+		crystal: ['Кристалл', 'm'], hood: ['Капюшон', 'm'], dragonflute: ['Флейта', 'f'],
+		spiritshot: ['Заряд Души', 'm'], ticket: ['Билет', 'm'], proof: ['Свидетельство', 'n'],
+		spice: ['Приправа', 'f'], chime: ['Бубенец', 'm'], ocarina: ['Окарина', 'f'],
+		circlet: ['Венец', 'm'], stem: ['Стебель', 'm'], ore: ['Руда', 'f'],
+		rags: ['Лоскут', 'p'], rag: ['Лоскут', 'm'], thread: ['Нить', 'f'],
+		hammer: ['Молот', 'm'], blade: ['Клинок', 'm'], scale: ['Чешуя', 'f'],
+		oil: ['Масло', 'n'], panpipe: ['Свирель', 'f'], robe: ['Мантия', 'f'],
+		charcoal: ['Уголь', 'm'], hemp: ['Волокно', 'm'], skin: ['Шкура', 'f']
+	};
+	var RU_ADJ = {
+		bronze: 'Бронзов', mithril: 'Мифрилов', leather: 'Кожан', elven: 'Эльфийск',
+		coral: 'Кораллов', blue: 'Син', banded: 'Наборн', enchanted: 'Зачарованн',
+		inferno: 'Инфернов', fine: 'Отличн', steel: 'Стальн', silver: 'Серебрян',
+		deluxe: 'Роскошн', plated: 'Пластинчат', cursed: 'Проклят', chain: 'Кольчат',
+		blessed: 'Благословенн', iron: 'Железн', premium: 'Премиальн', shiny: 'Блестящ',
+		braided: 'Плетён', berserker: 'Берсерк', shining: 'Сияющ'
+	};
+	var RU_END = { m: 'ый', f: 'ая', n: 'ое', p: 'ые' };
+	var RU_OF = {
+		strength: 'силы', anguish: 'муки', knowledge: 'знания', power: 'мощи',
+		healing: 'лечения', escape: 'возврата', darkness: 'тьмы', dimension: 'измерения',
+		dimensional: 'измерения', thief: 'вора', wolf: 'волка', wind: 'ветра',
+		'c-grade': 'грейда C', 'b-grade': 'грейда B', 'd-grade': 'грейда D',
+		'squire\'s': 'оруженосца', hatchling: 'дракончика', catching: 'ловли',
+		fish: 'рыбы', race: 'гонок', monster: 'монстров', spirit: 'духа',
+		'sage\'s': 'мудреца', seal: 'печати', animal: 'животного'
+	};
+	var RU_PHRASE = {
+		'adena': 'Адена', 'lesser healing potion': 'Малое зелье лечения',
+		'shadow item': 'Теневой предмет', 'soulshot': 'Заряд Души',
+		'scroll of escape': 'Свиток возврата', 'dimensional fragment': 'Мерный осколок',
+		'monster race ticket - single': 'Билет на гонку монстров',
+		'food for hatchling': 'Корм для дракончика'
+	};
+
+	function itemRu(name) {
+		if (!name) return name;
+		var lower = String(name).toLowerCase();
+		var phrase = RU_PHRASE[lower];
+		if (phrase) return phrase;
+		if (lower.indexOf('shadow item:') === 0)
+		{
+			return 'Теневой предмет: ' + itemRu(String(name).slice('Shadow Item:'.length));
+		}
+		var tokens = lower.replace(/[:]/g, ' ').split(/\s+/).filter(Boolean);
+		var gens = [], adjs = [], noun = null;
+		var hasPure = tokens.some(function (tk) {
+			var t = tk.replace(/[^a-z'-]/g, '');
+			return t && RU_NOUN[t] && !RU_ADJ[t];
+		});
+		for (var i = 0; i < tokens.length; i++) {
+			var t = tokens[i].replace(/[^a-z'-]/g, '');
+			if (!t) continue;
+			if (t === 'of' || t === 'item' || t === 'grade' || t === 'for' || t === 'a') continue;
+			// «leather» — и материал, и прилагательное: материал, если чистого существительного нет
+			if (RU_NOUN[t] && (!RU_ADJ[t] || !hasPure)) { noun = RU_NOUN[t]; continue; }
+			if (RU_OF[t]) { gens.push(RU_OF[t]); continue; }
+			if (RU_ADJ[t]) { adjs.push(RU_ADJ[t]); continue; }
+			gens.push(t); // неизвестное — как уточнение после (имя собственное)
+		}
+		if (!noun) return name; // без словарного существительного — как есть
+		var out = adjs.map(function (stem) { return stem + RU_END[noun[1]]; });
+		out.push(noun[0]);
+		return out.concat(gens).join(' ');
 	}
 
 	/* Расшифровка мечты: движковый текст — русский смысл. Мечта без паттерна остаётся как есть. */
@@ -122,7 +205,7 @@
 		deltaCls: deltaCls, gradeBadge: gradeBadge, crownBadge: crownBadge,
 		slotHtml: slotHtml, traitBar: traitBar, setItems: setItems, botLink: botLink,
 		avatar: avatar, titleRu: titleRu, archRu: archRu,
-		dreamRu: dreamRu, linkNames: linkNames
+		dreamRu: dreamRu, linkNames: linkNames, itemRu: itemRu
 	};
 
 	if (typeof module !== 'undefined' && module.exports) {
