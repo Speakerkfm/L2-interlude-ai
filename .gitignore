@@ -25,6 +25,9 @@ __pycache__/
 /out
 /L2J_Mobius_CT_0_Interlude github/dist/game/presence.json*
 /L2J_Mobius_CT_0_Interlude github/dist/game/log/server-center*
+/dist/arena.db
+/dist/arena.db-shm
+/dist/arena.db-wal
 /L2J_Mobius_CT_0_Interlude github/dist/login/log/server-center*
 
 # Dev stand runtime logs (Wi 0.1)
