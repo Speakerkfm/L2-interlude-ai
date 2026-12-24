@@ -226,6 +226,10 @@ ul.goals li:first-of-type { border-top: 0; }
 .dec:first-of-type { border-top: 0; }
 .dec .t { color: var(--ink-3); flex: none; width: 40px; }
 .dec b { font-weight: 600; color: var(--ink); }
+.dec[data-drama] { color: var(--ink); font-weight: 500; }
+.dec[data-drama] .t::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; background: var(--accent); vertical-align: 1px; }
+.dec[data-drama='death'], .dec[data-drama='pk'], .dec[data-drama='revenge'], .dec[data-drama='guards'], .dec[data-drama='died'], .dec[data-drama='broke'] { color: #b42318; }
+.dec[data-drama='death'] .t::before, .dec[data-drama='pk'] .t::before, .dec[data-drama='revenge'] .t::before, .dec[data-drama='guards'] .t::before, .dec[data-drama='died'] .t::before, .dec[data-drama='broke'] .t::before { background: #b42318; }
 
 /* ---------- снаряжение и сумка (атлас иконок) ---------- */
 .slots { display: flex; flex-wrap: wrap; gap: 8px; }

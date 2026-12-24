@@ -13,6 +13,7 @@ from ..domain.dossier import build_dossier
 from ..domain.grades import grade_of as _grade_for_level
 from ..domain.ladder import build_ladder
 from ..events.contract import validate_batch
+from ..events.feed import dossier_feed
 from ..readers import decisions as decisions_reader
 
 _WEB_DIST = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
@@ -115,12 +116,14 @@ def create_app(state, store):
 		items = state.items(char['charId']) if char else None
 		result = build_dossier(bot, status_map.get(str(bot_id)), char, items, clans_map)
 		# Лента досье: события самого бота из журнала решений (не глобальный тикер,
-		# который для одного бота почти всегда пуст) — новизна сверху.
-		rows = decisions_reader.tail_decisions(state.decisions_path, limit=400, subject=bot_id)
+		# который для одного бота почти всегда пуст). Драма (киллы, смерти, PK,
+		# заточка, сломы, боссы, мечты) гарантированно в кадре и сверху — рутина
+		# движка (5-10 строк в минуту) не выталкивает её за кап (урок Draomir).
+		rows = decisions_reader.tail_decisions(state.decisions_path, limit=400, subject=bot_id, deep=True)
 		own_events, rejects = validate_batch(rows, state.boot_id())
 		if rejects:
 			state.note_rejects(len(rejects))
-		result['events'] = own_events[-12:][::-1]
+		result['events'] = dossier_feed(own_events)
 		return result
 
 	@app.get('/api/clans')

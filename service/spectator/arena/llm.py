@@ -26,7 +26,7 @@ def _facts_for_bot(state, bot_id):
 	since_ms = int(time.time() * 1000) - WINDOW_SECONDS * 1000
 	lines = []
 	from .readers import decisions as decisions_reader
-	rows = decisions_reader.tail_decisions(state.decisions_path, since_ms=since_ms, limit=4000)
+	rows = decisions_reader.tail_decisions(state.decisions_path, since_ms=since_ms, limit=4000, deep=True)
 	for row in rows:
 		if str(row.get('id')) != str(bot_id):
 			continue

@@ -85,7 +85,7 @@ class AppState:
 
 	def tail_window(self, opens_at, closes_at):
 		"""Строки журнала решений в [opens_at, closes_at] — правда окна."""
-		rows = decisions_reader.tail_decisions(self.decisions_path, since_ms=opens_at, limit=4000)
+		rows = decisions_reader.tail_decisions(self.decisions_path, since_ms=opens_at, limit=4000, deep=True)
 		return [r for r in rows if r.get('t', 0) <= closes_at]
 
 	def kills_window(self, opens_at, closes_at):

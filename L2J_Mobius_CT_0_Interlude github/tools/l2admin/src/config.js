@@ -956,7 +956,7 @@ const state = {
 "FakePlayerRecommendBack":"True",
 "FakePlayerRecommendBackChance":"100",
 "FakePlayerRecruitEnchantChance":"100",
-"FakePlayerRecruitEnchantMax":"3",
+"FakePlayerRecruitEnchantMax":"8",
 "FakePlayerRecruitEnchantMin":"0",
 "FakePlayerRecruitTownOnly":"False",
 "FakePlayerTownCrowd":"False",

@@ -44,6 +44,37 @@ def test_decisions_subject_filter(fix):
 	assert len(rows) < len(all_rows)
 
 
+def test_deep_window_reaches_beyond_ticker_tail(tmp_path):
+	"""Досье читает глубже тикера: строка бота за пределами 2 МБ хвоста видна.
+
+	Темп живого журнала ~10 МБ/час: мелкое окно = ~13 минут, драма старше
+	недостижима (килл Draomir 24-12). Глубокое окно с subject-префильтром
+	по сырой строке («"id":7,») достаёт её без полного парса 16 МБ."""
+	path = tmp_path / 'deep.jsonl'
+	head = json.dumps({'t': 1, 'sim': 'x', 'id': 7, 'name': 'Deep', 'activity': 'hunting',
+	                   'text': 'Was killed by Head (a bot) (1x): remembers it'})
+	tail = json.dumps({'t': 3, 'sim': 'x', 'id': 7, 'name': 'Deep', 'activity': 'hunting',
+	                   'text': 'Enchanted its Stick to +1'})
+	with open(path, 'w', encoding='utf-8') as fh:
+		fh.write(head + '\n')
+		for i in range(24000):  # ~2.6 МБ рутины чужого бота — глубже тикер-хвоста
+			fh.write(json.dumps({'t': 2, 'sim': 'x', 'id': 8, 'name': 'P', 'activity': 'hunting',
+			                     'text': 'Keeps hunting no.%d' % i}) + '\n')
+		fh.write(tail + '\n')
+	deep = rd.tail_decisions(str(path), subject=7, deep=True)
+	shallow = rd.tail_decisions(str(path), subject=7)
+	assert [r['t'] for r in deep] == [1, 3]  # голова и хвост бота в глубоком окне
+	assert [r['t'] for r in shallow] == [3]  # тикер головы не видит
+
+
+def test_deep_subject_matches_shallow_on_corpus(fix):
+	"""На малом корпусе глубокое окно = мелкому: префильтр не теряет строк."""
+	path = os.path.join(fix, 'LivingPopulation-decisions.jsonl')
+	deep = rd.tail_decisions(path, limit=400, subject=153, deep=True)
+	shallow = rd.tail_decisions(path, limit=400, subject=153)
+	assert deep == shallow
+
+
 def test_stable_reader_tolerates_torn_write(fix, tmp_path, snapshot):
 	"""Обрыв посреди записи не роняет ридер: прежние данные + возраст по mtime."""
 	import shutil

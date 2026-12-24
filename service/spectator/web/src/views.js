@@ -103,7 +103,8 @@
 			['верность клану', tr.loyalty], ['агрессия', tr.aggression], ['жадность', tr.greed]
 		].map(function (t) { return U.traitBar(t[0], t[1]); }).join('');
 		var own = (d.events || []).slice(0, 12).map(function (e) {
-			return '<div class="dec"><span class="t">' + U.esc((e.sim || '').slice(11) || '') + '</span>' +
+			return '<div class="dec"' + (e.drama ? ' data-drama="' + e.drama + '"' : '') + '>' +
+				'<span class="t">' + U.esc((e.sim || '').slice(11) || '') + '</span>' +
 				'<span>' + U.esc(e.text) + '</span></div>';
 		}).join('') || '<p class="muted">Пока тихо — события появятся, как только бот что-нибудь сделает.</p>';
 		var clan = d.clan
