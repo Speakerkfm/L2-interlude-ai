@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Арена — наблюдатель мира</title>
+<style>
+/* Токены и компоненты «Арены» — docs/spectator-design.md (светлый «чистый продукт»). */
+:root {
+	--bg: #fafafa;
+	--surface: #ffffff;
+	--surface-2: #f4f4f5;
+	--line: #e7e7ea;
+	--line-strong: #d4d4d8;
+	--ink: #18181b;
+	--ink-2: #52525b;
+	--ink-3: #a1a1aa;
+	--accent: #4f46e5;
+	--accent-soft: #eef2ff;
+	--success: #15803d;
+	--danger: #b91c1c;
+	--warn: #b45309;
+	--warn-soft: #fef3c7;
+	--r-s: 6px;
+	--r-m: 10px;
+}
+
+* { box-sizing: border-box; }
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--ink);
+	font: 14px/1.45 -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+}
+
+header.top {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding: 12px 20px;
+	background: var(--surface);
+	border-bottom: 1px solid var(--line);
+	position: sticky;
+	top: 0;
+	z-index: 5;
+}
+header.top h1 { font-size: 16px; margin: 0; letter-spacing: .2px; }
+nav { display: flex; gap: 4px; margin-left: auto; }
+nav button {
+	border: 0; background: transparent; padding: 7px 12px; border-radius: var(--r-s);
+	color: var(--ink-2); font: 600 13px inherit; cursor: pointer;
+}
+nav button:hover { background: var(--surface-2); }
+nav button.on { background: var(--accent-soft); color: var(--accent); }
+
+.pulse { width: 10px; height: 10px; border-radius: 50%; }
+.pulse.ok { background: var(--success); box-shadow: 0 0 0 3px rgba(21, 128, 61, .15); }
+.pulse.bad { background: var(--danger); box-shadow: 0 0 0 3px rgba(185, 28, 28, .15); }
+
+#main { max-width: 1080px; margin: 0 auto; padding: 20px; }
+.muted { color: var(--ink-3); }
+.err { color: var(--danger); font-weight: 600; }
+
+.card {
+	background: var(--surface); border: 1px solid var(--line);
+	border-radius: var(--r-m); padding: 16px; margin-bottom: 16px;
+}
+.card h3 { margin: 0 0 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--ink-2); }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.cols > .card { margin-bottom: 0; }
+
+.grid-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); padding: 12px 14px; }
+.stat b { display: block; font-size: 22px; font-weight: 700; }
+.stat span { color: var(--ink-3); font-size: 12px; }
+
+ol.top { margin: 0; padding: 0; list-style: none; }
+ol.top li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+ol.top li:last-child { border-bottom: 0; }
+ol.top b { display: inline-block; width: 22px; color: var(--ink-3); }
+.crown { padding: 6px 0; }
+
+.ticker { max-height: 300px; overflow-y: auto; }
+.tick { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.tick time { color: var(--ink-3); margin-right: 8px; font-variant-numeric: tabular-nums; }
+
+.tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.chip {
+	border: 1px solid var(--line-strong); background: var(--surface); border-radius: 999px;
+	padding: 6px 12px; font: 600 13px inherit; color: var(--ink-2); cursor: pointer;
+}
+.chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.chip i { font-style: normal; color: var(--ink-3); margin-left: 4px; }
+
+table.tbl { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
+.tbl th {
+	text-align: left; font: 600 11px inherit; text-transform: uppercase; letter-spacing: .5px;
+	color: var(--ink-3); background: var(--surface-2); padding: 9px 12px;
+}
+.tbl td { padding: 9px 12px; border-top: 1px solid var(--line); }
+.tbl tbody tr { cursor: pointer; }
+.tbl tbody tr:hover { background: var(--accent-soft); }
+td.num { font-variant-numeric: tabular-nums; }
+td.up { color: var(--success); font-weight: 600; }
+td.down { color: var(--danger); font-weight: 600; }
+td.empty { text-align: center; }
+
+.badge {
+	display: inline-block; padding: 2px 8px; border-radius: 999px;
+	font: 600 11px inherit; background: var(--surface-2); color: var(--ink-2);
+}
+.badge.crown { background: var(--warn-soft); color: var(--warn); }
+.badge.arch { background: var(--accent-soft); color: var(--accent); }
+.badge.hot { background: rgba(185, 28, 28, .08); color: var(--danger); }
+.badge.amber { background: var(--warn-soft); color: var(--warn); }
+
+.grade-badge {
+	display: inline-flex; align-items: center; justify-content: center;
+	width: 22px; height: 22px; border-radius: var(--r-s);
+	font: 700 12px inherit; background: var(--surface-2); color: var(--ink-2);
+}
+.grade-badge.g-b { background: var(--accent-soft); color: var(--accent); }
+.grade-badge.g-a { background: rgba(185, 28, 28, .08); color: var(--danger); }
+.grade-badge.g-s { background: var(--warn-soft); color: var(--warn); }
+
+.dossier-head { display: flex; align-items: center; gap: 10px; margin: 4px 0 16px; }
+.dossier-head h2 { margin: 0; font-size: 22px; }
+.kv { display: flex; justify-content: space-between; gap: 12px; padding: 9px 14px; background: var(--surface); border: 1px solid var(--line); }
+.kv span { color: var(--ink-3); }
+.kv b { font-weight: 600; text-align: right; }
+.cols .kv { border-radius: var(--r-s); }
+
+.trait { display: grid; grid-template-columns: 92px 1fr 28px; align-items: center; gap: 10px; padding: 5px 0; }
+.trait span:first-child { color: var(--ink-2); font-size: 12px; }
+.trait .bar { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
+.trait .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.trait b { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+
+.slots { display: flex; flex-wrap: wrap; gap: 8px; }
+.slot {
+	position: relative; width: 48px; height: 48px; border-radius: var(--r-m);
+	background: var(--surface-2); border: 1px solid var(--line);
+	display: inline-flex; align-items: center; justify-content: center;
+}
+.slot.empty { opacity: .35; }
+.slot i.ench { position: absolute; top: 2px; left: 5px; font-style: normal; font: 700 10px inherit; color: var(--accent); }
+.slot em { font-style: normal; color: var(--ink-3); font: 600 11px inherit; }
+
+.clans { display: grid; gap: 12px; }
+.clan-row { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); padding: 12px 14px; display: grid; gap: 4px; }
+
+.soon { text-align: center; padding: 48px 16px; }
+.soon p { max-width: 420px; margin: 8px auto 0; }
+
+</style>
+</head>
+<body>
+<header class="top">
+	<h1>Арена</h1>
+	<span id="pulse" class="pulse" title="Арена: проверяем здоровье…"></span>
+	<nav>
+		<button data-view="world" data-go="#/world">Мир</button>
+		<button data-view="ladder" data-go="#/ladder/B">Лестница</button>
+		<button data-view="clans" data-go="#/clans">Кланы</button>
+		<button data-view="favorites" data-go="#/soon/favorites">Любимцы</button>
+		<button data-view="cards" data-go="#/soon/cards">Карты</button>
+		<button data-view="shop" data-go="#/soon/shop">Лавка</button>
+	</nav>
+</header>
+<main id="main"><p class="muted">Читаем мир…</p></main>
+<script>
+/* Чистые хелперы UI: работают и в браузере (глобал), и под node (тесты). */
+(function (root) {
+	'use strict';
+
+	function esc(s) {
+		return String(s == null ? '' : s)
+			.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+	}
+
+	function fmtNum(n) {
+		if (n == null) return '—';
+		if (n >= 1000000) return (n / 1000000).toFixed(n % 1000000 === 0 ? 0 : 1) + ' млн';
+		if (n >= 1000) return (n / 1000).toFixed(n % 1000 === 0 ? 0 : 1) + ' тыс';
+		return String(n);
+	}
+
+	function fmtScore(s) {
+		return s == null ? '—' : Number(s).toFixed(2);
+	}
+
+	function fmtDelta(d) {
+		if (d == null || d === 0) return '';
+		return (d > 0 ? '↑' : '↓') + Math.abs(d);
+	}
+
+	function deltaCls(d) {
+		return d > 0 ? 'up' : d < 0 ? 'down' : '';
+	}
+
+	var GRADE_CLS = { S: 'g-s', A: 'g-a', B: 'g-b', C: 'g-c', D: 'g-d' };
+
+	function gradeBadge(g) {
+		if (!g) return '<span class="grade-badge grade-none">—</span>';
+		return '<span class="grade-badge ' + (GRADE_CLS[g] || 'g-c') + '">' + esc(g) + '</span>';
+	}
+
+	function crownBadge(title) {
+		if (!title) return '';
+		return ' <span class="badge crown">' + esc(title) + '</span>';
+	}
+
+	function slotHtml(item) {
+		if (!item) return '<span class="slot empty"></span>';
+		var ench = item.enchant > 0 ? '+' + item.enchant : '';
+		return '<span class="slot" title="' + esc(itemName(item)) + '">' +
+			(ench ? '<i class="ench">' + ench + '</i>' : '') +
+			'<em>' + esc(itemIdShort(item)) + '</em></span>';
+	}
+
+	function itemName(item) {
+		var parts = [];
+		if (item.enchant > 0) parts.push('+' + item.enchant);
+		parts.push(item.itemId, '×' + (item.count || 1));
+		parts.push(item.loc === 'PAPERDOLL' ? 'надето' : 'в сумке');
+		return parts.join(' ');
+	}
+
+	function itemIdShort(item) {
+		var id = String(item.itemId || '');
+		return id.length > 4 ? id.slice(-4) : id;
+	}
+
+	function traitBar(name, val) {
+		var v = Math.max(0, Math.min(100, val || 0));
+		return '<div class="trait"><span>' + esc(name) + '</span>' +
+			'<span class="bar"><i style="width:' + v + '%"></i></span>' +
+			'<b>' + v + '</b></div>';
+	}
+
+	var api = {
+		esc: esc, fmtNum: fmtNum, fmtScore: fmtScore, fmtDelta: fmtDelta,
+		deltaCls: deltaCls, gradeBadge: gradeBadge, crownBadge: crownBadge,
+		slotHtml: slotHtml, traitBar: traitBar,
+	};
+
+	if (typeof module !== 'undefined' && module.exports) {
+		module.exports = api;
+	} else {
+		root.AU = api;
+	}
+})(typeof window !== 'undefined' ? window : globalThis);
+
+
+/* Вьюхи «Арены»: чистые string-билдеры поверх данных API.
+   Порядок конкатенации задаёт build.py: util → views → app. */
+(function (root, U) {
+	'use strict';
+
+	function viewWorld(w, feed) {
+		var boot = w.bootEvents || {};
+		var top = (w.statusRace && w.statusRace.top) || [];
+		var rows = top.slice(0, 10).map(function (t, i) {
+			return '<li><b>' + (i + 1) + '</b> ' + U.esc(t.name) +
+				' <span class="muted">' + U.fmtScore(t.score) + '</span></li>';
+		}).join('');
+		var crowns = (w.crowns || []).map(function (c) {
+			return '<div class="crown"><span class="badge crown">' + U.esc(c.title) + '</span> ' +
+				U.esc(c.name) + ' <span class="muted">' + U.esc(c.note || '') + '</span></div>';
+		}).join('');
+		var ticker = (feed || []).slice(-30).reverse().map(function (e) {
+			return '<div class="tick"><time>' + U.esc((e.sim || '').slice(11) || '') + '</time>' +
+				'<b>' + U.esc(e.subjectName) + '</b> ' + U.esc(e.text) + '</div>';
+		}).join('');
+		return '<section class="grid-hero">' +
+			stat('PvP за 24ч', w.pvp24) + stat('PK за 24ч', w.pk24) +
+			stat('Мечты сбываются/24ч', boot.dreams24) + stat('Куплено свитков/24ч', boot.scrolls24) +
+			'</section>' +
+			'<section class="cols"><div class="card"><h3>Топ статуса</h3><ol class="top">' + rows + '</ol></div>' +
+			'<div class="card"><h3>Короны мира</h3>' + crowns + '</div></div>' +
+			'<section class="card"><h3>Эфир мира</h3><div class="ticker">' + ticker + '</div></section>';
+	}
+
+	function stat(label, val) {
+		return '<div class="stat"><b>' + U.esc(val == null ? '—' : val) + '</b><span>' + U.esc(label) + '</span></div>';
+	}
+
+	function viewLadder(data, grade) {
+		var counts = data.grades || {};
+		var tabs = ['S', 'A', 'B', 'C', 'D'].map(function (g) {
+			return '<button class="chip' + (grade === g ? ' on' : '') + '" data-grade="' + g + '">' +
+				g + ' <i>' + (counts[g] || 0) + '</i></button>';
+		}).join('');
+		var rows = (data.rows || []).map(function (r) {
+			return '<tr data-bot="' + r.id + '">' +
+				'<td class="num">' + (r.place || '') + '</td>' +
+				'<td>' + U.gradeBadge(r.grade) + ' ' + U.esc(r.name) + U.crownBadge(r.title) +
+				(r.hot ? ' <span class="badge hot">в бою</span>' : '') + '</td>' +
+				'<td class="num">' + U.fmtScore(r.score) + '</td>' +
+				'<td class="num ' + U.deltaCls(r.delta) + '">' + U.fmtDelta(r.delta) + '</td>' +
+				'<td class="num">' + (r.level || '') + '</td>' +
+				'<td class="num">' + U.fmtNum(r.adena) + '</td>' +
+				'<td class="muted">' + U.esc(r.zone || '') + '</td></tr>';
+		}).join('');
+		return '<div class="tabs">' + tabs + '</div>' +
+			'<table class="tbl"><thead><tr><th>#</th><th>Боец</th><th>Рейтинг</th><th>Динамика</th>' +
+			'<th>Уровень</th><th>Богатство</th><th>Где сейчас</th></tr></thead>' +
+			'<tbody>' + (rows || '<tr><td colspan="7" class="muted empty">В этом грейде пока никого</td></tr>') + '</tbody></table>';
+	}
+
+	function viewDossier(d) {
+		var id = d.identity || {}, st = d.status || {}, tr = d.traits || {};
+		var paperdoll = (d.gear && d.gear.paperdoll) || [];
+		var inv = d.inventory || [];
+		var slots = paperdoll.map(U.slotHtml).join('') || '<span class="muted">Пусто</span>';
+		var bag = inv.map(U.slotHtml).join('') || '<span class="muted">Пусто</span>';
+		var traits = ['ambition', 'sociability', 'loyalty', 'aggression', 'greed']
+			.map(function (k) { return U.traitBar(k, tr[k]); }).join('');
+		var clan = d.clan ? U.esc(d.clan.name) + ' <span class="muted">ур. ' + d.clan.level +
+			' · казна ' + U.fmtNum(d.clan.treasury) + '</span>' : '—';
+		return '<header class="dossier-head"><h2>' + U.esc(d.name) + '</h2>' +
+			U.gradeBadge(id.grade) + U.crownBadge(st.title) +
+			' <span class="badge arch">' + U.esc(d.archetype || '') + '</span></header>' +
+			'<section class="cols">' +
+			kv('Уровень', id.level + ' · ' + (id.activity || '')) +
+			kv('Место в мире', st.rank != null ? '#' + st.rank + ' ' + U.fmtDelta(st.delta) : '—') +
+			kv('Рейтинг', U.fmtScore(st.score)) +
+			kv('Мечта', d.dream) +
+			kv('Клан', clan) +
+			kv('PvP / PK', (d.combat.pvpKills || 0) + ' / ' + (d.combat.pkKills || 0)) +
+			kv('На счету', U.fmtNum((d.economy || {}).adena)) +
+			kv('Соперники впереди', st.ahead != null ? st.ahead : '—') +
+			'</section>' +
+			'<section class="cols"><div class="card"><h3>Характер</h3>' + traits + '</div>' +
+			'<div class="card"><h3>Снаряжение</h3><div class="slots">' + slots + '</div></div>' +
+			'<div class="card"><h3>Сумка</h3><div class="slots">' + bag + '</div></div></section>';
+	}
+
+	function kv(k, v) {
+		return '<div class="kv"><span>' + U.esc(k) + '</span><b>' + (v == null ? '—' : U.esc(v)) + '</b></div>';
+	}
+
+	function viewClans(data) {
+		var rows = (data.rows || []).map(function (c) {
+			var goals = (c.goals || []).map(function (g) { return U.esc(g.text); }).slice(0, 2).join(' · ');
+			return '<div class="clan-row">' +
+				'<div><b>' + U.esc(c.name) + '</b> <span class="muted">ур. ' + c.level + '</span></div>' +
+				'<div class="muted">Лидер ' + U.esc(c.leader) + ' · ' + c.size + ' ботов · взнос ' +
+				(c.tithe || 0) + '%</div>' +
+				'<div><span class="badge amber">Казна ' + U.fmtNum(c.treasury) + '</span>' +
+				(goals ? ' <span class="muted">' + goals + '</span>' : '') + '</div></div>';
+		}).join('');
+		return '<div class="clans">' + rows + '</div>';
+	}
+
+	function viewSoon(title, note) {
+		return '<section class="card soon"><h3>' + U.esc(title) + '</h3><p class="muted">' +
+			U.esc(note) + '</p></section>';
+	}
+
+	var V = {
+		world: viewWorld, ladder: viewLadder, dossier: viewDossier,
+		clans: viewClans, soon: viewSoon, stat: stat, kv: kv,
+	};
+
+	if (typeof module !== 'undefined' && module.exports) {
+		module.exports = V;
+	} else {
+		root.SVV = V;
+	}
+})(typeof window !== 'undefined' ? window : globalThis,
+	typeof window !== 'undefined' ? (window.AU || {}) : require('./util.js'));
+
+
+/* SPA «Арены»: hash-роутер, поллинг, монтирование вьюх.
+   Данные — только из /api (архитектура §9), никакого состояния на клиенте. */
+(function (U, V) {
+	'use strict';
+
+	var main = null, navEl = null, timerWorld = null, timerFeed = null;
+	var currentRoute = null, feed = [], lastEventT = null;
+
+	function api(path) {
+		return fetch(path).then(function (r) {
+			if (!r.ok) throw new Error(r.status);
+			return r.json();
+		});
+	}
+
+	function route() {
+		var hash = (location.hash || '#/world').slice(2);
+		var parts = hash.split('/');
+		stopTimers();
+		currentRoute = { view: parts[0] || 'world', arg: parts[1] || null };
+		var active = currentRoute.view === 'dossier' ? 'ladder' : currentRoute.view;
+		[].forEach.call(navEl.querySelectorAll('button'), function (b) {
+			b.classList.toggle('on', b.dataset.view === active);
+		});
+		if (currentRoute.view === 'world') renderWorld(true);
+		else if (currentRoute.view === 'ladder') renderLadder(currentRoute.arg || 'B');
+		else if (currentRoute.view === 'dossier') renderDossier(currentRoute.arg);
+		else if (currentRoute.view === 'clans') renderClans();
+		else if (currentRoute.view === 'soon') renderSoon(currentRoute.arg);
+	}
+
+	function stopTimers() {
+		if (timerWorld) { clearInterval(timerWorld); timerWorld = null; }
+		if (timerFeed) { clearInterval(timerFeed); timerFeed = null; }
+	}
+
+	function renderWorld(withFeed) {
+		main.innerHTML = '<p class="muted">Читаем мир…</p>';
+		api('/api/world').then(function (w) {
+			main.innerHTML = V.world(w, feed);
+			if (!document.querySelector('.ticker .tick')) loadFeed();
+			if (!timerWorld) timerWorld = setInterval(function () { renderWorld(false); }, 10000);
+		}).catch(err);
+		if (!timerFeed) timerFeed = setInterval(loadFeed, 10000);
+	}
+
+	function loadFeed() {
+		var url = '/api/events?limit=30' + (lastEventT ? '&since=' + lastEventT : '');
+		api(url).then(function (r) {
+			if (r.events.length) {
+				feed = feed.concat(r.events).slice(-60);
+				lastEventT = r.events[r.events.length - 1].t;
+				var box = document.querySelector('.ticker');
+				if (box) box.innerHTML = V.world({ bootEvents: {} }, feed).match(/<div class="ticker">([\s\S]*)<\/div>/)[1];
+			}
+		}).catch(function () {});
+	}
+
+	function renderLadder(grade) {
+		main.innerHTML = '<p class="muted">Считаем места…</p>';
+		api('/api/ladder?grade=' + encodeURIComponent(grade)).then(function (data) {
+			main.innerHTML = V.ladder(data, grade);
+			[].forEach.call(main.querySelectorAll('[data-grade]'), function (b) {
+				b.onclick = function () { go('#/ladder/' + b.dataset.grade); };
+			});
+			[].forEach.call(main.querySelectorAll('tr[data-bot]'), function (tr) {
+				tr.onclick = function () { go('#/dossier/' + tr.dataset.bot); };
+			});
+		}).catch(err);
+	}
+
+	function renderDossier(id) {
+		main.innerHTML = '<p class="muted">Открываем личное дело…</p>';
+		api('/api/bots/' + id).then(function (d) {
+			main.innerHTML = V.dossier(d);
+		}).catch(err);
+	}
+
+	function renderClans() {
+		main.innerHTML = '<p class="muted">Читаем кланы…</p>';
+		api('/api/clans').then(function (data) {
+			main.innerHTML = V.clans(data);
+		}).catch(err);
+	}
+
+	function renderSoon(arg) {
+		var notes = {
+			favorites: 'Скоро: SP-1 — подпишитесь на любимцев и следите за их судьбой.',
+			cards: 'Скоро: SP-2 — карты предсказаний: простые вопросы о мире, награды за верные ответы.',
+			shop: 'Скоро: SP-4 — лавка патрона: «Прожектор» для любимца.',
+		};
+		var titles = { favorites: 'Любимцы', cards: 'Карты', shop: 'Лавка' };
+		main.innerHTML = V.soon(titles[arg] || 'Скоро', notes[arg] || '');
+	}
+
+	function err() {
+		main.innerHTML = '<p class="err">Мир недоступен. Проверьте /api/health.</p>';
+	}
+
+	function go(hash) { location.hash = hash; }
+
+	function healthBadge() {
+		api('/api/health').then(function (h) {
+			var ok = h.canary && h.canary.ok && h.age.snapshot != null && h.age.snapshot < 60;
+			var el = document.getElementById('pulse');
+			if (el) {
+				el.className = 'pulse ' + (ok ? 'ok' : 'bad');
+				el.title = 'Арена: сборы свежие' + (ok ? '' : ' — источник отстаёт');
+			}
+		}).catch(function () {
+			var el = document.getElementById('pulse');
+			if (el) { el.className = 'pulse bad'; }
+		});
+	}
+
+	document.addEventListener('DOMContentLoaded', function () {
+		main = document.getElementById('main');
+		navEl = document.querySelector('nav');
+		[].forEach.call(navEl.querySelectorAll('button'), function (b) {
+			b.onclick = function () { go(b.dataset.go); };
+		});
+		window.addEventListener('hashchange', route);
+		route();
+		healthBadge();
+		setInterval(healthBadge, 30000);
+	});
+})(window.AU, window.SVV);
+
+</script>
+</body>
+</html>

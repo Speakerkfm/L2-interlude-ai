@@ -1,0 +1,82 @@
+/* Чистые хелперы UI: работают и в браузере (глобал), и под node (тесты). */
+(function (root) {
+	'use strict';
+
+	function esc(s) {
+		return String(s == null ? '' : s)
+			.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+	}
+
+	function fmtNum(n) {
+		if (n == null) return '—';
+		if (n >= 1000000) return (n / 1000000).toFixed(n % 1000000 === 0 ? 0 : 1) + ' млн';
+		if (n >= 1000) return (n / 1000).toFixed(n % 1000 === 0 ? 0 : 1) + ' тыс';
+		return String(n);
+	}
+
+	function fmtScore(s) {
+		return s == null ? '—' : Number(s).toFixed(2);
+	}
+
+	function fmtDelta(d) {
+		if (d == null || d === 0) return '';
+		return (d > 0 ? '↑' : '↓') + Math.abs(d);
+	}
+
+	function deltaCls(d) {
+		return d > 0 ? 'up' : d < 0 ? 'down' : '';
+	}
+
+	var GRADE_CLS = { S: 'g-s', A: 'g-a', B: 'g-b', C: 'g-c', D: 'g-d' };
+
+	function gradeBadge(g) {
+		if (!g) return '<span class="grade-badge grade-none">—</span>';
+		return '<span class="grade-badge ' + (GRADE_CLS[g] || 'g-c') + '">' + esc(g) + '</span>';
+	}
+
+	function crownBadge(title) {
+		if (!title) return '';
+		return ' <span class="badge crown">' + esc(title) + '</span>';
+	}
+
+	function slotHtml(item) {
+		if (!item) return '<span class="slot empty"></span>';
+		var ench = item.enchant > 0 ? '+' + item.enchant : '';
+		return '<span class="slot" title="' + esc(itemName(item)) + '">' +
+			(ench ? '<i class="ench">' + ench + '</i>' : '') +
+			'<em>' + esc(itemIdShort(item)) + '</em></span>';
+	}
+
+	function itemName(item) {
+		var parts = [];
+		if (item.enchant > 0) parts.push('+' + item.enchant);
+		parts.push(item.itemId, '×' + (item.count || 1));
+		parts.push(item.loc === 'PAPERDOLL' ? 'надето' : 'в сумке');
+		return parts.join(' ');
+	}
+
+	function itemIdShort(item) {
+		var id = String(item.itemId || '');
+		return id.length > 4 ? id.slice(-4) : id;
+	}
+
+	function traitBar(name, val) {
+		var v = Math.max(0, Math.min(100, val || 0));
+		return '<div class="trait"><span>' + esc(name) + '</span>' +
+			'<span class="bar"><i style="width:' + v + '%"></i></span>' +
+			'<b>' + v + '</b></div>';
+	}
+
+	var api = {
+		esc: esc, fmtNum: fmtNum, fmtScore: fmtScore, fmtDelta: fmtDelta,
+		deltaCls: deltaCls, gradeBadge: gradeBadge, crownBadge: crownBadge,
+		slotHtml: slotHtml, traitBar: traitBar,
+	};
+
+	if (typeof module !== 'undefined' && module.exports) {
+		module.exports = api;
+	} else {
+		root.AU = api;
+	}
+})(typeof window !== 'undefined' ? window : globalThis);

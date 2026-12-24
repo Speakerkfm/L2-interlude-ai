@@ -613,6 +613,15 @@ else
 	record "spectator api suite" 1
 fi
 
+# ---- Arena web: build determinism + UI helpers ---------------------------
+echo
+echo ">>> spectator web: build --check + node ui test"
+if "${PY:-python3}" "${ROOT_DIR}/../service/spectator/web/build.py" --check >/dev/null 2>&1 && node "${ROOT_DIR}/../service/spectator/web/test/util_test.js" >/dev/null 2>&1; then
+	record "spectator web build+ui" 0
+else
+	record "spectator web build+ui" 1
+fi
+
 # ---- Python brain tests ---------------------------------------------------
 echo
 echo ">>> Python: brain regression tests"

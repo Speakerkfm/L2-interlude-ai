@@ -44,6 +44,6 @@ def build_ladder(bots, status_map, grade=None, sort='score'):
 	return {
 		'n': len(rows),
 		'sort': key,
-		'grades': grade_counts(bots) if grade is None else {g: place_in_grade.get(g, 0) for g in GRADE_ORDER},
+		'grades': grade_counts(bots),  # чипы всегда видят все грейды
 		'rows': rows,
 	}

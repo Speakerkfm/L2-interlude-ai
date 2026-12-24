@@ -1,12 +1,18 @@
 """API v1 «Арены» (docs/spectator-architecture.md §9). SP-0: мир, лестница,
 досье, кланы, лента, здоровье. Поллинг, без WebSocket (non-goal v1)."""
 
+import os
+
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
 
 from ..domain.dossier import build_dossier
 from ..domain.ladder import build_ladder
 from ..events.contract import validate_batch
 from ..readers import decisions as decisions_reader
+
+_WEB_DIST = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+	os.path.abspath(__file__)))), 'web', 'dist', 'index.html')
 
 
 def create_app(state):
@@ -14,7 +20,9 @@ def create_app(state):
 
 	@app.get('/')
 	def index():
-		return {'service': 'arena', 'build': state.cfg.build_id,
+		if os.path.isfile(_WEB_DIST):
+			return FileResponse(_WEB_DIST)
+		return {'service': 'arena', 'build': state.cfg.build_id, 'note': 'web not built',
 		        'api': ['/api/world', '/api/ladder', '/api/bots/{id}',
 		                '/api/clans', '/api/events', '/api/health']}
 

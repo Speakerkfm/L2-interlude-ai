@@ -1,0 +1,53 @@
+/* L3: чистые хелперы UI под node — паттерн tests/js/*_test.js.
+   Гоняется голым node, без сети и без DOM. */
+
+const assert = require('assert');
+const U = require('../src/util.js');
+const V = require('../src/views.js');
+
+assert.strictEqual(U.esc('<b x="1">&\''), '&lt;b x=&quot;1&quot;&gt;&amp;&#39;');
+assert.strictEqual(U.fmtNum(2531000), '2.5 млн');
+assert.strictEqual(U.fmtNum(2000000), '2 млн');
+assert.strictEqual(U.fmtNum(1500), '1.5 тыс');
+assert.strictEqual(U.fmtNum(1000), '1 тыс');
+assert.strictEqual(U.fmtNum(42), '42');
+assert.strictEqual(U.fmtNum(null), '—');
+assert.strictEqual(U.fmtScore(0.8747), '0.87');
+assert.strictEqual(U.fmtDelta(3), '↑3');
+assert.strictEqual(U.fmtDelta(-2), '↓2');
+assert.strictEqual(U.fmtDelta(0), '');
+assert.strictEqual(U.deltaCls(1), 'up');
+assert.strictEqual(U.deltaCls(-1), 'down');
+
+const gS = U.gradeBadge('S');
+assert.ok(gS.includes('g-s') && gS.includes('S'));
+assert.ok(U.gradeBadge(null).includes('grade-none'));
+assert.strictEqual(U.crownBadge(null), '');
+assert.ok(U.crownBadge('Champion').includes('Champion'));
+
+const slot = U.slotHtml({ itemId: 12345, enchant: 4, count: 1, loc: 'PAPERDOLL' });
+assert.ok(slot.includes('+4') && slot.includes('2345'));
+assert.ok(U.slotHtml(null).includes('empty'));
+
+const bar = U.traitBar('ambition', 120);  // кламп к 100
+assert.ok(bar.includes('width:100%') && bar.includes('>100<'));
+
+/* вьюхи: строки, не DOM */
+const world = V.world({ pvp24: 108, pk24: 4, bootEvents: { dreams24: 111 }, crowns: [{ title: 'Champion', name: 'X', note: 'top' }], statusRace: { top: [{ name: 'A', score: 0.9 }] } }, [{ sim: '2026-12-24 15:00:00', subjectName: 'B', text: 'did it' }]);
+assert.ok(world.includes('PvP за 24ч') && world.includes('108') && world.includes('did it'));
+assert.ok(world.includes('Champion'));
+
+const ladder = V.ladder({ grades: { B: 2 }, rows: [{ id: 1, name: 'Bot', grade: 'B', place: 1, score: 0.9, delta: 2, level: 55, adena: 900000, title: 'Champion', zone: 'Cruma' }] }, 'B');
+assert.ok(ladder.includes('data-grade="B"') && ladder.includes('Bot') && ladder.includes('data-bot="1"'));
+assert.ok(ladder.includes('Champion') && ladder.includes('Cruma'));
+
+const emptyLadder = V.ladder({ grades: {}, rows: [] }, 'S');
+assert.ok(emptyLadder.includes('никого'));
+
+const d = V.dossier({ id: 1, name: 'Bot', identity: { grade: 'B', level: 55 }, status: { rank: 1, score: 0.9, delta: 1, title: null }, archetype: 'WARLORD', dream: 'Join a clan', traits: { ambition: 50 }, combat: { pvpKills: 3, pkKills: 1 }, economy: { adena: 100 }, clan: null, gear: { paperdoll: [] }, inventory: [{ itemId: 57, count: 900, loc: 'INVENTORY', enchant: 0 }] });
+assert.ok(d.includes('WARLORD') && d.includes('Мечта') && d.includes('3') && d.includes('Сумка'));
+
+const clans = V.clans({ rows: [{ name: 'K', level: 2, leader: 'L', size: 10, tithe: 5, treasury: 1000000, goals: [{ text: 'reach clan level 3' }] }] });
+assert.ok(clans.includes('Казна') && clans.includes('reach clan level 3'));
+
+console.log('spectator ui test: OK');
