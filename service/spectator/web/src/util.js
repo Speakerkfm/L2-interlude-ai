@@ -81,6 +81,30 @@
 		return '<a class="bot-link" href="#/dossier/' + id + '">' + esc(name) + '</a>';
 	}
 
+	/* Расшифровка мечты: движковый текст — русский смысл. Мечта без паттерна остаётся как есть. */
+	function dreamRu(d) {
+		if (!d) return null;
+		var m;
+		if ((m = d.match(/^Take its weapon to \+(\d+)$/))) return d + ' — заточить своё оружие до +' + m[1];
+		if ((m = d.match(/^Join a clan$/))) return d + ' — вступить в клан';
+		if ((m = d.match(/^Raise its clan to level (\d+)$/))) return d + ' — поднять свой клан до ' + m[1] + '-го уровня';
+		if ((m = d.match(/^Out-level the rival at (\d+)$/))) return d + ' — догнать своего соперника: прокачаться до ' + m[1] + '-го уровня';
+		return d;
+	}
+
+	/* Оборачивает известные имена ботов в ссылки на досье. text уже экранирован. */
+	function linkNames(text, nameIndex) {
+		var out = String(text == null ? '' : text);
+		if (!nameIndex) return out;
+		Object.keys(nameIndex).forEach(function (name) {
+			var e = esc(name);
+			if (e && out.indexOf(e) >= 0) {
+				out = out.split(e).join('<a class="bot-link" href="#/dossier/' + nameIndex[name] + '">' + e + '</a>');
+			}
+		});
+		return out;
+	}
+
 	function traitBar(name, val) {
 		var v = Math.max(0, Math.min(100, val || 0));
 		return '<div class="trait"><span class="k">' + esc(name) + '</span>' +
@@ -97,7 +121,8 @@
 		esc: esc, fmtNum: fmtNum, fmtScore: fmtScore, fmtDelta: fmtDelta,
 		deltaCls: deltaCls, gradeBadge: gradeBadge, crownBadge: crownBadge,
 		slotHtml: slotHtml, traitBar: traitBar, setItems: setItems, botLink: botLink,
-		avatar: avatar, titleRu: titleRu, archRu: archRu
+		avatar: avatar, titleRu: titleRu, archRu: archRu,
+		dreamRu: dreamRu, linkNames: linkNames
 	};
 
 	if (typeof module !== 'undefined' && module.exports) {

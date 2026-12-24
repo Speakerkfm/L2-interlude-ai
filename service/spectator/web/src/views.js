@@ -32,10 +32,10 @@
 		return '<section class="world-grid">' +
 			'<div>' +
 			'<div class="card"><h3>Хроника мира</h3>' + chronicle + '</div>' +
-			'<div class="card"><h3>Мир за сутки</h3>' + day + '</div>' +
 			'</div><div>' +
 			'<div class="card"><h3>Лестница · топ-8</h3><div class="mini-ladder">' + (topRows || '<p class="muted">Пока никто.</p>') + '</div></div>' +
 			'<div class="card"><h3>Короны мира</h3>' + crowns + '</div>' +
+			'<div class="card"><h3>Мир за сутки</h3>' + day + '</div>' +
 			'</div></section>';
 	}
 
@@ -130,7 +130,7 @@
 			'</div></div>' +
 			'<div class="card"><h3>Клан и мечта</h3><div class="stat-grid">' +
 			sg('клан', clan) +
-			sg('мечта', d.dream || '—') +
+			sg('мечта', d.dream ? U.dreamRu(d.dream) : '—') +
 			'</div></div>' +
 			'</div></section>' +
 			'<section class="dossier-grid" style="margin-top:16px">' +
@@ -210,16 +210,17 @@
 		var html = '<section class="card"><h3>Кошелёк и потолок</h3>' +
 			'<p>Выигрыш на сегодня: <b>' + U.fmtNum(cap.spent || 0) + '</b> из <b>' + U.fmtNum(cap.daily) + '</b> монет.' +
 			' Карта бесплатна: неверный ответ — просто ноль, ничего не списывается.</p></section>';
+		var idx = data.nameIndex || null;
 		(data.current || []).forEach(function (card) {
-			html += viewCardForm(card);
+			html += viewCardForm(card, idx);
 		});
 		(data.history || []).forEach(function (card) {
-			if (card.status === 'resolved' || card.status === 'annulled') html += viewCardResult(card);
+			if (card.status === 'resolved' || card.status === 'annulled') html += viewCardResult(card, idx);
 		});
 		return html;
 	}
 
-	function viewCardForm(card) {
+	function viewCardForm(card, idx) {
 		var close = new Date(card.closes_at);
 		var head = '<section class="card"><h3>' + cardName(card.cadence) +
 			' <span class="muted">закроется <time data-closes="' + card.closes_at + '">' +
@@ -229,9 +230,9 @@
 			var marked = (card.questions || []).map(function (q) {
 				var opts = (q.options || []).map(function (opt, oi) {
 					return '<li class="' + (oi === q.chosen ? 'picked' : (q.chosen == null ? 'skip' : '')) + '">' +
-						U.esc(opt) + (oi === q.chosen ? ' — ваш ответ' : '') + '</li>';
+						U.linkNames(U.esc(opt), idx) + (oi === q.chosen ? ' — ваш ответ' : '') + '</li>';
 				}).join('');
-				return '<div class="q"><p>' + U.esc(q.text) + ' <span class="odds">кэф ×' + q.odds + '</span></p>' +
+				return '<div class="q"><p>' + U.linkNames(U.esc(q.text), idx) + ' <span class="odds">кэф ×' + q.odds + '</span></p>' +
 					'<ul class="picked-opts">' + (opts || '<li class="skip">без ответа</li>') + '</ul></div>';
 			}).join('');
 			return head + '<p class="muted">Ответы приняты. Зачёт около <b>' + U.esc(fmtHM(resolveAt)) +
@@ -246,9 +247,9 @@
 		var qs = (card.questions || []).map(function (q, i) {
 			var opts = (q.options || []).map(function (opt, oi) {
 				return '<label class="opt"><input type="radio" name="q' + q.id + '" value="' + oi + '">' +
-					U.esc(opt) + '</label>';
+					U.linkNames(U.esc(opt), idx) + '</label>';
 			}).join('');
-			return '<div class="q"><p>' + U.esc(q.text) + ' <span class="odds">кэф ×' + q.odds + '</span></p>' +
+			return '<div class="q"><p>' + U.linkNames(U.esc(q.text), idx) + ' <span class="odds">кэф ×' + q.odds + '</span></p>' +
 				'<div class="opts">' + opts + '</div></div>';
 		}).join('');
 		if (card.degenerate) {
@@ -259,7 +260,7 @@
 			'<span class="muted hint">один заход: после отправки карта не меняется</span></form></section>';
 	}
 
-	function viewCardResult(card) {
+	function viewCardResult(card, idx) {
 		var title = '<section class="card"><h3>' + cardName(card.cadence) + ' · зачёт</h3>';
 		if (card.status === 'annulled') {
 			return title + '<p class="muted">Мир перезапустился, пока окно было открыто. Карта аннулирована целиком — входа не было, возвращать нечего.</p></section>';
@@ -270,9 +271,9 @@
 				: (q.correct === q.chosen
 					? '<b class="ok">верно +' + U.fmtNum(q.payout) + '</b>'
 					: '<b class="miss">мимо</b>');
-			var opt = q.options ? U.esc(q.options[q.chosen] || '—') : '—';
-			var truth = q.options && q.correct != null ? U.esc(q.options[q.correct] || '—') : '—';
-			return '<div class="q"><p>' + U.esc(q.text) + '</p>' +
+			var opt = q.options ? U.linkNames(U.esc(q.options[q.chosen] || '—'), idx) : '—';
+			var truth = q.options && q.correct != null ? U.linkNames(U.esc(q.options[q.correct] || '—'), idx) : '—';
+			return '<div class="q"><p>' + U.linkNames(U.esc(q.text), idx) + '</p>' +
 				'<div class="verdict">' + verdict +
 				'<span class="muted">твой ответ: ' + opt + (q.chosen != null && q.correct !== q.chosen ? ' · по факту: ' + truth : '') + '</span></div>' +
 				(q.payout ? '<p class="evidence">' + U.esc(q.evidence || '') + '</p>' : '') + '</div>';
@@ -300,7 +301,7 @@
 				'<span class="name">' + U.botLink(c.id, c.name) + '</span>' +
 				'<span class="rank">#' + (c.rank != null ? c.rank : '—') + '</span></div>' +
 				'<div>' + U.gradeBadge(c.grade) + U.crownBadge(c.title) + ' <span class="muted">ур. ' + (c.level || '?') + '</span></div>' +
-				(c.dream ? '<div class="fav-dream">Мечта: ' + U.esc(c.dream) + '</div>' : '') +
+				(c.dream ? '<div class="fav-dream">Мечта: ' + U.esc(U.dreamRu(c.dream)) + '</div>' : '') +
 				'<div class="fav-day muted" data-day="' + c.id + '">Собираем события…</div>' +
 				'<div class="fav-foot"><button class="mini" data-unfav="' + c.id + '">убрать из любимцев</button></div></div>';
 		}).join('') || '<section class="card soon"><p class="muted">Любимцев пока нет. Открой личное дело бота и нажми «в любимцы».</p></section>';

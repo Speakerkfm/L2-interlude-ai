@@ -322,7 +322,7 @@ form[data-card] .hint { margin-left: 10px; }
 		<button data-view="ladder" data-go="#/ladder/B"><span class="glyph">≡</span>Лестница мира</button>
 		<button data-view="clans" data-go="#/clans"><span class="glyph">⚑</span>Кланы мира</button>
 		<button id="navStable" data-view="stable" data-go="#/stable"><span class="glyph">♡</span>Любимцы</button>
-		<button data-view="cards" data-go="#/cards"><span class="glyph">✦</span>Карта «Полдень»</button>
+		<button data-view="cards" data-go="#/cards"><span class="glyph">✦</span>Предсказания</button>
 		<button data-view="shop" data-go="#/soon/shop"><span class="glyph">✧</span>Лавка даров</button>
 	</nav>
 	<div class="rail-foot" id="railFoot">
@@ -425,6 +425,30 @@ form[data-card] .hint { margin-left: 10px; }
 		return '<a class="bot-link" href="#/dossier/' + id + '">' + esc(name) + '</a>';
 	}
 
+	/* Расшифровка мечты: движковый текст — русский смысл. Мечта без паттерна остаётся как есть. */
+	function dreamRu(d) {
+		if (!d) return null;
+		var m;
+		if ((m = d.match(/^Take its weapon to \+(\d+)$/))) return d + ' — заточить своё оружие до +' + m[1];
+		if ((m = d.match(/^Join a clan$/))) return d + ' — вступить в клан';
+		if ((m = d.match(/^Raise its clan to level (\d+)$/))) return d + ' — поднять свой клан до ' + m[1] + '-го уровня';
+		if ((m = d.match(/^Out-level the rival at (\d+)$/))) return d + ' — догнать своего соперника: прокачаться до ' + m[1] + '-го уровня';
+		return d;
+	}
+
+	/* Оборачивает известные имена ботов в ссылки на досье. text уже экранирован. */
+	function linkNames(text, nameIndex) {
+		var out = String(text == null ? '' : text);
+		if (!nameIndex) return out;
+		Object.keys(nameIndex).forEach(function (name) {
+			var e = esc(name);
+			if (e && out.indexOf(e) >= 0) {
+				out = out.split(e).join('<a class="bot-link" href="#/dossier/' + nameIndex[name] + '">' + e + '</a>');
+			}
+		});
+		return out;
+	}
+
 	function traitBar(name, val) {
 		var v = Math.max(0, Math.min(100, val || 0));
 		return '<div class="trait"><span class="k">' + esc(name) + '</span>' +
@@ -441,7 +465,8 @@ form[data-card] .hint { margin-left: 10px; }
 		esc: esc, fmtNum: fmtNum, fmtScore: fmtScore, fmtDelta: fmtDelta,
 		deltaCls: deltaCls, gradeBadge: gradeBadge, crownBadge: crownBadge,
 		slotHtml: slotHtml, traitBar: traitBar, setItems: setItems, botLink: botLink,
-		avatar: avatar, titleRu: titleRu, archRu: archRu
+		avatar: avatar, titleRu: titleRu, archRu: archRu,
+		dreamRu: dreamRu, linkNames: linkNames
 	};
 
 	if (typeof module !== 'undefined' && module.exports) {
@@ -486,10 +511,10 @@ form[data-card] .hint { margin-left: 10px; }
 		return '<section class="world-grid">' +
 			'<div>' +
 			'<div class="card"><h3>Хроника мира</h3>' + chronicle + '</div>' +
-			'<div class="card"><h3>Мир за сутки</h3>' + day + '</div>' +
 			'</div><div>' +
 			'<div class="card"><h3>Лестница · топ-8</h3><div class="mini-ladder">' + (topRows || '<p class="muted">Пока никто.</p>') + '</div></div>' +
 			'<div class="card"><h3>Короны мира</h3>' + crowns + '</div>' +
+			'<div class="card"><h3>Мир за сутки</h3>' + day + '</div>' +
 			'</div></section>';
 	}
 
@@ -584,7 +609,7 @@ form[data-card] .hint { margin-left: 10px; }
 			'</div></div>' +
 			'<div class="card"><h3>Клан и мечта</h3><div class="stat-grid">' +
 			sg('клан', clan) +
-			sg('мечта', d.dream || '—') +
+			sg('мечта', d.dream ? U.dreamRu(d.dream) : '—') +
 			'</div></div>' +
 			'</div></section>' +
 			'<section class="dossier-grid" style="margin-top:16px">' +
@@ -664,16 +689,17 @@ form[data-card] .hint { margin-left: 10px; }
 		var html = '<section class="card"><h3>Кошелёк и потолок</h3>' +
 			'<p>Выигрыш на сегодня: <b>' + U.fmtNum(cap.spent || 0) + '</b> из <b>' + U.fmtNum(cap.daily) + '</b> монет.' +
 			' Карта бесплатна: неверный ответ — просто ноль, ничего не списывается.</p></section>';
+		var idx = data.nameIndex || null;
 		(data.current || []).forEach(function (card) {
-			html += viewCardForm(card);
+			html += viewCardForm(card, idx);
 		});
 		(data.history || []).forEach(function (card) {
-			if (card.status === 'resolved' || card.status === 'annulled') html += viewCardResult(card);
+			if (card.status === 'resolved' || card.status === 'annulled') html += viewCardResult(card, idx);
 		});
 		return html;
 	}
 
-	function viewCardForm(card) {
+	function viewCardForm(card, idx) {
 		var close = new Date(card.closes_at);
 		var head = '<section class="card"><h3>' + cardName(card.cadence) +
 			' <span class="muted">закроется <time data-closes="' + card.closes_at + '">' +
@@ -683,9 +709,9 @@ form[data-card] .hint { margin-left: 10px; }
 			var marked = (card.questions || []).map(function (q) {
 				var opts = (q.options || []).map(function (opt, oi) {
 					return '<li class="' + (oi === q.chosen ? 'picked' : (q.chosen == null ? 'skip' : '')) + '">' +
-						U.esc(opt) + (oi === q.chosen ? ' — ваш ответ' : '') + '</li>';
+						U.linkNames(U.esc(opt), idx) + (oi === q.chosen ? ' — ваш ответ' : '') + '</li>';
 				}).join('');
-				return '<div class="q"><p>' + U.esc(q.text) + ' <span class="odds">кэф ×' + q.odds + '</span></p>' +
+				return '<div class="q"><p>' + U.linkNames(U.esc(q.text), idx) + ' <span class="odds">кэф ×' + q.odds + '</span></p>' +
 					'<ul class="picked-opts">' + (opts || '<li class="skip">без ответа</li>') + '</ul></div>';
 			}).join('');
 			return head + '<p class="muted">Ответы приняты. Зачёт около <b>' + U.esc(fmtHM(resolveAt)) +
@@ -700,9 +726,9 @@ form[data-card] .hint { margin-left: 10px; }
 		var qs = (card.questions || []).map(function (q, i) {
 			var opts = (q.options || []).map(function (opt, oi) {
 				return '<label class="opt"><input type="radio" name="q' + q.id + '" value="' + oi + '">' +
-					U.esc(opt) + '</label>';
+					U.linkNames(U.esc(opt), idx) + '</label>';
 			}).join('');
-			return '<div class="q"><p>' + U.esc(q.text) + ' <span class="odds">кэф ×' + q.odds + '</span></p>' +
+			return '<div class="q"><p>' + U.linkNames(U.esc(q.text), idx) + ' <span class="odds">кэф ×' + q.odds + '</span></p>' +
 				'<div class="opts">' + opts + '</div></div>';
 		}).join('');
 		if (card.degenerate) {
@@ -713,7 +739,7 @@ form[data-card] .hint { margin-left: 10px; }
 			'<span class="muted hint">один заход: после отправки карта не меняется</span></form></section>';
 	}
 
-	function viewCardResult(card) {
+	function viewCardResult(card, idx) {
 		var title = '<section class="card"><h3>' + cardName(card.cadence) + ' · зачёт</h3>';
 		if (card.status === 'annulled') {
 			return title + '<p class="muted">Мир перезапустился, пока окно было открыто. Карта аннулирована целиком — входа не было, возвращать нечего.</p></section>';
@@ -724,9 +750,9 @@ form[data-card] .hint { margin-left: 10px; }
 				: (q.correct === q.chosen
 					? '<b class="ok">верно +' + U.fmtNum(q.payout) + '</b>'
 					: '<b class="miss">мимо</b>');
-			var opt = q.options ? U.esc(q.options[q.chosen] || '—') : '—';
-			var truth = q.options && q.correct != null ? U.esc(q.options[q.correct] || '—') : '—';
-			return '<div class="q"><p>' + U.esc(q.text) + '</p>' +
+			var opt = q.options ? U.linkNames(U.esc(q.options[q.chosen] || '—'), idx) : '—';
+			var truth = q.options && q.correct != null ? U.linkNames(U.esc(q.options[q.correct] || '—'), idx) : '—';
+			return '<div class="q"><p>' + U.linkNames(U.esc(q.text), idx) + '</p>' +
 				'<div class="verdict">' + verdict +
 				'<span class="muted">твой ответ: ' + opt + (q.chosen != null && q.correct !== q.chosen ? ' · по факту: ' + truth : '') + '</span></div>' +
 				(q.payout ? '<p class="evidence">' + U.esc(q.evidence || '') + '</p>' : '') + '</div>';
@@ -754,7 +780,7 @@ form[data-card] .hint { margin-left: 10px; }
 				'<span class="name">' + U.botLink(c.id, c.name) + '</span>' +
 				'<span class="rank">#' + (c.rank != null ? c.rank : '—') + '</span></div>' +
 				'<div>' + U.gradeBadge(c.grade) + U.crownBadge(c.title) + ' <span class="muted">ур. ' + (c.level || '?') + '</span></div>' +
-				(c.dream ? '<div class="fav-dream">Мечта: ' + U.esc(c.dream) + '</div>' : '') +
+				(c.dream ? '<div class="fav-dream">Мечта: ' + U.esc(U.dreamRu(c.dream)) + '</div>' : '') +
 				'<div class="fav-day muted" data-day="' + c.id + '">Собираем события…</div>' +
 				'<div class="fav-foot"><button class="mini" data-unfav="' + c.id + '">убрать из любимцев</button></div></div>';
 		}).join('') || '<section class="card soon"><p class="muted">Любимцев пока нет. Открой личное дело бота и нажми «в любимцы».</p></section>';
@@ -820,7 +846,7 @@ form[data-card] .hint { margin-left: 10px; }
 		world: 'Мир сейчас', ladder: 'Лестница мира', clans: 'Кланы мира',
 		clan: 'Кланы мира', stable: 'Любимцы', login: 'Вход',
 		register: 'Регистрация', dossier: 'Личное дело',
-		cards: 'Карта «Полдень»', shop: 'Лавка даров', favorites: 'Любимцы'
+		cards: 'Предсказания', shop: 'Лавка даров', favorites: 'Любимцы'
 	};
 
 	function api(method, path, body) {
@@ -1174,7 +1200,7 @@ form[data-card] .hint { margin-left: 10px; }
 			cards: 'Скоро: карты предсказаний — простые вопросы о мире, награды за верные ответы.',
 			shop: 'Скоро: лавка патрона — «Прожектор» для любимца.',
 		};
-		var titles = { favorites: 'Любимцы', cards: 'Карта «Полдень»', shop: 'Лавка даров' };
+		var titles = { favorites: 'Любимцы', cards: 'Предсказания', shop: 'Лавка даров' };
 		main.innerHTML = V.soon(titles[arg] || 'Скоро', notes[arg] || '');
 	}
 

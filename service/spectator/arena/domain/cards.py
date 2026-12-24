@@ -10,6 +10,7 @@
 - кэф консервативный (не выше x2), пока доля шаблона estimated (N<20).
 """
 
+import re
 import time
 
 DAILY_PAYOUT_CAP = 800  # константа владельца
@@ -69,6 +70,24 @@ def odds_for(store, template_id, subject=None):
 	return round(max(1.1, odds), 1)
 
 
+def dream_explain(d):
+	"""Мечта движка — с русской расшифровкой через тире. Без паттерна остаётся как есть."""
+	if not d:
+		return None
+	m = re.match(r'^Take its weapon to \+(\d+)$', d)
+	if m:
+		return '%s — заточить своё оружие до +%s' % (d, m.group(1))
+	if re.match(r'^Join a clan$', d):
+		return '%s — вступить в клан' % d
+	m = re.match(r'^Raise its clan to level (\d+)$', d)
+	if m:
+		return '%s — поднять свой клан до %s-го уровня' % (d, m.group(1))
+	m = re.match(r'^Out-level the rival at (\d+)$', d)
+	if m:
+		return '%s — догнать своего соперника: прокачаться до %s-го уровня' % (d, m.group(1))
+	return d
+
+
 def build_questions(store, snap, dash, favorites, journal_rows):
 	"""10-20 вопросов на старте окна: 60-70% общих + 30-40% про любимцев.
 	Каждый несёт кэф и evidence_hint. Пустой список = окно пропускается."""
@@ -87,8 +106,10 @@ def build_questions(store, snap, dash, favorites, journal_rows):
 	# -- любимцевые (30-40%) --------------------------------------------------
 	fav_bots = [by_id[f] for f in favorites if f in by_id]
 	for bot in fav_bots:
+		dream = dream_explain(status_map.get(str(bot['id']), {}).get('dream'))
+		dream_note = ' Его мечта: %s.' % dream if dream else ''
 		add('dream_any', bot['id'],
-		    'Сбудется ли мечта %s в этом окне?' % bot['name'],
+		    'Сбудется ли мечта %s в этом окне?%s' % (bot['name'], dream_note),
 		    ['Да', 'Нет'], 'dream_any',
 		    'запись «Dream fulfilled» у %s в журнале решений' % bot['name'])
 		add('kill_any', bot['id'],
@@ -144,8 +165,10 @@ def build_questions(store, snap, dash, favorites, journal_rows):
 	for bot in pool:
 		if len(questions) >= 14:
 			break
+		dream = dream_explain(status_map.get(str(bot['id']), {}).get('dream'))
+		dream_note = ' Его мечта: %s.' % dream if dream else ''
 		add('dream_any', bot['id'],
-		    'Сбудется ли мечта %s в этом окне?' % bot['name'],
+		    'Сбудется ли мечта %s в этом окне?%s' % (bot['name'], dream_note),
 		    ['Да', 'Нет'], 'dream_any',
 		    'запись «Dream fulfilled» у %s' % bot['name'])
 	return questions

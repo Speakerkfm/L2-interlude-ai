@@ -12,6 +12,14 @@ assert.strictEqual(U.fmtNum(1500), '1 500');
 assert.strictEqual(U.fmtNum(1000), '1 000');
 assert.strictEqual(U.fmtNum(42), '42');
 assert.strictEqual(U.fmtNum(null), '—');
+assert.strictEqual(U.dreamRu('Take its weapon to +1'), 'Take its weapon to +1 — заточить своё оружие до +1');
+assert.ok(U.dreamRu('Out-level the rival at 45').indexOf('— догнать своего соперника: прокачаться до 45-го уровня') > 0);
+assert.strictEqual(U.dreamRu('Join a clan'), 'Join a clan — вступить в клан');
+assert.strictEqual(U.dreamRu('Strange unknown dream'), 'Strange unknown dream'); // без паттерна — как есть
+assert.strictEqual(U.dreamRu(null), null);
+const ln = U.linkNames('Сбудется ли мечта Rhadoth в этом окне?', { Rhadoth: 5 });
+assert.ok(ln.indexOf('href="#/dossier/5"') > 0 && ln.indexOf('>Rhadoth</a>') > 0);
+assert.strictEqual(U.linkNames('имён нет', null), 'имён нет');
 assert.strictEqual(U.fmtScore(0.8747), '0.87');
 assert.strictEqual(U.fmtDelta(3), '↑3');
 assert.strictEqual(U.fmtDelta(-2), '↓2');

@@ -14,7 +14,7 @@
 		world: 'Мир сейчас', ladder: 'Лестница мира', clans: 'Кланы мира',
 		clan: 'Кланы мира', stable: 'Любимцы', login: 'Вход',
 		register: 'Регистрация', dossier: 'Личное дело',
-		cards: 'Карта «Полдень»', shop: 'Лавка даров', favorites: 'Любимцы'
+		cards: 'Предсказания', shop: 'Лавка даров', favorites: 'Любимцы'
 	};
 
 	function api(method, path, body) {
@@ -368,7 +368,7 @@
 			cards: 'Скоро: карты предсказаний — простые вопросы о мире, награды за верные ответы.',
 			shop: 'Скоро: лавка патрона — «Прожектор» для любимца.',
 		};
-		var titles = { favorites: 'Любимцы', cards: 'Карта «Полдень»', shop: 'Лавка даров' };
+		var titles = { favorites: 'Любимцы', cards: 'Предсказания', shop: 'Лавка даров' };
 		main.innerHTML = V.soon(titles[arg] || 'Скоро', notes[arg] || '');
 	}
 

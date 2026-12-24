@@ -242,9 +242,11 @@ def create_app(state, store):
 		now_ms = int(time.time() * 1000)
 		alive, reason = cards_domain.world_alive(state)
 		current, upcoming = [], []
+		name_index = {}
 		if alive:
 			snap, _ = state.snapshot()
 			dash, _ = state.dashboard()
+			name_index = {b.get('name'): b.get('id') for b in snap.get('bots', []) if b.get('name')}
 			favorites = store.favorites(user_id)
 			journal = decisions_reader.tail_decisions(state.decisions_path, limit=600)
 			for cadence in cards_domain.DEFAULT_USER_CADENCES:
@@ -274,6 +276,7 @@ def create_app(state, store):
 		upcoming = _upcoming_windows(cards_domain, now_ms, alive)
 		return {'alive': alive, 'reason': '' if alive else reason,
 		        'current': current, 'history': history[:6], 'upcoming': upcoming,
+		        'nameIndex': name_index,
 		        'cap': {'daily': cards_domain.DAILY_PAYOUT_CAP,
 		                'spent': store.today_payouts(user_id)}}
 

@@ -121,6 +121,29 @@ def _uid(store, login):
 
 # -- T-27/T-28: шаблоны и генератор -------------------------------------------
 
+def test_dream_explain_patterns():
+	assert cards_domain.dream_explain('Take its weapon to +1') == 'Take its weapon to +1 — заточить своё оружие до +1'
+	assert 'догнать своего соперника' in cards_domain.dream_explain('Out-level the rival at 45')
+	assert cards_domain.dream_explain('Join a clan') == 'Join a clan — вступить в клан'
+	assert cards_domain.dream_explain('Raise its clan to level 4').endswith('до 4-го уровня')
+	assert cards_domain.dream_explain(None) is None
+	assert cards_domain.dream_explain('странная мечта без паттерна') == 'странная мечта без паттерна'
+
+
+def test_dream_question_carries_explanation(store):
+	class DreamState(CardState):
+		def dashboard(self):
+			return {'botStatus': {'1': {'dream': 'Take its weapon to +1'}}, 'kills': []}, 0
+
+	client = _api(DreamState(), store)
+	_user(store, client)
+	client.post('/api/me/favorites', json={'botId': 1})
+	data = client.get('/api/cards').json()
+	dream_q = next(q for c in data['current'] for q in c['questions']
+	              if q['evidence_kind'] == 'dream_any' and q['subject'] == 1)
+	assert 'Его мечта: Take its weapon to +1 — заточить своё оружие до +1.' in dream_q['text']
+
+
 def test_generator_range_and_mix(store, snapshot):
 	state = CardState()
 	client = _api(state, store)
