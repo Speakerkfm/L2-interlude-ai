@@ -13,6 +13,9 @@ class ArenaConfig:
 	db_pass: str
 	db_name: str
 	build_id: str
+	store_path: str
+	brain_url: str
+	llm_daily_budget: int
 
 
 def _parse_env_file(path):
@@ -47,4 +50,8 @@ def load_config(env_file=None):
 		db_pass=env.get('ARENA_DB_PASS', ''),
 		db_name=env.get('ARENA_DB_NAME', 'l2jmobiusinterlude_dev'),
 		build_id=env.get('ARENA_BUILD_ID', 'dev'),
+		store_path=env.get('ARENA_STORE', os.path.join(os.path.dirname(os.path.dirname(
+			os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), 'dist', 'arena.db')),
+		brain_url=env.get('ARENA_BRAIN_URL', 'http://localhost:5000'),
+		llm_daily_budget=int(env.get('ARENA_LLM_BUDGET', '200')),
 	)

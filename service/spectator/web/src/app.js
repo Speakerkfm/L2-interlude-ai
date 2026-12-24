@@ -5,10 +5,21 @@
 
 	var main = null, navEl = null, timerWorld = null, timerFeed = null;
 	var currentRoute = null, feed = [], lastEventT = null;
+	var me = null; // {login, balance, favorites} или null
 
-	function api(path) {
-		return fetch(path).then(function (r) {
-			if (!r.ok) throw new Error(r.status);
+	function api(method, path, body) {
+		if (method && typeof method === 'string' && arguments.length === 1) { path = method; method = null; }
+		var opts = method ? { method: method, headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(body || {}) } : {};
+		return fetch(path, opts).then(function (r) {
+			if (!r.ok) {
+				var e = new Error(r.status);
+				e.status = r.status;
+				return r.json().catch(function () { return {}; }).then(function (j) {
+					e.msg = j.detail || ('HTTP ' + r.status);
+					throw e;
+				});
+			}
 			return r.json();
 		});
 	}
@@ -18,7 +29,7 @@
 		var parts = hash.split('/');
 		stopTimers();
 		currentRoute = { view: parts[0] || 'world', arg: parts[1] || null };
-		var active = { dossier: 'ladder', clan: 'clans' }[currentRoute.view] || currentRoute.view;
+		var active = { dossier: 'ladder', clan: 'clans', login: 'stable', register: 'stable' }[currentRoute.view] || currentRoute.view;
 		[].forEach.call(navEl.querySelectorAll('button'), function (b) {
 			b.classList.toggle('on', b.dataset.view === active);
 		});
@@ -27,6 +38,9 @@
 		else if (currentRoute.view === 'dossier') renderDossier(currentRoute.arg);
 		else if (currentRoute.view === 'clans') renderClans();
 		else if (currentRoute.view === 'clan') renderClan(currentRoute.arg);
+		else if (currentRoute.view === 'stable') renderStable();
+		else if (currentRoute.view === 'login') { main.innerHTML = V.auth('login'); bindAuth('login'); }
+		else if (currentRoute.view === 'register') { main.innerHTML = V.auth('register'); bindAuth('register'); }
 		else if (currentRoute.view === 'soon') renderSoon(currentRoute.arg);
 	}
 
@@ -73,8 +87,24 @@
 	function renderDossier(id) {
 		main.innerHTML = '<p class="muted">Открываем личное дело…</p>';
 		api('/api/bots/' + id).then(function (d) {
-			main.innerHTML = V.dossier(d);
+			var fav = me && me.favorites && me.favorites.indexOf(Number(id)) >= 0;
+			main.innerHTML = V.dossier(d, fav);
+			var btn = document.getElementById('favToggle');
+			if (btn) btn.onclick = function () { toggleFavorite(Number(id)); };
 		}).catch(err);
+	}
+
+	function toggleFavorite(botId) {
+		if (!me) { go('#/login'); return; }
+		var on = document.getElementById('favToggle').dataset.on === '1';
+		var call = on ? api('DELETE', '/api/me/favorites/' + botId) : api('POST', '/api/me/favorites', { botId: botId });
+		call.then(function () { return api('/api/me'); }).then(function (m) {
+			me = m;
+			renderDossier(String(botId));
+		}).catch(function (e) {
+			var btn = document.getElementById('favToggle');
+			if (btn && e && e.msg) { btn.textContent = e.msg; }
+		});
 	}
 
 	function renderClans() {
@@ -94,6 +124,57 @@
 		}).catch(err);
 	}
 
+	function bindAuth(mode) {
+		var btn = document.getElementById('authGo');
+		if (!btn) return;
+		btn.onclick = function () {
+			var login = document.getElementById('authLogin').value.trim();
+			var pass = document.getElementById('authPass').value;
+			api('POST', '/api/auth/' + mode, { login: login, password: pass }).then(function (r) {
+				return api('/api/me').then(function (m) {
+					me = m;
+					updateAuthNav();
+					go('#/stable');
+				});
+			}).catch(function (e) {
+				main.innerHTML = V.auth(mode, e.msg || 'не получилось');
+				bindAuth(mode);
+			});
+		};
+	}
+
+	function updateAuthNav() {
+		var b = document.getElementById('navAuth');
+		if (b) {
+			b.textContent = me ? 'Стабель' : 'Вход';
+			b.dataset.go = me ? '#/stable' : '#/login';
+			b.dataset.view = 'stable';
+		}
+	}
+
+	function renderStable() {
+		if (!me) { go('#/login'); return; }
+		main.innerHTML = '<p class="muted">Читаем стойло…</p>';
+		api('/api/me/favorites/cards').then(function (data) {
+			main.innerHTML = V.stable(data, me);
+			[].forEach.call(main.querySelectorAll('[data-unfav]'), function (b) {
+				b.onclick = function () {
+					api('DELETE', '/api/me/favorites/' + b.dataset.unfav).then(function () { renderStable(); });
+				};
+			});
+			loadFavoriteDays();
+		}).catch(err);
+	}
+
+	function loadFavoriteDays() {
+		[].forEach.call(main.querySelectorAll('[data-day]'), function (slot) {
+			api('/api/me/favorites/day/' + slot.dataset.day).then(function (d) {
+				slot.innerHTML = d.cached ? '<span class="muted">из свитка хроникёра</span><br>' + d.text : d.text;
+			}).catch(function (e) {
+				slot.innerHTML = '<span class="muted">' + U.esc(e.msg || 'день не читается') + '</span>';
+			});
+		});
+	}
 	function renderSoon(arg) {
 		var notes = {
 			favorites: 'Скоро: SP-1 — подпишитесь на любимцев и следите за их судьбой.',
@@ -128,6 +209,7 @@
 		main = document.getElementById('main');
 		navEl = document.querySelector('nav');
 		api('/assets/items.json').then(function (m) { U.setItems(m); }).catch(function () {});
+		api('/api/me').then(function (m) { me = m; }).catch(function () {}).then(updateAuthNav);
 		[].forEach.call(navEl.querySelectorAll('button'), function (b) {
 			b.onclick = function () { go(b.dataset.go); };
 		});

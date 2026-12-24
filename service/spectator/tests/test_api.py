@@ -33,10 +33,11 @@ class FixtureState(AppState):
 
 
 @pytest.fixture()
-def client(fix, snapshot, golden):
+def client(fix, snapshot, golden, tmp_path):
 	class Cfg:
 		log_dir = fix
 		build_id = 'test'
+		store_path = str(tmp_path / 'arena.db')
 		db_host = ''
 		db_user = ''
 		db_db_pass = ''
@@ -59,8 +60,10 @@ def client(fix, snapshot, golden):
 
 			return Cur()
 
+	from service.spectator.arena.store import Store
 	state = FixtureState(Cfg(), _FakeGolden(golden))
-	return TestClient(create_app(state))
+	store = Store(str(tmp_path / 'arena.db'))
+	return TestClient(create_app(state, store))
 
 
 class _FakeGolden:

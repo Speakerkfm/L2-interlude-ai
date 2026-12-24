@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from service.spectator.arena.api.app import create_app
 from service.spectator.arena.config import load_config
 from service.spectator.arena.state import AppState
+from service.spectator.arena.store import Store
 
 
 def main():
@@ -19,7 +20,8 @@ def main():
 	if not cfg.log_dir:
 		raise SystemExit('ARENA_SNAPSHOT_DIR is not set (.env.local)')
 	state = AppState(cfg)
-	app = create_app(state)
+	store = Store(cfg.store_path)
+	app = create_app(state, store)
 	import uvicorn
 	uvicorn.run(app, host='0.0.0.0', port=cfg.port, log_level='warning')
 

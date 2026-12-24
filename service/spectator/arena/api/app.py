@@ -1,13 +1,16 @@
 """API v1 «Арены» (docs/spectator-architecture.md §9). SP-0: мир, лестница,
-досье, кланы, лента, здоровье. Поллинг, без WebSocket (non-goal v1)."""
+досье, кланы, лента, здоровье. SP-1: аккаунты, любимцы, баланс. Поллинг."""
 
 import os
+import re
+import time
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..domain.dossier import build_dossier
+from ..domain.grades import grade_of as _grade_for_level
 from ..domain.ladder import build_ladder
 from ..events.contract import validate_batch
 from ..readers import decisions as decisions_reader
@@ -16,8 +19,27 @@ _WEB_DIST = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
 	os.path.abspath(__file__)))), 'web', 'dist', 'index.html')
 
 
-def create_app(state):
+_LOGIN_RE = re.compile(r'^[a-zA-Z0-9_-]{3,24}$')
+_LOGIN_WINDOW = 10  # секунд
+_LOGIN_MAX = 10  # попыток на окно с одного клиента: дешёвая защита от брутфорса
+
+
+def create_app(state, store):
 	app = FastAPI(title='Arena spectator', docs_url=None, redoc_url=None)
+	login_attempts = {}
+
+	def _rate_limited(client):
+		now = time.time()
+		hits = [t for t in login_attempts.get(client, []) if now - t < _LOGIN_WINDOW]
+		login_attempts[client] = hits + [now]
+		return len(hits) >= _LOGIN_MAX
+
+	def _set_session_cookie(response, token):
+		response.set_cookie('arena_session', token, httponly=True, samesite='lax',
+		                    max_age=14 * 86400)
+
+	def _user(request):
+		return store.user_for_token(request.cookies.get('arena_session'))
 
 	_assets = os.path.join(os.path.dirname(_WEB_DIST), '..', 'assets')
 	if os.path.isdir(_assets):
@@ -108,6 +130,118 @@ def create_app(state):
 
 	@app.get('/api/health')
 	def health():
-		return state.health()
+		health = state.health()
+		health['store'] = os.path.basename(state.cfg.store_path)
+		return health
+
+	# -- SP-1: аккаунты, любимцы, баланс -------------------------------------
+
+	@app.post('/api/auth/register')
+	def register(body: dict, response: Response):
+		login, password = (body or {}).get('login'), (body or {}).get('password')
+		if not login or not _LOGIN_RE.match(str(login)):
+			raise HTTPException(422, 'логин: 3-24 символа, латиница/цифры/_-')
+		if not password or len(str(password)) < 4:
+			raise HTTPException(422, 'пароль: минимум 4 символа')
+		user_id = store.register(str(login), str(password))
+		if user_id is None:
+			raise HTTPException(409, 'логин уже занят')
+		token = store.create_session(user_id)
+		_set_session_cookie(response, token)
+		return {'ok': True, 'login': str(login), 'balance': store.balance(user_id)}
+
+	@app.post('/api/auth/login')
+	def login(body: dict, request: Request, response: Response):
+		client = request.client.host if request.client else '?'
+		if _rate_limited(client):
+			raise HTTPException(429, 'слишком много попыток, подождите немного')
+		login, password = (body or {}).get('login'), (body or {}).get('password')
+		user_id = store.verify(str(login or ''), str(password or ''))
+		if user_id is None:
+			raise HTTPException(401, 'неверный логин или пароль')
+		token = store.create_session(user_id)
+		_set_session_cookie(response, token)
+		return {'ok': True, 'login': str(login), 'balance': store.balance(user_id)}
+
+	@app.post('/api/auth/logout')
+	def logout(request: Request, response: Response):
+		token = request.cookies.get('arena_session')
+		if token:
+			store.drop_session(token)
+		response.delete_cookie('arena_session')
+		return {'ok': True}
+
+	@app.get('/api/me')
+	def me(request: Request):
+		user_id = _user(request)
+		if user_id is None:
+			raise HTTPException(401, 'нет сессии')
+		with store.db() as cur:
+			login = cur.execute('SELECT login FROM users WHERE id=?', (user_id,)).fetchone()[0]
+		return {'login': login, 'balance': store.balance(user_id),
+		        'favorites': store.favorites(user_id)}
+
+	@app.post('/api/me/favorites')
+	def add_favorite(body: dict, request: Request):
+		user_id = _user(request)
+		if user_id is None:
+			raise HTTPException(401, 'нет сессии')
+		bot_id = (body or {}).get('botId')
+		if not isinstance(bot_id, int):
+			raise HTTPException(422, 'botId обязателен')
+		snap, _ = state.snapshot()
+		if not any(b.get('id') == bot_id for b in (snap or {}).get('bots', [])):
+			raise HTTPException(404, 'бот не найден в мире')
+		ok, reason = store.add_favorite(user_id, bot_id)
+		if not ok:
+			raise HTTPException(409, reason)
+		return {'ok': True, 'favorites': store.favorites(user_id)}
+
+	@app.delete('/api/me/favorites/{bot_id}')
+	def del_favorite(bot_id: int, request: Request):
+		user_id = _user(request)
+		if user_id is None:
+			raise HTTPException(401, 'нет сессии')
+		store.remove_favorite(user_id, bot_id)
+		return {'ok': True, 'favorites': store.favorites(user_id)}
+
+	@app.get('/api/me/favorites/day/{bot_id}')
+	def favorite_day(bot_id: int, request: Request):
+		"""«День любимца» (T-19): кэш окна -> бюджет -> brain -> деградация."""
+		user_id = _user(request)
+		if user_id is None:
+			raise HTTPException(401, 'нет сессии')
+		if bot_id not in store.favorites(user_id):
+			raise HTTPException(404, 'бот не в стойле')
+		from .. import llm
+		text, cached = llm.day_for_favorite(state, store, state.cfg, bot_id)
+		return {'text': text, 'cached': cached,
+		        'llmToday': store.llm_count_today(), 'budget': state.cfg.llm_daily_budget}
+
+	@app.get('/api/me/favorites/cards')
+	def favorite_cards(request: Request):
+		"""Стабиль: карточки любимцев на живых данных + счётчик новых событий."""
+		user_id = _user(request)
+		if user_id is None:
+			raise HTTPException(401, 'нет сессии')
+		ids = store.favorites(user_id)
+		snap, _ = state.snapshot()
+		dash, _ = state.dashboard()
+		bots = {b['id']: b for b in (snap or {}).get('bots', [])}
+		status_map = (dash or {}).get('botStatus', {})
+		cards = []
+		for bot_id in ids:
+			bot = bots.get(bot_id)
+			st = status_map.get(str(bot_id)) or {}
+			if not bot:
+				cards.append({'id': bot_id, 'left': True})
+				continue
+			cards.append({
+				'id': bot_id, 'name': bot.get('name'), 'level': bot.get('level'),
+				'grade': st.get('grade') or _grade_for_level(bot.get('level')),
+				'rank': st.get('rank'), 'delta': st.get('delta'), 'score': st.get('score'),
+				'title': st.get('title'), 'dream': st.get('dream'), 'left': False,
+			})
+		return {'cards': cards, 'balance': store.balance(user_id)}
 
 	return app

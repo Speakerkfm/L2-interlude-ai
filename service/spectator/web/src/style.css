@@ -156,3 +156,16 @@ td.empty { text-align: center; }
 
 .soon { text-align: center; padding: 48px 16px; }
 .soon p { max-width: 420px; margin: 8px auto 0; }
+
+.stable { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.fav-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); padding: 14px; display: grid; gap: 6px; }
+.fav-card.left { opacity: .6; }
+.fav-dream { font-size: 12px; color: var(--ink-2); }
+.fav-day { border-top: 1px dashed var(--line); padding-top: 8px; font-size: 13px; line-height: 1.5; }
+.stable-me { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+.auth { max-width: 360px; margin: 48px auto; display: grid; gap: 10px; }
+.auth label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.auth input { padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--r-m); font: inherit; background: var(--surface-2); }
+button.primary, .auth button { padding: 10px; border: 0; border-radius: var(--r-m); background: var(--accent); color: #fff; font: 600 14px inherit; cursor: pointer; }
+button.mini { padding: 4px 10px; font: 600 12px inherit; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface-2); cursor: pointer; }
+button.mini:hover { border-color: var(--accent); }

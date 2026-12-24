@@ -54,7 +54,7 @@
 			'<tbody>' + (rows || '<tr><td colspan="7" class="muted empty">В этом грейде пока никого</td></tr>') + '</tbody></table>';
 	}
 
-	function viewDossier(d) {
+	function viewDossier(d, fav) {
 		var id = d.identity || {}, st = d.status || {}, tr = d.traits || {};
 		var paperdoll = (d.gear && d.gear.paperdoll) || [];
 		var inv = d.inventory || [];
@@ -67,7 +67,8 @@
 			' · казна ' + U.fmtNum(d.clan.treasury) + '</span>' : '—';
 		return '<header class="dossier-head"><h2>' + U.esc(d.name) + '</h2>' +
 			U.gradeBadge(id.grade) + U.crownBadge(st.title) +
-			' <span class="badge arch">' + U.esc(d.archetype || '') + '</span></header>' +
+			' <span class="badge arch">' + U.esc(d.archetype || '') + '</span>' +
+			V.favBtn(d, fav) + '</header>' +
 			'<section class="cols">' +
 			kv('Уровень', id.level + ' · ' + (id.activity || '')) +
 			kv('Место в мире', st.rank != null ? '#' + st.rank + ' ' + U.fmtDelta(st.delta) : '—') +
@@ -140,9 +141,50 @@
 			U.esc(note) + '</p></section>';
 	}
 
+	function viewStable(data, me) {
+		var cards = (data.cards || []).map(function (c) {
+			if (c.left) {
+				return '<div class="fav-card left"><b>Бот #' + c.id + '</b>' +
+					'<span class="muted">покинул мир</span>' +
+					'<button class="mini" data-unfav="' + c.id + '">убрать</button></div>';
+			}
+			return '<div class="fav-card">' +
+				'<div><b>' + U.botLink(c.id, c.name) + '</b> ' + U.gradeBadge(c.grade) + U.crownBadge(c.title) + '</div>' +
+				'<div class="muted">ур. ' + (c.level || '?') + ' · место ' + (c.rank != null ? '#' + c.rank : '—') +
+				' ' + U.fmtDelta(c.delta) + '</div>' +
+				'<div class="fav-dream">' + U.esc(c.dream || '') + '</div>' +
+				'<div class="fav-day" data-day="' + c.id + '"><span class="muted">День любимца ещё не написан…</span></div>' +
+				'<button class="mini" data-unfav="' + c.id + '">убрать из стойла</button></div>';
+		}).join('');
+		var head = me ? '<div class="stable-me"><span>' + U.esc(me.login) + '</span>' +
+			'<span class="badge amber">' + U.fmtNum(me.balance) + '</span></div>' : '';
+		return head +
+			'<section class="stable">' + (cards || '<p class="muted">Стойло пусто. Откройте досье бота и добавьте его в любимцы.</p>') + '</section>';
+	}
+
+	function viewAuth(mode, error) {
+		var isReg = mode === 'register';
+		return '<section class="card auth">' +
+			'<h3>' + (isReg ? 'Регистрация' : 'Вход') + '</h3>' +
+			(error ? '<p class="err">' + U.esc(error) + '</p>' : '') +
+			'<label>Логин<input id="authLogin" maxlength="24" placeholder="3-24, латиница"></label>' +
+			'<label>Пароль<input id="authPass" type="password" maxlength="64" placeholder="минимум 4 символа"></label>' +
+			'<button id="authGo" class="primary">' + (isReg ? 'Зарегистрироваться' : 'Войти') + '</button>' +
+			'<p class="muted">' + (isReg ? 'Уже есть аккаунт? ' : 'Впервые здесь? ') +
+			'<a href="#/' + (isReg ? 'login' : 'register') + '">' + (isReg ? 'Войти' : 'Создать') + '</a></p>' +
+			'</section>';
+	}
+
+	function dossierFavBtn(d, isFav) {
+		if (isFav === undefined || isFav === null) return ''; // не залогинен
+		return isFav ? '<button class="mini" id="favToggle" data-on="1">в стойле — убрать</button>'
+			: '<button class="mini" id="favToggle">в стойло</button>';
+	}
+
 	var V = {
 		world: viewWorld, ladder: viewLadder, dossier: viewDossier,
 		clans: viewClans, clan: viewClan, soon: viewSoon, stat: stat, kv: kv,
+		stable: viewStable, auth: viewAuth, favBtn: dossierFavBtn,
 	};
 
 	if (typeof module !== 'undefined' && module.exports) {

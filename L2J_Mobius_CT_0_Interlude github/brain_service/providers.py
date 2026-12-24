@@ -20,7 +20,7 @@ def call_llm(system, messages, max_tokens=70, temperature=1.0):
     try:
         # bigmodel (GLM) rejects temperature outside [0, 1] with a 400; other providers accept the clamp too.
         kwargs = {}
-        if config.PROVIDER == "bigmodel":
+        if config.PROVIDER in ("bigmodel", "zai"):
             # glm-4.5-flash is a reasoning model: without this it answers in reasoning_content and content stays empty.
             kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
         resp = client.chat.completions.create(model=config.MODEL, max_tokens=max_tokens, temperature=max(0.0, min(temperature, 1.0)),

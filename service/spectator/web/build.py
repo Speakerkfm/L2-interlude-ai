@@ -34,7 +34,7 @@ TEMPLATE = """<!DOCTYPE html>
 		<button data-view="world" data-go="#/world">Мир</button>
 		<button data-view="ladder" data-go="#/ladder/B">Лестница</button>
 		<button data-view="clans" data-go="#/clans">Кланы</button>
-		<button data-view="favorites" data-go="#/soon/favorites">Любимцы</button>
+		<button id="navAuth" data-view="favorites" data-go="#/login">Вход</button>
 		<button data-view="cards" data-go="#/soon/cards">Карты</button>
 		<button data-view="shop" data-go="#/soon/shop">Лавка</button>
 	</nav>

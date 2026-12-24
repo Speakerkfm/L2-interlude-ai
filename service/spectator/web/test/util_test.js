@@ -68,4 +68,21 @@ const clanCard = V.clan({ rows: [{ name: 'K', level: 2, leader: 'L', leaderBot: 
 assert.ok(clanCard.includes('href="#/dossier/9"') && clanCard.includes('офицер') && clanCard.includes('New goal'));
 assert.ok(V.clan({ rows: [] }, 'Nope').includes('не найден'));
 
+/* SP-1: стабиль, auth, кнопка стойла */
+const stable = V.stable({ cards: [
+	{ id: 1, name: 'Bot1', level: 55, grade: 'B', rank: 5, delta: 2, title: 'Veteran', dream: 'own +4' },
+	{ id: 2, left: true },
+] }, { login: 'fan', balance: 1000 });
+assert.ok(stable.includes('href="#/dossier/1"') && stable.includes('Veteran') && stable.includes('покинул мир'));
+assert.ok(stable.includes('fan') && stable.includes('1 тыс'));
+
+const authLogin = V.auth('login');
+assert.ok(authLogin.includes('Вход') && authLogin.includes('authLogin'));
+const authErr = V.auth('register', 'логин уже занят');
+assert.ok(authErr.includes('логин уже занят') && authErr.includes('Зарегистрироваться'));
+
+const favBtn = V.favBtn({}, true);
+assert.ok(favBtn.includes('убрать') && favBtn.includes('data-on="1"'));
+assert.ok(V.favBtn({}, false).includes('в стойло'));      // залогинен, ещё не в стойле
+assert.strictEqual(V.favBtn({}, undefined), '');            // не залогинен — кнопки нет
 console.log('spectator ui test: OK');

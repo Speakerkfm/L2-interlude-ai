@@ -511,6 +511,20 @@ def _validate_lfp(text):
     roles = [token for token in re.split(r"[^a-z]+", (text or "").lower()) if token in _LFP_ROLES]
     return ", ".join(roles) if roles else "NONE"
 
+def _validate_narrative(text):
+    """The NARRATIVE mode is not a chat packet: it feeds the Arena spectator UI.
+    Multi-paragraph prose is legal; paragraphs are trimmed of markdown and control
+    tags, emptied and capped. A reply that ends up with no visible paragraph is ''."""
+    paragraphs = []
+    for block in (text or "").split("\n\n"):
+        block = _CONTROL_TAG_RE.sub(" ", block)
+        block = block.replace("**", "").replace("`", "")
+        block = re.sub(r"[ \t]+", " ", block).strip()
+        if block:
+            paragraphs.append(_cap_prose(block, 600))
+    return "\n\n".join(paragraphs[:8]).strip()
+
+
 def validate_output(mode, text):
     """Enforce the mode's output contract on the model reply (FPC-050). Structured modes get their own shape; every
     other mode is treated as a single-line chat reply with a mode-specific allowed-tag set."""
@@ -518,6 +532,8 @@ def validate_output(mode, text):
         return _validate_item(text)
     if mode == "LFP":
         return _validate_lfp(text)
+    if mode == "NARRATIVE":
+        return _validate_narrative(text)
     return _validate_chat(mode, text)
 
 def finalize_reply(mode, raw):

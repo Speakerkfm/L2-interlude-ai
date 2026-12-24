@@ -41,6 +41,18 @@ def chat():
     if turn_lock is not None:
         turn_lock.acquire()
     try:
+        if mode == "NARRATIVE":
+            # The Arena spectator service (SP-A1/T-19): the body is a fact sheet about one bot's window
+            # (real decisions/events, no invented state). The reply is 3-7 paragraphs for the "pet's day" card,
+            # validated multi-line by contracts._validate_narrative - never a chat packet.
+            system = ("You are the chronicler of a living Lineage 2 Interlude world populated by AI-driven players. "
+                      "You receive a fact sheet about one character's recent hours. Write 3 to 7 short paragraphs "
+                      "in Russian telling their story for a spectator who follows this character. "
+                      "Use ONLY the facts given: never invent items, names, places, numbers or events that are not in the sheet; "
+                      "you may add mood and colour around the facts, but a reader must be able to match every claim back to them. "
+                      "Do not use markdown, headers or lists - plain paragraphs separated by blank lines only. "
+                      "Do not address the reader or mention that these are game bots or that you are an AI.")
+            reply = contracts.sanitize(providers.call_llm(system, [{"role": "user", "content": message}], 1500, 0.7))
         if mode == "ITEM":
             # Translate trade-chat shorthand/slang into a plain item name for a datapack search.
             system = ("You convert Lineage 2 Interlude trade-chat shorthand into the plain English item name. "
