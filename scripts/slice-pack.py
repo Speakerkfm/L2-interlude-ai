@@ -19,7 +19,7 @@ JSONL = os.path.join(GAME, "dist/game/log/BotAi-combat.jsonl")
 OUTDIR = os.path.join(ROOT, "logs/slices")
 
 LINE_RE = re.compile(r"\[(\d+)/(\d+) (\d+):(\d+):(\d+)\]")
-BOT_RE = re.compile(r"bot=([A-Za-z]+)")
+BOT_RE = re.compile(r"bot=([^\s(=,]+)")
 KIND_RE = re.compile(r"BotAi (\w[\w-]*):")
 
 
