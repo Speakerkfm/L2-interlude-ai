@@ -376,11 +376,12 @@ class Store:
 	# -- кэш LLM -------------------------------------------------------------
 
 	def llm_get(self, cache_key, max_age_seconds):
+		"""Возвращает (текст, unix-время записи) либо None, если кэш протух."""
 		with self.db() as cur:
 			row = cur.execute('SELECT text, created_at FROM llm_cache WHERE cache_key=?', (cache_key,)).fetchone()
 		if not row or row[1] < time.time() - max_age_seconds:
 			return None
-		return row[0]
+		return row[0], row[1]
 
 	def llm_put(self, cache_key, text):
 		with self.db() as cur:

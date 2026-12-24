@@ -222,8 +222,9 @@ def create_app(state, store):
 		if bot_id not in store.favorites(user_id):
 			raise HTTPException(404, 'бот не в стойле')
 		from .. import llm
-		text, cached = llm.day_for_favorite(state, store, state.cfg, bot_id)
-		return {'text': text, 'cached': cached,
+		day = llm.day_for_favorite(state, store, state.cfg, bot_id)
+		return {'text': day['text'], 'cached': day['cached'],
+		        'ts': day['ts'], 'next': day['next'],
 		        'llmToday': store.llm_count_today(), 'budget': state.cfg.llm_daily_budget}
 
 	# -- SP-2: карты предсказаний ---------------------------------------------

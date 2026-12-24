@@ -54,8 +54,10 @@ def test_day_first_call_then_cache(client):
 	r1 = client.get('/api/me/favorites/day/7')
 	assert r1.status_code == 200
 	assert r1.json()['cached'] is False and 'Жил-был бот' in r1.json()['text']
+	assert r1.json()['ts'] > 0 and r1.json()['next'] > r1.json()['ts'], 'метка выпуска обязательна'
 	r2 = client.get('/api/me/favorites/day/7')
 	assert r2.json()['cached'] is True
+	assert r2.json()['ts'] == r1.json()['ts'], 'кэш-хит сохраняет время составления'
 	assert len(client._calls) == 1, 'кэш-хит не должен тратить вызов'
 
 
@@ -71,8 +73,9 @@ def test_day_budget_exhausted_degrades(client):
 def test_day_brain_down_degrades(client, monkeypatch):
 	monkeypatch.setattr(llm, '_call_brain', lambda cfg, name, body, timeout=60: '')
 	client._store.grant(client._store.verify('dayfan', 'pass'), 'noop', 0)  # не влияет
-	text, _ = llm.day_for_favorite(StubState(), client._store, StubState.cfg, 12345)
-	assert text.startswith('День по фактам')
+	day = llm.day_for_favorite(StubState(), client._store, StubState.cfg, 12345)
+	assert day['text'].startswith('День по фактам')
+	assert day['ts'] > 0 and day['next'] > day['ts']
 
 
 def test_day_requires_favorite(client):

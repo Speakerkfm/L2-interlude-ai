@@ -298,11 +298,17 @@
 		[].forEach.call(main.querySelectorAll('[data-day]'), function (slot) {
 			api('/api/me/favorites/day/' + slot.dataset.day).then(function (d) {
 				slot.classList.remove('muted');
-				slot.innerHTML = d.cached ? '<span class="muted">из свитка хроникёра</span><br>' + d.text : d.text;
+				slot.innerHTML = '<span class="day-head">составлено в ' + fmtHM2(d.ts) +
+					' · новый выпуск после ' + fmtHM2(d.next) + '</span>' + U.esc(d.text);
 			}).catch(function (e) {
 				slot.innerHTML = '<span class="muted">' + U.esc(e.msg || 'день не читается') + '</span>';
 			});
 		});
+	}
+
+	function fmtHM2(unixSec) {
+		var d = new Date((unixSec || 0) * 1000);
+		return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
 	}
 
 	function renderCards() {

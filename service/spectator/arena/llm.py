@@ -77,11 +77,17 @@ def _call_brain(cfg, bot_name, body, timeout=60):
 
 
 def day_for_favorite(state, store, cfg, bot_id):
-	"""Текст «Дня любимца» для карточки: кэш -> бюджет -> brain -> деградация."""
+	"""Текст «Дня любимца» для карточки: кэш -> бюджет -> brain -> деградация.
+
+	Возвращает {'text', 'cached', 'ts', 'next'}: ts — unix-секунды, когда текст
+	составлен; next — unix-секунды конца окна, после которого выйдет новый выпуск.
+	"""
 	key = 'day:%s:%s' % (bot_id, window_key())
+	next_release = (window_key() + 1) * WINDOW_SECONDS
 	cached = store.llm_get(key, CACHE_STALE_AFTER)
 	if cached is not None:
-		return cached, True
+		text, created_at = cached
+		return {'text': text, 'cached': True, 'ts': created_at, 'next': next_release}
 
 	header, lines = _facts_for_bot(state, bot_id)
 	body = header + '\n\nRecent events:\n' + ('\n'.join(lines) if lines else '(no events recorded this window)')
@@ -95,5 +101,6 @@ def day_for_favorite(state, store, cfg, bot_id):
 		raw = _call_brain(cfg, name, body)
 		store.llm_record_call()
 		text = raw if raw else _degraded(lines)
+	ts = int(time.time())
 	store.llm_put(key, text)
-	return text, False
+	return {'text': text, 'cached': False, 'ts': ts, 'next': next_release}

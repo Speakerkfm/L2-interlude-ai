@@ -121,7 +121,7 @@
 			sg('убийств игроков', (d.combat && d.combat.pvpKills) || 0) +
 			sg('напал на мирных', (d.combat && d.combat.pkKills) || 0) +
 			sg('деньги с собой', U.fmtNum((d.economy || {}).adena)) +
-			sg('соперники впереди', st.ahead != null ? st.ahead : '—') +
+			sg('соперники', rivalsText(st)) +
 			'</div></div>' +
 			'<div class="card"><h3>Клан и мечта</h3><div class="stat-grid">' +
 			sg('клан', clan) +
@@ -139,6 +139,14 @@
 
 	function sg(k, v) {
 		return '<span class="k">' + U.esc(k) + '</span><span class="v">' + (v == null ? '—' : v) + '</span>';
+	}
+
+	/* «соперники»: из трёх соседей по рейтингу бот обогнал столько-то. null = до первого ранг-пасса. */
+	function rivalsText(st) {
+		if (st.ahead == null) return '—';
+		var n = (st.rivals || []).length;
+		if (!n) return '—';
+		return 'обогнал ' + (n - st.ahead) + ' из ' + n;
 	}
 
 	function viewClans(data) {
