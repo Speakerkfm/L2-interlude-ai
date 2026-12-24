@@ -28,6 +28,9 @@ __pycache__/
 /dist/arena.db
 /dist/arena.db-shm
 /dist/arena.db-wal
+/service/spectator/arena.db
+/service/spectator/arena.db-shm
+/service/spectator/arena.db-wal
 /L2J_Mobius_CT_0_Interlude github/dist/login/log/server-center*
 
 # Dev stand runtime logs (Wi 0.1)
