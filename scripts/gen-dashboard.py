@@ -556,6 +556,236 @@ def _status_race():
             "mobility": round(mob, 3), "top": top}
 
 
+# ---- BOT-2026-077 (owner request): the M54-M58 status layer made visible ----
+# Every bot's saved stats_json already carries what the night built: rank,
+# score, delta, rivals, archetype and dream. This folds them into the export
+# for the per-bot cards (botStatus) plus the aggregates a "Status & dreams"
+# page reads: crowns (M55 rules recomputed read-only), archetype and dream
+# distributions, the enchant race (M52), clan treasuries (M50) and the world's
+# health counters. Everything heavy is swept once a minute; the 1s watch
+# loop only re-serializes the dict.
+LPOP_FILE = SERVER / "dist" / "game" / "log" / "LivingPopulation.json"
+LPOP_DECISIONS = SERVER / "dist" / "game" / "log" / "LivingPopulation-decisions.jsonl"
+STDOUT_LOG = ROOT / "logs" / "dev-stand" / "game-stdout.log"
+STATUS_SNAPSHOT_TTL = 60.0
+_STATUS_SNAP = {"stamp": 0.0, "data": None}
+_LPOP_CACHE = {"mtime": None, "data": None}
+
+
+def _lpop():
+    """The living snapshot, parsed once per rewrite (several payload builders
+    read it; a 5 MB parse must not happen per builder per second)."""
+    try:
+        m = LPOP_FILE.stat().st_mtime
+    except OSError:
+        return {}
+    if _LPOP_CACHE["mtime"] != m:
+        try:
+            _LPOP_CACHE.update(mtime=m, data=json.loads(LPOP_FILE.read_text(errors="ignore")))
+        except Exception:
+            _LPOP_CACHE.update(mtime=m, data={})
+    return _LPOP_CACHE["data"]
+
+
+def bai_money(n):
+    """1234567 -> '1.23M' — crowns read better than raw adena."""
+    if n >= 1000000:
+        return str(round(n / 1000000.0, 2)) + "M adena"
+    if n >= 1000:
+        return str(round(n / 1000.0, 1)) + "k adena"
+    return str(n) + " adena"
+
+
+def _crown_holders(rows, lp_bots, pk_by_id):
+    """M55's best-of rules, recomputed read-only for the overview: champion =
+    rank 1 composite, veteran = top level, dreadful = most innocent kills,
+    tycoon = richest. One crown per bot (the engine's rule: a bot that already
+    holds a title is skipped), ties break to the lower id. Pure — the
+    selftest pins both the tie-break and the one-crown rule."""
+    taken = set()
+    out = []
+    pillars = (
+        ("Champion", lambda b, st: -(int(st["rank"] or 0)), lambda b, st: "composite #" + str(st["rank"])),
+        ("Veteran", lambda b, st: int(b.get("level") or 0), lambda b, st: "level " + str(b.get("level"))),
+        ("Dreadful", lambda b, st: int(pk_by_id.get(str(b["id"]), 0)), lambda b, st: str(pk_by_id.get(str(b["id"]), 0)) + " innocent kills"),
+        ("Tycoon", lambda b, st: int(b.get("adena") or 0), lambda b, st: bai_money(int(b.get("adena") or 0))),
+    )
+    for title, val_of, note_of in pillars:
+        pick = None
+        for b in lp_bots:
+            bid_n = int(b["id"])
+            if bid_n in taken:
+                continue
+            st = rows.get(str(bid_n))
+            if not st:
+                continue
+            v = val_of(b, st)
+            if v is None:
+                continue
+            if pick is None or v > pick[0] or (v == pick[0] and bid_n < pick[1]):
+                pick = (v, bid_n, b)
+        if pick:
+            taken.add(pick[1])
+            out.append({"title": title, "id": pick[1], "name": pick[2].get("name"), "note": note_of(pick[2], rows[str(pick[1])])})
+    return out
+
+
+def _parse_boot_events(events, now_ms):
+    """Count the status layer's decision events over a rolling 24h: dreams
+    fulfilled (M58), rival pressure (M57), the enchant race's buys and reads
+    (M52). Pure — takes parsed journal lines."""
+    c = {"dreams24": 0, "pressure24": 0, "scrolls24": 0, "enchanted24": 0}
+    for e in events:
+        t = e.get("t")
+        if not t or now_ms - t > 24 * 3600 * 1000:
+            continue
+        text = str(e.get("text") or "")
+        if text.startswith("Dream fulfilled: "):
+            c["dreams24"] += 1
+        elif text.startswith("Passed in the status race: "):
+            c["pressure24"] += 1
+        elif text.startswith("Bought ") and " enchant scroll(s)" in text:
+            c["scrolls24"] += 1
+        elif text.startswith("Enchanted its "):
+            c["enchanted24"] += 1
+    return c
+
+
+def _stdout_boot():
+    """Boot-scoped health: the dev stand's stdout starts empty every boot, so
+    whole-file counts are honest 'since boot' numbers — deadlocks (M53),
+    skipped periodic cycles (M59), SEVERE, status passes."""
+    out = {"severe": 0, "deadlocks": 0, "cycleSkipped": 0, "statusPasses": 0}
+    try:
+        text = STDOUT_LOG.read_text(errors="ignore")
+    except OSError:
+        return out
+    out["severe"] = text.count("SEVERE")
+    out["deadlocks"] = text.count("DEADLOCK REPORT")
+    out["cycleSkipped"] = text.count("cycle skipped")
+    out["statusPasses"] = text.count("status race pass")
+    return out
+
+
+def _status_snapshot():
+    """One sweep a minute: per-bot status fields, crowns, archetype and dream
+    distributions, the enchant histogram, boot event counters, clan
+    treasuries and the world's health. The 1s watch loop re-serializes."""
+    import time as _time
+    now = _time.time()
+    if _STATUS_SNAP["data"] is not None and now - _STATUS_SNAP["stamp"] < STATUS_SNAPSHOT_TTL:
+        return _STATUS_SNAP["data"]
+    lp = _lpop()
+    lp_bots = [b for b in lp.get("bots", []) if isinstance(b, dict) and b.get("id") is not None]
+    rows = {}
+    for bid, sj in q("SELECT id, stats_json FROM living_population_bots"):
+        try:
+            j = json.loads(sj or "")
+        except Exception:
+            continue
+        st = j.get("status") or {}
+        if not st:
+            continue
+        rows[str(bid)] = {"rank": st.get("rank"), "score": st.get("score"), "delta": st.get("delta", 0),
+                          "ahead": st.get("ahead", 0), "rivals": st.get("rivals") or [],
+                          "arch": j.get("archetype"), "dream": j.get("dream")}
+    pk_by_id = {}
+    for bid, pk in q("SELECT b.id, c.pkkills FROM living_population_bots b "
+                     "JOIN characters c ON b.char_id = c.charId"):
+        pk_by_id[str(bid)] = int(pk or 0)
+    crowns = _crown_holders(rows, lp_bots, pk_by_id)
+    titles = {str(c["id"]): c["title"] for c in crowns}
+    bot_status = {}
+    arch = {}
+    dreams = {}
+    for bid, st in rows.items():
+        bot_status[bid] = {"rank": st["rank"], "score": st["score"], "delta": st["delta"],
+                           "ahead": st["ahead"], "rivals": st["rivals"], "arch": st["arch"],
+                           "dream": st["dream"], "title": titles.get(bid)}
+        if st["arch"]:
+            arch[st["arch"]] = arch.get(st["arch"], 0) + 1
+        if st["dream"]:
+            dreams[st["dream"]] = dreams.get(st["dream"], 0) + 1
+    dream_top = sorted(dreams.items(), key=lambda kv: -kv[1])[:8]
+    hist = [[int(r[0]), int(r[1])] for r in q(
+        "SELECT i.enchant_level, COUNT(*) FROM items i "
+        "JOIN living_population_bots b ON b.char_id = i.owner_id "
+        "WHERE i.enchant_level BETWEEN 1 AND 6 GROUP BY i.enchant_level ORDER BY i.enchant_level")]
+    events = []
+    try:
+        for ln in LPOP_DECISIONS.read_text(errors="ignore").splitlines():
+            try:
+                events.append(json.loads(ln))
+            except Exception:
+                pass
+    except OSError:
+        pass
+    boot = _parse_boot_events(events, int(now * 1000))
+    health = _stdout_boot()
+    try:
+        health["decisionsAgeMin"] = round((now - LPOP_DECISIONS.stat().st_mtime) / 60.0, 1)
+    except OSError:
+        health["decisionsAgeMin"] = None
+    clans = [c for c in lp.get("clans", []) if isinstance(c, dict)]
+    clan_levels = {}
+    for c in clans:
+        clan_levels[str(c.get("level"))] = clan_levels.get(str(c.get("level")), 0) + 1
+    treasury = sum(int(c.get("treasury") or 0) for c in clans)
+    clan_top = sorted(((c.get("name"), int(c.get("treasury") or 0), c.get("level")) for c in clans),
+                      key=lambda r: -r[1])[:3]
+    data = {"botStatus": bot_status, "crowns": crowns, "archetypes": arch,
+            "dreams": dream_top, "dreamers": sum(dreams.values()),
+            "enchantHist": hist, "bootEvents": boot, "worldHealth": health,
+            "clansHealth": {"levels": sorted(clan_levels.items()), "treasury": treasury,
+                            "top": clan_top, "count": len(clans)}}
+    _STATUS_SNAP.update(stamp=now, data=data)
+    return data
+
+
+def selftest_status_monitor():
+    """BOT-2026-077 harness: crown rules with deterministic ties, the boot
+    event counters reading the decisions journal's own line shape."""
+    rows = {"1": {"rank": 1, "arch": "DUELIST"}, "2": {"rank": 1, "arch": "TYCOON"},
+            "3": {"rank": 5, "arch": "DUELIST"}}
+    lp_bots = [{"id": 1, "name": "Alpha", "level": 40, "adena": 100},
+               {"id": 2, "name": "Beta", "level": 40, "adena": 900},
+               {"id": 3, "name": "Gamma", "level": 10, "adena": 500}]
+    crowns = _crown_holders(rows, lp_bots, {"1": 3, "3": 9})
+    by_title = {c["title"]: c for c in crowns}
+    # rank tie 1 vs 1 -> lower id wins the crown
+    assert by_title["Champion"]["id"] == 1, by_title
+    # one crown per bot: Alpha holds Champion, so the level tie's runner-up
+    # Beta takes Veteran; Gamma is the only one left for both Dreadful and
+    # Tycoon — three bots can carry at most three crowns
+    assert by_title["Veteran"]["id"] == 2 and by_title["Dreadful"]["id"] == 3, by_title
+    assert "Tycoon" not in by_title, by_title
+    # one crown per bot: the same bot topping two pillars hands the second
+    # crown to the runner-up (seen live: Pyryr held Veteran and Tycoon)
+    rows2 = {"1": {"rank": 1}, "2": {"rank": 2}, "3": {"rank": 3}, "4": {"rank": 4}}
+    lp2 = [{"id": 1, "name": "Dual", "level": 80, "adena": 900},
+           {"id": 2, "name": "Second", "level": 70, "adena": 500},
+           {"id": 3, "name": "Third", "level": 60, "adena": 400},
+           {"id": 4, "name": "Fourth", "level": 50, "adena": 300}]
+    c2 = {c["title"]: c for c in _crown_holders(rows2, lp2, {})}
+    # Dual tops level AND adena; Veteran falls to Second, the pk tie hands
+    # Dreadful to Third (lower id), Tycoon lands on Fourth
+    assert c2["Veteran"]["id"] == 2 and c2["Dreadful"]["id"] == 3 and c2["Tycoon"]["id"] == 4, c2
+    day = 24 * 3600 * 1000
+    events = [
+        {"t": 1000, "text": "Dream fulfilled: Join a clan"},
+        {"t": 1000, "text": "Dream fulfilled: Out-level the rival at 57"},
+        {"t": 1000, "text": "Passed in the status race: 2 of its rivals run above it now"},
+        {"t": 1000, "text": "Bought 3 enchant scroll(s) (item 956) in Rune for 18,000 adena"},
+        {"t": 1000, "text": "Enchanted its Necklace of Darkness to +1"},
+        {"t": 1000, "text": "Enchanted its Knife to +3"},
+        {"t": 1000 - day - 1, "text": "Dream fulfilled: stale, outside the window"},
+        {"t": 1000, "text": "Bought a potion (not a scroll buy line)"},
+    ]
+    c = _parse_boot_events(events, 1000 + 1000)
+    assert c == {"dreams24": 2, "pressure24": 1, "scrolls24": 1, "enchanted24": 2}, c
+    print("selftest_status_monitor: OK")
+
+
 def build_payload():
     """One JSON file the l2admin BotAi section reads (log/BotAi-dashboard.json).
     Ids stay raw here; the page decodes labels — the decode maps live in one
@@ -617,6 +847,8 @@ def build_payload():
             "degraded": scalar("SELECT COUNT(*) FROM llm_call_log WHERE ts > DATE_SUB(NOW(), INTERVAL 24 HOUR) AND ok=0"),
         },
     }
+    # BOT-2026-077: the status layer — per-bot cards (botStatus) + aggregates
+    payload.update(_status_snapshot())
     # Legacy rows recorded the anchor key (rb-25092 / epic-29020) as the
     # spot; resolve those ids to boss names from the game's npc XML stats.
     boss_names = {}
@@ -856,6 +1088,7 @@ def main():
     as_json = "--json" in _s.argv
     if "--selftest" in _s.argv:
         selftest_kill24()
+        selftest_status_monitor()
         return 0
     while True:
         if as_json:

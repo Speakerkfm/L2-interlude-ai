@@ -54,6 +54,7 @@ function navItems(){
     { group:"BotAi World", items:[
       { id:"__bai_ov", nav:"Overview", icon:"live", open:() => baiOpen("__bai_ov") },
       { id:"__bai_feat", nav:"Features", icon:"live", open:() => baiOpen("__bai_feat") },
+      { id:"__bai_race", nav:"Status & dreams", icon:"olymp", open:() => baiOpen("__bai_race") },
       { id:"__bai_wars", nav:"Wars & spots", icon:"clan", open:() => baiOpen("__bai_wars") },
       { id:"__bai_feed", nav:"Chronicle", icon:"clock", open:() => baiOpen("__bai_feed") },
       { id:"__bai_beh", nav:"Behavior", icon:"map", open:() => baiOpen("__bai_beh") },

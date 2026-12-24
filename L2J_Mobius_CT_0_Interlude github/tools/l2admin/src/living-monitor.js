@@ -558,6 +558,7 @@ function lpBotsTableHtml(){
   return lpPickBarHtml() +
     '<div class="lp-table-wrap"><table class="lp-table"><thead><tr><th class="lp-c-pick"></th>' +
       th("name", "Name") + th("level", "Level", "n") + th("cls", "Class") + th("gear", "Gear") + th("adena", "Adena", "n") + th("earned", "Earned", "n") + th("income", "Adena/h", "n") + th("kills", "Kills", "n") +
+      '<th class="n" title="Rank in the engine\'s status race (composite of gear, clan, pvp, group, level, wealth)">Rank</th>' +
       '<th class="n" title="PvP kills from the BotAi event journal (needs the dashboard exporter)">PvP</th>' +
       '<th class="n" title="Kills of innocent (unflagged) victims — PK">PK</th>' +
       th("where", "Where") +
@@ -570,6 +571,9 @@ function lpBotsTableHtml(){
           (lpState.removing.has(String(b.id)) ? ' <span class="lp-removing">removing</span>' : '') +
           '<small>' + escapeHtml(String(b.race)) + (b.clan ? ' &#183; ' + escapeHtml(String(b.clan)) : '') + '</small></div></div></td>' +
         '<td class="n"><b>' + escapeHtml(String(b.level)) + '</b><span class="lp-lvbar" title="' + progress + '% into the level"><i style="width:' + progress + '%"></i></span></td>' +
+        (function(){ const ss = (typeof baiBotStatus === "function") ? baiBotStatus(b.id) : null;
+          const d = ss ? (Number(ss.delta) || 0) : 0;
+          return '<td class="n">' + (ss && ss.rank != null ? ("#" + lpNum(ss.rank) + (d < 0 ? " \u2193" + Math.abs(d) : d > 0 ? " \u2191" + d : "")) : "&mdash;") + '</td>'; })() +
         '<td>' + escapeHtml(lpClassName(b.classId)) + '</td>' +
         '<td>' + lpGearStripHtml(b, 12) + '</td>' +
         '<td class="n">' + lpNum(b.adena) + '</td>' +
@@ -1224,6 +1228,28 @@ function lpBaiCombatHtml(b){
     ? '<ol class="lp-log">' + rows.join('') + '</ol>'
     : '<p class="lp-muted">No BotAi kills or deaths in the current journal window.</p>') + tally + '</div>';
 }
+/* BOT-2026-077 (owner request): the bot's place in the status race — rank,
+ * composite score and its move since the last engine pass, the archetype its
+ * traits picked (M56), the dream it chases (M58), the rivals it measures
+ * itself against (M57) and the crown it holds (M55). */
+function lpStatusHtml(b){
+  if (typeof baiBotStatus !== "function") return "";
+  const st = baiBotStatus(b.id);
+  if (!st) return "";
+  const delta = Number(st.delta) || 0;
+  const arrow = delta > 0 ? " \u2191" + delta : delta < 0 ? " \u2193" + Math.abs(delta) : "";
+  const rivals = Array.isArray(st.rivals) && st.rivals.length
+    ? st.rivals.map(r => (typeof baiBot === "function" ? baiBot(r) : "#" + r)).join(", ")
+    : "";
+  return '<div class="lp-section"><h4>Status</h4>' + lpKvHtml([
+    ["Rank", st.rank != null ? ("#" + lpNum(st.rank) + " of 1000" + arrow) : null],
+    ["Composite score", st.score != null ? Number(st.score).toFixed(3) : null],
+    ["Archetype", st.arch ? String(st.arch).toLowerCase() : null],
+    ["Crown", st.title || null],
+    ["Dream", st.dream || null],
+    ["Rivals", rivals ? (rivals + " (" + lpNum(st.ahead) + " above it now)") : null]
+  ]) + '</div>';
+}
 function lpGearSectionHtml(b, compact){
   const worn = Array.isArray(b.equipment) ? b.equipment : null;
   return '<div class="lp-section"><h4>Equipment</h4><p class="lp-gear-grade">' + escapeHtml(lpGear(b)) + '</p>' +
@@ -1241,7 +1267,7 @@ function lpSideCardHtml(b){
     '<div class="lp-card-actions">' + (history ? '<button type="button" data-lp-act="why" class="btn btn-primary lp-btn">Why: its decisions</button>' : '<button type="button" data-lp-act="open" class="btn btn-primary lp-btn">Open bot page</button>') +
       (lpState.cluster || lpFiltered().length ? '<button type="button" id="lpBackToRoster" class="btn btn-ghost lp-btn">Back to roster</button>' : '') +
       (history ? '' : lpGiveButtonHtml(b)) + '</div>' + // a replayed bot is a row of a run, not a bot to give to
-    lpBotTilesHtml(b) + lpNowHtml(b) + lpGearSectionHtml(b, true) + lpDecisionsHtml(b, 5) + lpBaiCombatHtml(b) +
+    lpBotTilesHtml(b) + lpNowHtml(b) + lpGearSectionHtml(b, true) + lpDecisionsHtml(b, 5) + lpBaiCombatHtml(b) + lpStatusHtml(b) +
   '</div>';
 }
 // The Bot page: everything the snapshot knows about one bot, laid out like the game's own windows.
@@ -1274,7 +1300,7 @@ function lpBotPageHtml(b){
           ["Clan", b.clan || (Number(b.clanId) > 0 ? ("#" + b.clanId) : "none")],
           ["Clan mood", (b.clanMood == null) ? null : (b.clanMoodWhy ? ("unhappy " + b.clanMood + "/100, " + b.clanMoodWhy) : "content")]
         ]) + lpTraitsHtml(b.traits) + lpPartnersHtml(b.partners) + '</div>' +
-        lpDecisionsHtml(b) + lpBaiCombatHtml(b) +
+        lpDecisionsHtml(b) + lpBaiCombatHtml(b) + lpStatusHtml(b) +
         '<p class="lp-muted lp-pos">Position ' + (b.x != null ? lpNum(b.x) + ", " + lpNum(b.y) + ", " + lpNum(b.z) : "-") + ' &#183; id ' + escapeHtml(String(b.id)) + '</p>' +
       '</div>' +
     '</div>';

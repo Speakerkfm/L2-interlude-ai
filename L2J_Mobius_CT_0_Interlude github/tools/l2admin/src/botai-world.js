@@ -14,7 +14,7 @@
  * ============================================================ */
 const baiState = { timer: null, live: true, data: null, names: null, status: "", feed: null, filter: "all", q: "" };
 
-const BAI_PAGES = { __bai_ov: "Overview", __bai_feat: "Features", __bai_wars: "Wars & spots", __bai_feed: "Chronicle", __bai_council: "Councils & grudges", __bai_beh: "Behavior" };
+const BAI_PAGES = { __bai_ov: "Overview", __bai_feat: "Features", __bai_race: "Status & dreams", __bai_wars: "Wars & spots", __bai_feed: "Chronicle", __bai_council: "Councils & grudges", __bai_beh: "Behavior" };
 function baiIsPage(id){ return Object.prototype.hasOwnProperty.call(BAI_PAGES, id); }
 function baiActivePage(){ return baiIsPage(state.activeTab) ? state.activeTab : null; }
 
@@ -96,6 +96,18 @@ function baiBotStats(id){
     baiLoad().then(() => { baiState._lpLoad = false; if (typeof lpRenderView === "function") lpRenderView(); }).catch(() => { baiState._lpLoad = false; });
   }
   const s = baiState.data && baiState.data.botStats;
+  return s ? s[String(id)] || null : null;
+}
+/* Per-bot status fields for the bot cards (owner request): the M54-M58
+ * layer — rank, composite score, delta, archetype, dream, rivals and a
+ * crown when the bot holds one. Loads the dashboard export on demand the
+ * same way baiBotStats does (the Bots tab renders before baiLoad ran). */
+function baiBotStatus(id){
+  if (!baiState.data && !baiState._lpLoad){
+    baiState._lpLoad = true;
+    baiLoad().then(() => { baiState._lpLoad = false; if (typeof lpRenderView === "function") lpRenderView(); }).catch(() => { baiState._lpLoad = false; });
+  }
+  const s = baiState.data && baiState.data.botStatus;
   return s ? s[String(id)] || null : null;
 }
 function baiClan(id){
@@ -259,6 +271,67 @@ function baiPaint(id){
       const mu = (w.murderers || {});
       html += "<h3>Murderer rampages</h3>" + baiKpiCard("ascends 24h", mu.ascends) + baiKpiCard("fell 24h", mu.fell) +
         baiKpiCard("life p50", mu.lifeP50 == null ? "-" : mu.lifeP50 + "s") + baiKpiCard("life p90", mu.lifeP90 == null ? "-" : mu.lifeP90 + "s") + baiKpiCard("victims p50", mu.victimsP50);
+    }
+  }
+  else if (id === "__bai_race"){
+    // BOT-2026-077: the M54-M58 status layer — crowns (M55), archetypes and
+    // dreams (M56/M58), rival pressure (M57), the enchant race (M52), clan
+    // treasuries (M50) and the world's health since boot
+    const crowns = (d && d.crowns) || [];
+    const arch = (d && d.archetypes) || {};
+    const dreams = (d && d.dreams) || [];
+    const be = (d && d.bootEvents) || {};
+    const wh = (d && d.worldHealth) || {};
+    const ch = (d && d.clansHealth) || {};
+    const hist = (d && d.enchantHist) || [];
+    if (!d || (!crowns.length && !Object.keys(arch).length)){
+      html = "<p>No status layer in the export — run a fresh gen-dashboard.py (BOT-2026-077).</p>";
+    }
+    else {
+      const bar = (label, n, max) => {
+        const pct = Math.min(100, Math.round(n / Math.max(1, max) * 100));
+        return '<div class="bai-bar-row"><span class="bai-bar-label">' + label + '</span><span class="bai-bar"><span style="width:' + pct + '%"></span></span><b>' + baiNum(n) + "</b></div>";
+      };
+      const histBars = (pairs, fmt) => {
+        if (!pairs.length) return "<p class='bai-note'>No data yet.</p>";
+        const max = pairs.reduce((m, p) => Math.max(m, p[1]), 1);
+        return pairs.map(p => bar(fmt(p[0]), p[1], max)).join("");
+      };
+      html = "<h3>Crowns <span class='bai-dim'>(one per bot)</span></h3><div class='bai-kpi'>";
+      crowns.forEach(c => { html += baiKpiCard(c.title, c.name); });
+      html += "</div>";
+      if (crowns.length) html += '<p class="bai-note">' + crowns.map(c => "<b>" + c.title + "</b> " + escapeHtml(c.name) + " — " + escapeHtml(c.note)).join(" · ") + "</p>";
+      html += "<h3>Dreams <span class='bai-dim'>(M58: the nearest reachable milestone)</span></h3><div class='bai-kpi'>" +
+        baiKpiCard("Dreams fulfilled / 24h", be.dreams24) +
+        baiKpiCard("Dreaming now", d && d.dreamers) +
+        baiKpiCard("Rival pressure / 24h", be.pressure24) +
+        "</div><div class='bai-wide bai-card'><span>What they dream of</span>" + histBars(dreams, t => escapeHtml(String(t))) + "</div>";
+      html += "<h3>Archetypes <span class='bai-dim'>(M56: traits pick the path)</span></h3><div class='bai-wide bai-card'><span>Ways to status</span>" +
+        histBars(Object.keys(arch).map(k => [k, arch[k]]), t => escapeHtml(String(t))) + "</div>";
+      const organics = hist.reduce((s, p) => s + p[1], 0);
+      html += "<h3>Enchant race <span class='bai-dim'>(M52: scrolls bought with the surplus)</span></h3><div class='bai-kpi'>" +
+        baiKpiCard("Scroll buys / 24h", be.scrolls24) +
+        baiKpiCard("Enchants read / 24h", be.enchanted24) +
+        baiKpiCard("Organic enchanted pieces", organics) +
+        "</div><div class='bai-wide bai-card'><span>Enchant levels on bots' gear</span>" +
+        histBars(hist, t => "+" + t) + "</div>";
+      const lvlNote = (ch.levels || []).map(l => "lv " + l[0] + ": " + l[1]).join(" · ");
+      html += "<h3>Clans <span class='bai-dim'>(M50: tithes feed the treasury)</span></h3><div class='bai-kpi'>" +
+        baiKpiCard("Living clans", ch.count) +
+        baiKpiCard("Treasuries, total", baiNum(ch.treasury)) +
+        "</div>";
+      if (lvlNote) html += '<p class="bai-note">levels: ' + escapeHtml(lvlNote) + "</p>";
+      if (ch.top && ch.top.length){
+        html += "<table><tr><th>Clan</th><th>Treasury</th><th>Level</th></tr>" +
+          ch.top.map(c => "<tr><td>" + escapeHtml(String(c[0])) + "</td><td>" + baiNum(c[1]) + "</td><td>" + baiNum(c[2]) + "</td></tr>").join("") + "</table>";
+      }
+      html += "<h3>World health <span class='bai-dim'>(since boot)</span></h3><div class='bai-kpi'>" +
+        baiKpiCard("Deadlock reports", wh.deadlocks, Number(wh.deadlocks) > 0) +
+        baiKpiCard("Skipped periodic cycles", wh.cycleSkipped, Number(wh.cycleSkipped) > 0) +
+        baiKpiCard("SEVERE", wh.severe, Number(wh.severe) > 0) +
+        baiKpiCard("Status passes", wh.statusPasses) +
+        baiKpiCard("Cold decisions age, min", wh.decisionsAgeMin, Number(wh.decisionsAgeMin) > 10) +
+        "</div>";
     }
   }
   else if (id === "__bai_wars"){
