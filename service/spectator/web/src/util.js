@@ -35,9 +35,15 @@
 		return '<span class="grade-badge ' + (GRADE_CLS[g] || 'g-c') + '">' + esc(g) + '</span>';
 	}
 
+	var RU_TITLES = { Champion: 'Чемпион', Veteran: 'Ветеран', Tycoon: 'Богач', Dreadful: 'Гроза' };
+	var RU_ARCH = { DUELIST: 'дуэлянт', TYCOON: 'магнат', WARLORD: 'завоеватель' };
+
+	function titleRu(t) { return RU_TITLES[t] || t; }
+	function archRu(a) { return RU_ARCH[a] || a; }
+
 	function crownBadge(title) {
 		if (!title) return '';
-		return ' <span class="badge crown">' + esc(title) + '</span>';
+		return ' <span class="badge crown">★ ' + esc(titleRu(title)) + '</span>';
 	}
 
 	var ITEMS = null; // {id: [имя, индекс на листе]} — грузится из /assets/items.json
@@ -86,10 +92,16 @@
 			'<b>' + v + '</b></div>';
 	}
 
+	function avatar(name, lg) {
+		var ini = (name || '?').trim().slice(0, 2).toUpperCase() || '?';
+		return '<div class="avatar' + (lg ? ' lg' : '') + '">' + esc(ini) + '</div>';
+	}
+
 	var api = {
 		esc: esc, fmtNum: fmtNum, fmtScore: fmtScore, fmtDelta: fmtDelta,
 		deltaCls: deltaCls, gradeBadge: gradeBadge, crownBadge: crownBadge,
 		slotHtml: slotHtml, traitBar: traitBar, setItems: setItems, botLink: botLink,
+		avatar: avatar, titleRu: titleRu, archRu: archRu
 	};
 
 	if (typeof module !== 'undefined' && module.exports) {

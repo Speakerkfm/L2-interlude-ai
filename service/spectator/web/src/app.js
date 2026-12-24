@@ -1,11 +1,22 @@
 /* SPA «Арены»: hash-роутер, поллинг, монтирование вьюх.
-   Данные — только из /api (архитектура §9), никакого состояния на клиенте. */
+   Данные — только из /api (архитектура §9), никакого состояния на клиенте.
+   Хром каркаса (рельс, live-pill, кошелёк, футер-тикер) — T-20.5. */
 (function (U, V) {
 	'use strict';
 
 	var main = null, navEl = null, timerWorld = null, timerFeed = null;
 	var currentRoute = null, feed = [], lastEventT = null;
 	var me = null; // {login, balance, favorites} или null
+	var ladderUi = { sort: 'place', q: '', mine: false, crowned: false };
+	var ladderData = null; // кеш ответа /api/ladder текущего грейда
+	var prevStats = null; // для мигания изменившихся метрик мира
+
+	var TITLES = {
+		world: 'Мир сейчас', ladder: 'Лестница мира', clans: 'Кланы мира',
+		clan: 'Кланы мира', stable: 'Мой стабиль', login: 'Вход',
+		register: 'Регистрация', dossier: 'Личное дело',
+		cards: 'Карта «Полдень»', shop: 'Лавка даров', favorites: 'Любимцы'
+	};
 
 	function api(method, path, body) {
 		if (method && typeof method === 'string' && arguments.length === 1) { path = method; method = null; }
@@ -24,6 +35,11 @@
 		});
 	}
 
+	function setTitle(view, arg) {
+		var el = document.getElementById('viewTitle');
+		if (el) el.textContent = TITLES[view] || 'Арена';
+	}
+
 	function route() {
 		var hash = (location.hash || '#/world').slice(2);
 		var parts = hash.split('/');
@@ -31,13 +47,14 @@
 		currentRoute = { view: parts[0] || 'world', arg: parts[1] || null };
 		var active = { dossier: 'ladder', clan: 'clans', login: 'stable', register: 'stable' }[currentRoute.view] || currentRoute.view;
 		[].forEach.call(navEl.querySelectorAll('button'), function (b) {
-			b.classList.toggle('on', b.dataset.view === active);
+			b.classList.toggle('active', b.dataset.view === active);
 		});
+		setTitle(currentRoute.view, currentRoute.arg);
 		if (currentRoute.view === 'world') renderWorld(true);
 		else if (currentRoute.view === 'ladder') renderLadder(currentRoute.arg || 'B');
 		else if (currentRoute.view === 'dossier') renderDossier(currentRoute.arg);
 		else if (currentRoute.view === 'clans') renderClans();
-		else if (currentRoute.view === 'clan') renderClan(currentRoute.arg);
+		else if (currentRoute.view === 'clan') renderClan(decodeURIComponent(currentRoute.arg || ''));
 		else if (currentRoute.view === 'stable') renderStable();
 		else if (currentRoute.view === 'login') { main.innerHTML = V.auth('login'); bindAuth('login'); }
 		else if (currentRoute.view === 'register') { main.innerHTML = V.auth('register'); bindAuth('register'); }
@@ -53,10 +70,26 @@
 		main.innerHTML = '<p class="muted">Читаем мир…</p>';
 		api('/api/world').then(function (w) {
 			main.innerHTML = V.world(w, feed);
-			if (!document.querySelector('.ticker .tick')) loadFeed();
+			flashStats(w);
 			if (!timerWorld) timerWorld = setInterval(function () { renderWorld(false); }, 10000);
 		}).catch(err);
+		if (withFeed) loadFeed();
 		if (!timerFeed) timerFeed = setInterval(loadFeed, 10000);
+	}
+
+	function flashStats(w) {
+		var boot = w.bootEvents || {};
+		var now = { pvp24: w.pvp24, pk24: w.pk24, dreams24: boot.dreams24, scrolls24: boot.scrolls24 };
+		if (prevStats) {
+			[].forEach.call(main.querySelectorAll('[data-stat]'), function (el) {
+				var k = el.dataset.stat;
+				if (prevStats[k] !== now[k]) {
+					var b = el.querySelector('b');
+					if (b) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); }
+				}
+			});
+		}
+		prevStats = now;
 	}
 
 	function loadFeed() {
@@ -65,22 +98,94 @@
 			if (r.events.length) {
 				feed = feed.concat(r.events).slice(-60);
 				lastEventT = r.events[r.events.length - 1].t;
-				var box = document.querySelector('.ticker');
-				if (box) box.innerHTML = V.world({ bootEvents: {} }, feed).match(/<div class="ticker">([\s\S]*)<\/div>/)[1];
 			}
+			renderTickerBar();
+			var box = document.querySelector('#main .chronicle-item');
+			if (!box && currentRoute && currentRoute.view === 'world') renderWorld(false);
 		}).catch(function () {});
+	}
+
+	function renderTickerBar() {
+		var bar = document.getElementById('tickerFeed');
+		if (!bar) return;
+		var items = feed.slice(-12).reverse().map(function (e) {
+			return '<span class="tick"><time>' + U.esc((e.sim || '').slice(11) || '') + '</time>' +
+				'<b>' + U.esc(e.subjectName) + '</b> ' + U.esc(e.text) + '</span>';
+		}).join('');
+		bar.innerHTML = items || '<span class="tick muted">события на подходе…</span>';
+	}
+
+	function ladderRows(data) {
+		var rows = (data.rows || []).slice();
+		var favIds = {};
+		if (me && me.favorites) me.favorites.forEach(function (id) { favIds[id] = true; });
+		if (ladderUi.mine) rows = rows.filter(function (r) { return favIds[r.id]; });
+		if (ladderUi.crowned) rows = rows.filter(function (r) { return !!r.title; });
+		if (ladderUi.q) {
+			var q = ladderUi.q.toLowerCase();
+			rows = rows.filter(function (r) { return (r.name || '').toLowerCase().indexOf(q) >= 0; });
+		}
+		var key = ladderUi.sort;
+		rows.sort(function (a, b) {
+			var x = a[key], y = b[key];
+			if (x == null) x = key === 'place' ? 1e9 : -1;
+			if (y == null) y = key === 'place' ? 1e9 : -1;
+			if (key === 'place') return x - y;
+			return y - x;
+		});
+		return { rows: rows, favIds: favIds };
+	}
+
+	function refreshLadderBox(grade) {
+		var box = document.getElementById('ladderBox');
+		if (!box || !ladderData) return;
+		var picked = ladderRows(ladderData);
+		box.innerHTML = V.ladderBox({ grades: ladderData.grades, rows: picked.rows }, grade, {
+			sort: ladderUi.sort, q: ladderUi.q,
+			mine: ladderUi.mine, crowned: ladderUi.crowned, favIds: picked.favIds
+		});
+		[].forEach.call(box.querySelectorAll('tr[data-bot]'), function (tr) {
+			tr.onclick = function () { go('#/dossier/' + tr.dataset.bot); };
+		});
+		var chips = document.querySelectorAll('#main [data-sort], #main [data-filter]');
+		[].forEach.call(chips, function (b) {
+			var on = b.dataset.sort ? b.dataset.sort === ladderUi.sort : ladderUi[b.dataset.filter];
+			b.classList.toggle('on', !!on);
+		});
 	}
 
 	function renderLadder(grade) {
 		main.innerHTML = '<p class="muted">Считаем места…</p>';
 		api('/api/ladder?grade=' + encodeURIComponent(grade)).then(function (data) {
-			main.innerHTML = V.ladder(data, grade);
+			ladderData = data;
+			var picked = ladderRows(data);
+			main.innerHTML = V.ladder({ grades: data.grades, rows: picked.rows }, grade, {
+				sort: ladderUi.sort, q: ladderUi.q,
+				mine: ladderUi.mine, crowned: ladderUi.crowned, favIds: picked.favIds
+			});
 			[].forEach.call(main.querySelectorAll('[data-grade]'), function (b) {
-				b.onclick = function () { go('#/ladder/' + b.dataset.grade); };
+				b.onclick = function () {
+					ladderUi = { sort: 'place', q: '', mine: false, crowned: false };
+					go('#/ladder/' + b.dataset.grade);
+				};
+			});
+			[].forEach.call(main.querySelectorAll('[data-sort]'), function (b) {
+				b.onclick = function () { ladderUi.sort = b.dataset.sort; refreshLadderBox(grade); };
+			});
+			[].forEach.call(main.querySelectorAll('[data-filter]'), function (b) {
+				b.onclick = function () {
+					ladderUi[b.dataset.filter] = !ladderUi[b.dataset.filter];
+					refreshLadderBox(grade);
+				};
 			});
 			[].forEach.call(main.querySelectorAll('tr[data-bot]'), function (tr) {
 				tr.onclick = function () { go('#/dossier/' + tr.dataset.bot); };
 			});
+			var search = document.getElementById('ladderSearch');
+			if (search) search.oninput = function () {
+				ladderUi.q = search.value;
+				refreshLadderBox(grade);
+			};
 		}).catch(err);
 	}
 
@@ -100,6 +205,7 @@
 		var call = on ? api('DELETE', '/api/me/favorites/' + botId) : api('POST', '/api/me/favorites', { botId: botId });
 		call.then(function () { return api('/api/me'); }).then(function (m) {
 			me = m;
+			updateAuthNav();
 			renderDossier(String(botId));
 		}).catch(function (e) {
 			var btn = document.getElementById('favToggle');
@@ -111,17 +217,35 @@
 		main.innerHTML = '<p class="muted">Читаем кланы…</p>';
 		api('/api/clans').then(function (data) {
 			main.innerHTML = V.clans(data);
-			[].forEach.call(main.querySelectorAll('.clan-row'), function (r) {
-				r.onclick = function () { go('#/clan/' + encodeURIComponent(r.dataset.clan)); };
-			});
+			bindClanRows();
+		}).catch(err);
+	}
+
+	function bindClanRows() {
+		[].forEach.call(main.querySelectorAll('.clan-row'), function (r) {
+			r.onclick = function () { openClan(r.dataset.clan); };
+		});
+	}
+
+	function openClan(name) {
+		api('/api/clans').then(function (data) {
+			var box = document.getElementById('clanOpen');
+			var html = V.clan(data, name);
+			if (box) {
+				box.innerHTML = html;
+				var back = box.querySelector('a[href="#/clans"]');
+				if (back) back.onclick = function (e) { e.preventDefault(); box.innerHTML = ''; };
+			} else {
+				main.innerHTML = html;
+			}
 		}).catch(err);
 	}
 
 	function renderClan(name) {
-		main.innerHTML = '<p class="muted">Открываем клан…</p>';
-		api('/api/clans').then(function (data) {
-			main.innerHTML = V.clan(data, decodeURIComponent(name || ''));
-		}).catch(err);
+		if (!document.getElementById('clanOpen')) {
+			main.innerHTML = '<p class="muted">Открываем клан…</p>';
+		}
+		openClan(name);
 	}
 
 	function bindAuth(mode) {
@@ -144,11 +268,28 @@
 	}
 
 	function updateAuthNav() {
-		var b = document.getElementById('navAuth');
-		if (b) {
-			b.textContent = me ? 'Стабель' : 'Вход';
-			b.dataset.go = me ? '#/stable' : '#/login';
-			b.dataset.view = 'stable';
+		var foot = document.getElementById('railFoot');
+		var stable = document.getElementById('navStable');
+		if (stable) stable.dataset.go = me ? '#/stable' : '#/login';
+		var wallet = document.getElementById('wallet');
+		if (me && wallet) wallet.innerHTML = 'кошелёк <b>' + U.fmtNum(me.balance) + '</b>';
+		if (!foot) return;
+		if (me) {
+			foot.innerHTML = U.avatar(me.login) +
+				'<div><div class="who">' + U.esc(me.login) + '</div>' +
+				'<div class="role"><a href="#" id="railLogout">выйти</a></div></div>';
+			var lo = document.getElementById('railLogout');
+			if (lo) lo.onclick = function (e) {
+				e.preventDefault();
+				api('POST', '/api/auth/logout', {}).then(function () {
+					me = null;
+					updateAuthNav();
+					go('#/world');
+				}).catch(function () {});
+			};
+		} else {
+			foot.innerHTML = '<div class="avatar">?</div>' +
+				'<div><div class="who">гость</div><div class="role"><a href="#/login">войти</a></div></div>';
 		}
 	}
 
@@ -159,7 +300,9 @@
 			main.innerHTML = V.stable(data, me);
 			[].forEach.call(main.querySelectorAll('[data-unfav]'), function (b) {
 				b.onclick = function () {
-					api('DELETE', '/api/me/favorites/' + b.dataset.unfav).then(function () { renderStable(); });
+					api('DELETE', '/api/me/favorites/' + b.dataset.unfav).then(function () {
+						return api('/api/me');
+					}).then(function (m) { me = m; renderStable(); });
 				};
 			});
 			loadFavoriteDays();
@@ -169,19 +312,21 @@
 	function loadFavoriteDays() {
 		[].forEach.call(main.querySelectorAll('[data-day]'), function (slot) {
 			api('/api/me/favorites/day/' + slot.dataset.day).then(function (d) {
+				slot.classList.remove('muted');
 				slot.innerHTML = d.cached ? '<span class="muted">из свитка хроникёра</span><br>' + d.text : d.text;
 			}).catch(function (e) {
 				slot.innerHTML = '<span class="muted">' + U.esc(e.msg || 'день не читается') + '</span>';
 			});
 		});
 	}
+
 	function renderSoon(arg) {
 		var notes = {
-			favorites: 'Скоро: SP-1 — подпишитесь на любимцев и следите за их судьбой.',
-			cards: 'Скоро: SP-2 — карты предсказаний: простые вопросы о мире, награды за верные ответы.',
-			shop: 'Скоро: SP-4 — лавка патрона: «Прожектор» для любимца.',
+			favorites: 'Скоро: подпишитесь на любимцев и следите за их судьбой.',
+			cards: 'Скоро: карты предсказаний — простые вопросы о мире, награды за верные ответы.',
+			shop: 'Скоро: лавка патрона — «Прожектор» для любимца.',
 		};
-		var titles = { favorites: 'Любимцы', cards: 'Карты', shop: 'Лавка' };
+		var titles = { favorites: 'Любимцы', cards: 'Карта «Полдень»', shop: 'Лавка даров' };
 		main.innerHTML = V.soon(titles[arg] || 'Скоро', notes[arg] || '');
 	}
 
@@ -195,13 +340,21 @@
 		api('/api/health').then(function (h) {
 			var ok = h.canary && h.canary.ok && h.age.snapshot != null && h.age.snapshot < 60;
 			var el = document.getElementById('pulse');
+			var txt = document.getElementById('pulseTxt');
 			if (el) {
-				el.className = 'pulse ' + (ok ? 'ok' : 'bad');
-				el.title = 'Арена: сборы свежие' + (ok ? '' : ' — источник отстаёт');
+				el.className = 'live-pill ' + (ok ? 'ok' : 'bad');
+				el.title = ok ? 'Арена: сборы свежие' : 'Арена: источник отстаёт';
+			}
+			if (txt) {
+				var age = h.age && h.age.decisions;
+				txt.textContent = !ok ? 'связь потеряна'
+					: 'событие ' + (age == null ? '—' : age < 60 ? Math.round(age) + ' с' : Math.round(age / 60) + ' мин') + ' назад';
 			}
 		}).catch(function () {
 			var el = document.getElementById('pulse');
-			if (el) { el.className = 'pulse bad'; }
+			if (el) el.className = 'live-pill bad';
+			var txt = document.getElementById('pulseTxt');
+			if (txt) txt.textContent = 'связь потеряна';
 		});
 	}
 
@@ -216,6 +369,6 @@
 		window.addEventListener('hashchange', route);
 		route();
 		healthBadge();
-		setInterval(healthBadge, 30000);
+		setInterval(healthBadge, 15000);
 	});
 })(window.AU, window.SVV);

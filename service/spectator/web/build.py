@@ -22,24 +22,39 @@ TEMPLATE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Арена — наблюдатель мира</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234f46e5'/%3E%3Ctext x='16' y='22' font-size='15' font-weight='700' font-family='-apple-system,sans-serif' fill='white' text-anchor='middle'%3E%D0%90%3C/text%3E%3C/svg%3E">
 <style>
 {css}
 </style>
 </head>
 <body>
-<header class="top">
-	<h1>Арена</h1>
-	<span id="pulse" class="pulse" title="Арена: проверяем здоровье…"></span>
-	<nav>
-		<button data-view="world" data-go="#/world">Мир</button>
-		<button data-view="ladder" data-go="#/ladder/B">Лестница</button>
-		<button data-view="clans" data-go="#/clans">Кланы</button>
-		<button id="navAuth" data-view="favorites" data-go="#/login">Вход</button>
-		<button data-view="cards" data-go="#/soon/cards">Карты</button>
-		<button data-view="shop" data-go="#/soon/shop">Лавка</button>
+<div class="app">
+<aside class="rail">
+	<div class="logo">AR<span>E</span>NA</div>
+	<nav class="nav" id="nav">
+		<button data-view="world" data-go="#/world"><span class="glyph">◉</span>Мир сейчас</button>
+		<button data-view="ladder" data-go="#/ladder/B"><span class="glyph">≡</span>Лестница мира</button>
+		<button data-view="clans" data-go="#/clans"><span class="glyph">⚑</span>Кланы мира</button>
+		<button id="navStable" data-view="stable" data-go="#/login"><span class="glyph">♡</span>Мой стабиль</button>
+		<button data-view="cards" data-go="#/soon/cards"><span class="glyph">✦</span>Карта «Полдень»</button>
+		<button data-view="shop" data-go="#/soon/shop"><span class="glyph">✧</span>Лавка даров</button>
 	</nav>
-</header>
-<main id="main"><p class="muted">Читаем мир…</p></main>
+	<div class="rail-foot" id="railFoot">
+		<div class="avatar">?</div>
+		<div><div class="who">гость</div><div class="role"><a href="#/login">войти</a></div></div>
+	</div>
+</aside>
+<main class="main">
+	<header class="topbar">
+		<h1 id="viewTitle">Мир сейчас</h1>
+		<div class="spacer"></div>
+		<span id="pulse" class="live-pill" title="Свежесть событий мира"><span class="live-dot"></span><span id="pulseTxt">проверяем…</span></span>
+		<div class="wallet" id="wallet">кошелёк <b>—</b></div>
+	</header>
+	<div id="main"><p class="muted">Читаем мир…</p></div>
+	<footer class="ticker"><span class="tag">ЭФИР МИРА</span><div class="feed" id="tickerFeed"><span class="tick muted">события на подходе…</span></div></footer>
+</main>
+</div>
 <script>
 {js}
 </script>
