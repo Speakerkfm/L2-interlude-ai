@@ -37,7 +37,7 @@ TEMPLATE = """<!DOCTYPE html>
 		<button data-view="clans" data-go="#/clans"><span class="glyph">⚑</span>Кланы мира</button>
 		<button id="navStable" data-view="stable" data-go="#/stable"><span class="glyph">♡</span>Любимцы</button>
 		<button data-view="cards" data-go="#/cards"><span class="glyph">✦</span>Предсказания</button>
-		<button data-view="shop" data-go="#/soon/shop"><span class="glyph">✧</span>Лавка даров</button>
+		<button data-view="shop" data-go="#/shop"><span class="glyph">✧</span>Лавка даров</button>
 	</nav>
 	<div class="rail-foot" id="railFoot">
 		<div class="avatar">?</div>

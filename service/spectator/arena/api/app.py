@@ -143,6 +143,15 @@ def create_app(state, store):
 	def health():
 		health = state.health()
 		health['store'] = os.path.basename(state.cfg.store_path)
+		# T-37 guard «паразит не рулит»: три несущие метрики мира видны всегда —
+		# дары против них сравнивает владелец (качественный вердикт, не автоглушение).
+		dash, _ = state.dashboard()
+		snap, _ = state.snapshot()
+		health['guard'] = {
+			'gini': ((dash or {}).get('statusRace') or {}).get('gini'),
+			'maxClanLevel': max((c.get('level') or 0 for c in (snap or {}).get('clans', [])), default=None),
+			'pvp24': (dash or {}).get('pvpKills24'),
+		}
 		return health
 
 	# -- SP-1: аккаунты, любимцы, баланс -------------------------------------
@@ -316,6 +325,83 @@ def create_app(state, store):
 			            'opensAt': (slot + 1) * int(cadence * 3600 * 1000 / scale),
 			            'inUserPlan': cadence in domain.DEFAULT_USER_CADENCES})
 		return out
+
+	# -- SP-4: Лавка даров — «Прожектор» (T-34) -------------------------------
+
+	def _sanitize_spotlight(raw):
+		"""Движковое правило LivingSpotlight.sanitize: control-символы вон,
+		концы обрезаны, 1..80. None — отказаться, не резать."""
+		import unicodedata
+		text = ''.join(ch for ch in str(raw or '') if unicodedata.category(ch) != 'Cc').strip()
+		return text if 1 <= len(text) <= 80 else None
+
+	def _resolve_gift_statuses(boot):
+		"""Ленивый зачёт даров: чужой бут гасит очередь с возвратом монет,
+		decisions-журнал приносит delivered/expired (T-34: queued → финал)."""
+		for gift_id in store.stale_queued_gifts(boot):
+			store.gift_status_set(gift_id, 'expired', refund=True)
+		queued = store.queued_gifts(boot)
+		if not queued:
+			return
+		rows = decisions_reader.tail_decisions(state.decisions_path, limit=3000)
+		for gift in queued:
+			for row in rows:
+				if str(row.get('id')) != str(gift['bot_id']):
+					continue
+				text = row.get('text') or ''
+				if text == 'Spotlight delivered: ' + gift['text']:
+					store.gift_status_set(gift['id'], 'delivered')
+					break
+				if text.startswith('Spotlight expired'):
+					store.gift_status_set(gift['id'], 'expired', refund=True)
+					break
+
+	@app.get('/api/shop')
+	def shop_view(request: Request):
+		"""Каталог v1 + история даров юзера со свежими статусами."""
+		from ..store import SPOTLIGHT_PRICE
+		user_id = _user(request)
+		if user_id is None:
+			raise HTTPException(401, 'нет сессии')
+		boot = state.boot_id()
+		if boot:
+			_resolve_gift_statuses(boot)
+		return {'enabled': state.cfg.shop_enabled,
+		        'price': SPOTLIGHT_PRICE,
+		        'windowSec': state.cfg.spotlight_window_sec,
+		        'balance': store.balance(user_id),
+		        'gifts': store.user_gifts(user_id)}
+
+	@app.post('/api/shop/spotlight')
+	def shop_spotlight(body: dict, request: Request):
+		"""Покупка Прожектора: валидации → монеты → очередь → движковый файл."""
+		from .. import requests as requests_writer
+		from ..domain import cards as cards_domain
+		from ..store import SPOTLIGHT_PRICE
+		user_id = _user(request)
+		if user_id is None:
+			raise HTTPException(401, 'нет сессии')
+		if not state.cfg.shop_enabled:
+			raise HTTPException(503, 'лавка закрыта (ARENA_SHOP_ENABLED)')
+		alive, reason = cards_domain.world_alive(state)
+		if not alive:
+			raise HTTPException(503, 'мир отдыхает: ' + reason)
+		bot_id = (body or {}).get('botId')
+		text = _sanitize_spotlight((body or {}).get('text'))
+		if not isinstance(bot_id, int) or text is None:
+			raise HTTPException(422, 'botId обязателен, текст 1-80 символов')
+		snap, _ = state.snapshot()
+		bot = next((b for b in (snap or {}).get('bots', []) if b.get('id') == bot_id), None)
+		if not bot:
+			raise HTTPException(404, 'бота нет в мире')
+		if store.balance(user_id) < SPOTLIGHT_PRICE:
+			raise HTTPException(402, 'не хватает монет')
+		if not store.spotlight_cap_ok(bot_id, state.cfg.spotlight_window_sec):
+			raise HTTPException(429, 'у этого бота уже есть Прожектор в этом окне')
+		boot = state.boot_id()
+		gift_id = store.add_gift(user_id, bot_id, 'spotlight', text, boot)
+		requests_writer.add_shouts(state.cfg, [{'id': bot_id, 'name': bot.get('name'), 'text': text}])
+		return {'ok': True, 'giftId': gift_id, 'balance': store.balance(user_id)}
 
 	@app.get('/api/me/favorites/cards')
 	def favorite_cards(request: Request):

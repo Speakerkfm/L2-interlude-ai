@@ -104,6 +104,23 @@ def _migrations():
 				total INTEGER NOT NULL
 			)''',
 		],
+		4: [
+			# SP-4/T-34: «Прожектор» — строка зрителя, которую живой бот кричит миру.
+			# queued → delivered | expired(+возврат монет); смена бута гасит очередь.
+			'''CREATE TABLE gifts (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				user_id INTEGER NOT NULL,
+				bot_id INTEGER NOT NULL,
+				kind TEXT NOT NULL,
+				text TEXT NOT NULL,
+				boot_id TEXT NOT NULL,
+				status TEXT NOT NULL,
+				created_at INTEGER NOT NULL,
+				updated_at INTEGER NOT NULL
+			)''',
+			'CREATE INDEX IF NOT EXISTS idx_gifts_bot ON gifts (bot_id, status)',
+			'CREATE INDEX IF NOT EXISTS idx_gifts_user ON gifts (user_id, created_at)',
+		],
 	}
 
 
@@ -373,6 +390,74 @@ class Store:
 			row = cur.execute('SELECT force FROM gift_boosts WHERE bot_id=? AND active=1', (bot_id,)).fetchone()
 		return row[0] if row else 0.0
 
+	# -- Прожектор (SP-4/T-34): покупка, кап, возврат --------------------------
+
+	def spotlight_cap_ok(self, bot_id, window_seconds):
+		"""Кап: один Прожектор на бота за окно (прод 2ч) — глобально: движок держит
+		одну строку на бота, второй дар того же бота ждал бы вечно."""
+		since = int(time.time()) - window_seconds
+		with self.db() as cur:
+			row = cur.execute(
+				'SELECT COUNT(*) FROM gifts WHERE bot_id=? AND kind=? '
+				'AND created_at>=? AND status IN ("queued","delivered")',
+				(bot_id, 'spotlight', since)).fetchone()
+		return row[0] == 0
+
+	def add_gift(self, user_id, bot_id, kind, text, boot_id):
+		"""Покупка: строка в очереди, монеты списаны через grant (append-only)."""
+		now = int(time.time())
+		with self.db() as cur:
+			cur.execute('BEGIN IMMEDIATE')
+			cur.execute('INSERT INTO gifts (user_id, bot_id, kind, text, boot_id, status, created_at, updated_at) '
+			            'VALUES (?, ?, ?, ?, ?, "queued", ?, ?)',
+			            (user_id, bot_id, kind, text, boot_id, now, now))
+			gift_id = cur.execute('SELECT MAX(id) FROM gifts').fetchone()[0]
+			cur.execute('INSERT INTO ledger (user_id, kind, delta, note, ts) VALUES (?, ?, ?, ?, ?)',
+			            (user_id, 'gift_' + kind, -SPOTLIGHT_PRICE, 'прожектор боту #%d' % bot_id, now))
+			cur.execute('COMMIT')
+		return gift_id
+
+	def user_gifts(self, user_id, limit=10):
+		with self.db() as cur:
+			rows = cur.execute(
+				'SELECT id, bot_id, kind, text, status, created_at FROM gifts '
+				'WHERE user_id=? ORDER BY id DESC LIMIT ?', (user_id, limit)).fetchall()
+		return [{'id': r[0], 'bot_id': r[1], 'kind': r[2], 'text': r[3],
+		         'status': r[4], 'created_at': r[5]} for r in rows]
+
+	def gift_status_set(self, gift_id, status, refund=False):
+		"""Финализация: delivered/expired; expired возвращает монеты (дар не состоялся)."""
+		now = int(time.time())
+		with self.db() as cur:
+			cur.execute('BEGIN IMMEDIATE')
+			row = cur.execute('SELECT user_id, status FROM gifts WHERE id=?', (gift_id,)).fetchone()
+			if not row or row[1] != 'queued':
+				cur.execute('COMMIT')
+				return False
+			cur.execute('UPDATE gifts SET status=?, updated_at=? WHERE id=?', (status, now, gift_id))
+			if refund:
+				cur.execute('INSERT INTO ledger (user_id, kind, delta, note, ts) VALUES (?, ?, ?, ?, ?)',
+				            (row[0], 'gift_refund', SPOTLIGHT_PRICE,
+				             'возврат: прожектор #%d не состоялся' % gift_id, now))
+			cur.execute('COMMIT')
+		return True
+
+	def queued_gifts(self, boot_id):
+		"""Очередь Прожектора текущего бута: id, bot_id, text."""
+		with self.db() as cur:
+			rows = cur.execute(
+				'SELECT id, bot_id, text FROM gifts WHERE kind=? AND status="queued" AND boot_id=? '
+				'ORDER BY id', ('spotlight', boot_id)).fetchall()
+		return [{'id': r[0], 'bot_id': r[1], 'text': r[2]} for r in rows]
+
+	def stale_queued_gifts(self, boot_id):
+		"""Куплено при другом буте: мир умер вместе с очередью (T-34: рестарт гасит её)."""
+		with self.db() as cur:
+			rows = cur.execute(
+				'SELECT id FROM gifts WHERE kind=? AND status="queued" AND boot_id<>?',
+				('spotlight', boot_id)).fetchall()
+		return [r[0] for r in rows]
+
 	# -- кэш LLM -------------------------------------------------------------
 
 	def llm_get(self, cache_key, max_age_seconds):
@@ -405,6 +490,9 @@ class Store:
 
 _CARD_COLS = ('id', 'user_id', 'cadence', 'slot', 'boot_id', 'opens_at', 'closes_at',
               'status', 'submitted_at', 'resolved_at', 'payout')
+
+# Прожектор (SP-4): цена из решения владельца, 250 монет.
+SPOTLIGHT_PRICE = 250
 _QUESTION_COLS = ('id', 'card_id', 'template_id', 'subject', 'text', 'options_json',
                   'odds', 'evidence_kind', 'evidence_hint', 'chosen', 'odds_at_answer',
                   'correct', 'payout', 'evidence')

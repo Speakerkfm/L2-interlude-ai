@@ -197,6 +197,36 @@
 		return { leader: 'лидер', officer: 'офицер' }[r] || r;
 	}
 
+	function viewShop(data, favs) {
+		if (!data.enabled)
+		{
+			return '<section class="card"><h3>Лавка даров</h3>' +
+				'<p class="muted">Лавка закрыта на техническое окно — возвращайтесь позже.</p></section>';
+		}
+		var picks = (favs.cards || []).filter(function (c) { return !c.left; });
+		var options = picks.map(function (c) {
+			return '<option value="' + c.id + '">' + U.esc(c.name) + '</option>';
+		}).join('');
+		var statuses = { queued: 'в очереди — бот ещё не вышел в мир', delivered: 'произнесено',
+			expired: 'не состоялся — монеты возвращены' };
+		var gifts = (data.gifts || []).map(function (g) {
+			return '<div class="dec"><span class="t">' + (statuses[g.status] || g.status) + '</span>' +
+				'<span><b>#' + g.bot_id + '</b> ' + U.esc(g.text) + '</span></div>';
+		}).join('') || '<p class="muted">Пока без покупок.</p>';
+		return '<section class="card"><h3>Прожектор</h3>' +
+			'<p>Твой любимец прокричит твою строку всему миру — голосом бота, вслух. ' +
+			'<b>' + U.fmtNum(data.price) + '</b> монет, один на бота за 2 часа. ' +
+			'Бот так и не вышел в мир — монеты вернутся.</p>' +
+			'<form id="spotForm"><label>Бот<select id="spotBot">' +
+			(options || '<option value="">— сначала добавь любимца —</option>') + '</select></label>' +
+			'<label>Строка, до 80 знаков<input id="spotText" maxlength="80" ' +
+			'placeholder="Смотри на меня — я стану первым!"></label>' +
+			'<button class="btn btn-primary" type="submit">Заплатить и крикнуть</button>' +
+			'<span class="hint" id="spotHint"></span></form></section>' +
+			'<section class="card"><h3>Кошелёк и покупки</h3>' +
+			'<p>Баланс: <b>' + U.fmtNum(data.balance) + '</b> монет</p>' + gifts + '</section>';
+	}
+
 	function viewSoon(title, note) {
 		return '<section class="card soon"><h3>' + U.esc(title) + '</h3><p class="muted">' +
 			U.esc(note) + '</p></section>';
@@ -338,6 +368,7 @@
 		stable: viewStable,
 		auth: viewAuth,
 		soon: viewSoon,
+		shop: viewShop,
 		cards: viewCards,
 		favBtn: dossierFavBtn
 	};

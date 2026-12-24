@@ -58,6 +58,7 @@
 		else if (currentRoute.view === 'login') { main.innerHTML = V.auth('login'); bindAuth('login'); }
 		else if (currentRoute.view === 'register') { main.innerHTML = V.auth('register'); bindAuth('register'); }
 		else if (currentRoute.view === 'cards') renderCards();
+		else if (currentRoute.view === 'shop') renderShop();
 		else if (currentRoute.view === 'soon') renderSoon(currentRoute.arg);
 	}
 
@@ -362,6 +363,33 @@
 		timerCards = setInterval(tick, 1000);
 	}
 
+	function renderShop() {
+		if (!me) { go('#/login'); return; }
+		main.innerHTML = '<p class="muted">Открываем лавку…</p>';
+		Promise.all([api('/api/shop'), api('/api/me/favorites/cards')]).then(function (parts) {
+			main.innerHTML = V.shop(parts[0], parts[1]);
+			if (me) me.balance = parts[0].balance; // свежий баланс из лавки
+			updateAuthNav();
+			var form = document.getElementById('spotForm');
+			if (!form || !document.getElementById('spotBot')) return;
+			form.onsubmit = function (ev) {
+				ev.preventDefault();
+				var bot = Number(document.getElementById('spotBot').value);
+				var text = document.getElementById('spotText').value;
+				var hint = document.getElementById('spotHint');
+				if (!bot) { hint.textContent = 'выбери бота'; return; }
+				api('POST', '/api/shop/spotlight', { botId: bot, text: text }).then(function () {
+					return api('/api/me');
+				}).then(function (m) {
+					me = m;
+					renderShop();
+					var fresh = document.getElementById('spotHint');
+					if (fresh) fresh.textContent = 'Принято! Ждём, когда бот выйдет в мир.';
+				}).catch(function (e) { hint.textContent = e.msg || 'не получилось'; });
+			};
+		}).catch(err);
+	}
+
 	function renderSoon(arg) {
 		var notes = {
 			favorites: 'Скоро: подпишитесь на любимцев и следите за их судьбой.',
@@ -404,12 +432,15 @@
 		main = document.getElementById('main');
 		navEl = document.querySelector('nav');
 		api('/assets/items.json').then(function (m) { U.setItems(m); }).catch(function () {});
-		api('/api/me').then(function (m) { me = m; }).catch(function () {}).then(updateAuthNav);
 		[].forEach.call(navEl.querySelectorAll('button'), function (b) {
 			b.onclick = function () { go(b.dataset.go); };
 		});
 		window.addEventListener('hashchange', route);
-		route();
+		// сессия до первого роута: иначе #/shop/#/stable мигают логином при живой сессии
+		api('/api/me').then(function (m) { me = m; }).catch(function () {}).then(function () {
+			updateAuthNav();
+			route();
+		});
 		healthBadge();
 		setInterval(healthBadge, 15000);
 	});

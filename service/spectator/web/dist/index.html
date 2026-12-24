@@ -323,7 +323,7 @@ form[data-card] .hint { margin-left: 10px; }
 		<button data-view="clans" data-go="#/clans"><span class="glyph">⚑</span>Кланы мира</button>
 		<button id="navStable" data-view="stable" data-go="#/stable"><span class="glyph">♡</span>Любимцы</button>
 		<button data-view="cards" data-go="#/cards"><span class="glyph">✦</span>Предсказания</button>
-		<button data-view="shop" data-go="#/soon/shop"><span class="glyph">✧</span>Лавка даров</button>
+		<button data-view="shop" data-go="#/shop"><span class="glyph">✧</span>Лавка даров</button>
 	</nav>
 	<div class="rail-foot" id="railFoot">
 		<div class="avatar">?</div>
@@ -676,6 +676,36 @@ form[data-card] .hint { margin-left: 10px; }
 		return { leader: 'лидер', officer: 'офицер' }[r] || r;
 	}
 
+	function viewShop(data, favs) {
+		if (!data.enabled)
+		{
+			return '<section class="card"><h3>Лавка даров</h3>' +
+				'<p class="muted">Лавка закрыта на техническое окно — возвращайтесь позже.</p></section>';
+		}
+		var picks = (favs.cards || []).filter(function (c) { return !c.left; });
+		var options = picks.map(function (c) {
+			return '<option value="' + c.id + '">' + U.esc(c.name) + '</option>';
+		}).join('');
+		var statuses = { queued: 'в очереди — бот ещё не вышел в мир', delivered: 'произнесено',
+			expired: 'не состоялся — монеты возвращены' };
+		var gifts = (data.gifts || []).map(function (g) {
+			return '<div class="dec"><span class="t">' + (statuses[g.status] || g.status) + '</span>' +
+				'<span><b>#' + g.bot_id + '</b> ' + U.esc(g.text) + '</span></div>';
+		}).join('') || '<p class="muted">Пока без покупок.</p>';
+		return '<section class="card"><h3>Прожектор</h3>' +
+			'<p>Твой любимец прокричит твою строку всему миру — голосом бота, вслух. ' +
+			'<b>' + U.fmtNum(data.price) + '</b> монет, один на бота за 2 часа. ' +
+			'Бот так и не вышел в мир — монеты вернутся.</p>' +
+			'<form id="spotForm"><label>Бот<select id="spotBot">' +
+			(options || '<option value="">— сначала добавь любимца —</option>') + '</select></label>' +
+			'<label>Строка, до 80 знаков<input id="spotText" maxlength="80" ' +
+			'placeholder="Смотри на меня — я стану первым!"></label>' +
+			'<button class="btn btn-primary" type="submit">Заплатить и крикнуть</button>' +
+			'<span class="hint" id="spotHint"></span></form></section>' +
+			'<section class="card"><h3>Кошелёк и покупки</h3>' +
+			'<p>Баланс: <b>' + U.fmtNum(data.balance) + '</b> монет</p>' + gifts + '</section>';
+	}
+
 	function viewSoon(title, note) {
 		return '<section class="card soon"><h3>' + U.esc(title) + '</h3><p class="muted">' +
 			U.esc(note) + '</p></section>';
@@ -817,6 +847,7 @@ form[data-card] .hint { margin-left: 10px; }
 		stable: viewStable,
 		auth: viewAuth,
 		soon: viewSoon,
+		shop: viewShop,
 		cards: viewCards,
 		favBtn: dossierFavBtn
 	};
@@ -890,6 +921,7 @@ form[data-card] .hint { margin-left: 10px; }
 		else if (currentRoute.view === 'login') { main.innerHTML = V.auth('login'); bindAuth('login'); }
 		else if (currentRoute.view === 'register') { main.innerHTML = V.auth('register'); bindAuth('register'); }
 		else if (currentRoute.view === 'cards') renderCards();
+		else if (currentRoute.view === 'shop') renderShop();
 		else if (currentRoute.view === 'soon') renderSoon(currentRoute.arg);
 	}
 
@@ -1194,6 +1226,33 @@ form[data-card] .hint { margin-left: 10px; }
 		timerCards = setInterval(tick, 1000);
 	}
 
+	function renderShop() {
+		if (!me) { go('#/login'); return; }
+		main.innerHTML = '<p class="muted">Открываем лавку…</p>';
+		Promise.all([api('/api/shop'), api('/api/me/favorites/cards')]).then(function (parts) {
+			main.innerHTML = V.shop(parts[0], parts[1]);
+			if (me) me.balance = parts[0].balance; // свежий баланс из лавки
+			updateAuthNav();
+			var form = document.getElementById('spotForm');
+			if (!form || !document.getElementById('spotBot')) return;
+			form.onsubmit = function (ev) {
+				ev.preventDefault();
+				var bot = Number(document.getElementById('spotBot').value);
+				var text = document.getElementById('spotText').value;
+				var hint = document.getElementById('spotHint');
+				if (!bot) { hint.textContent = 'выбери бота'; return; }
+				api('POST', '/api/shop/spotlight', { botId: bot, text: text }).then(function () {
+					return api('/api/me');
+				}).then(function (m) {
+					me = m;
+					renderShop();
+					var fresh = document.getElementById('spotHint');
+					if (fresh) fresh.textContent = 'Принято! Ждём, когда бот выйдет в мир.';
+				}).catch(function (e) { hint.textContent = e.msg || 'не получилось'; });
+			};
+		}).catch(err);
+	}
+
 	function renderSoon(arg) {
 		var notes = {
 			favorites: 'Скоро: подпишитесь на любимцев и следите за их судьбой.',
@@ -1236,12 +1295,15 @@ form[data-card] .hint { margin-left: 10px; }
 		main = document.getElementById('main');
 		navEl = document.querySelector('nav');
 		api('/assets/items.json').then(function (m) { U.setItems(m); }).catch(function () {});
-		api('/api/me').then(function (m) { me = m; }).catch(function () {}).then(updateAuthNav);
 		[].forEach.call(navEl.querySelectorAll('button'), function (b) {
 			b.onclick = function () { go(b.dataset.go); };
 		});
 		window.addEventListener('hashchange', route);
-		route();
+		// сессия до первого роута: иначе #/shop/#/stable мигают логином при живой сессии
+		api('/api/me').then(function (m) { me = m; }).catch(function () {}).then(function () {
+			updateAuthNav();
+			route();
+		});
 		healthBadge();
 		setInterval(healthBadge, 15000);
 	});

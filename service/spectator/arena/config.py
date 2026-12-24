@@ -18,6 +18,8 @@ class ArenaConfig:
 	llm_daily_budget: int
 	card_scale: float
 	card_window_min: int
+	shop_enabled: bool
+	spotlight_window_sec: int
 
 
 def _parse_env_file(path):
@@ -58,4 +60,6 @@ def load_config(env_file=None):
 		llm_daily_budget=int(env.get('ARENA_LLM_BUDGET', '200')),
 		card_scale=float(env.get('ARENA_CARD_SCALE', '1.0')),
 		card_window_min=int(env.get('ARENA_CARD_WINDOW_MIN', '0')),  # отладка: окна в минутах
+		shop_enabled=env.get('ARENA_SHOP_ENABLED', '1') not in ('0', 'false', 'no'),  # T-37: тумблер лавки
+		spotlight_window_sec=int(env.get('ARENA_SPOTLIGHT_WINDOW_SEC', str(2 * 3600))),  # кап 1/бот/2ч
 	)
