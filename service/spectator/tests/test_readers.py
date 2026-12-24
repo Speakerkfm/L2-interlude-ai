@@ -34,6 +34,16 @@ def test_decisions_tail_window(fix):
 	assert fresh and all(r['t'] > mid_t for r in fresh)
 
 
+def test_decisions_subject_filter(fix):
+	"""Лента досье: subject фильтрует журнал по боту, не меняя окна по t."""
+	path = os.path.join(fix, 'LivingPopulation-decisions.jsonl')
+	rows = rd.tail_decisions(path, limit=400, subject=153)
+	assert 0 < len(rows) <= 6
+	assert all(r['id'] == 153 for r in rows)
+	all_rows = rd.tail_decisions(path, limit=400)
+	assert len(rows) < len(all_rows)
+
+
 def test_stable_reader_tolerates_torn_write(fix, tmp_path, snapshot):
 	"""Обрыв посреди записи не роняет ридер: прежние данные + возраст по mtime."""
 	import shutil

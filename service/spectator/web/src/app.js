@@ -176,7 +176,7 @@
 		main.innerHTML = '<p class="muted">Открываем личное дело…</p>';
 		api('/api/bots/' + id).then(function (d) {
 			var fav = me && me.favorites && me.favorites.indexOf(Number(id)) >= 0;
-			main.innerHTML = V.dossier(d, fav, feed);
+			main.innerHTML = V.dossier(d, fav);
 			var btn = document.getElementById('favToggle');
 			if (btn) btn.onclick = function () { toggleFavorite(Number(id)); };
 		}).catch(err);

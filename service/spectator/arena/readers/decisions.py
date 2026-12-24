@@ -32,9 +32,10 @@ def file_age(path):
 		return None
 
 
-def tail_decisions(path, since_ms=None, limit=400):
-	"""Хвост журнала: события с t > since_ms, свежие в конце. Обрыв последней
-	строки (движок пишет прямо сейчас) молча пропускается."""
+def tail_decisions(path, since_ms=None, limit=400, subject=None):
+	"""Хвост журнала: события с t > since_ms, свежие в конце; subject —
+	только строки этого бота (лента досье). Обрыв последней строки
+	(движок пишет прямо сейчас) молча пропускается."""
 	try:
 		with open(path, 'rb') as fh:
 			fh.seek(0, os.SEEK_END)
@@ -57,6 +58,8 @@ def tail_decisions(path, since_ms=None, limit=400):
 		except (ValueError, KeyError, TypeError, json.JSONDecodeError):
 			continue
 		if since_ms is not None and t <= since_ms:
+			continue
+		if subject is not None and row.get('id') != subject:
 			continue
 		events.append(row)
 		if len(events) > limit * 2:

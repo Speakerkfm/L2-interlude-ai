@@ -106,6 +106,15 @@ def test_bot_dossier_with_golden_db(client, golden):
 	assert body['gear']['paperdoll'] or body['inventory']
 
 
+def test_bot_dossier_carries_own_events(client):
+	"""Досье несёт события самого бота (сервер фильтрует журнал), не глобальный хвост."""
+	body = client.get('/api/bots/24').json()
+	assert 0 < len(body['events']) <= 12
+	assert all(e['subject'] == 24 for e in body['events'])
+	ts = [e['t'] for e in body['events']]
+	assert ts == sorted(ts, reverse=True)  # новизна сверху
+
+
 def test_clans(client):
 	body = client.get('/api/clans').json()
 	assert len(body['rows']) == 15

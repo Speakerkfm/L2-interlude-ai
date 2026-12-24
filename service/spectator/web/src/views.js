@@ -87,7 +87,7 @@
 			'<em>нажмите на строку — откроется личное дело</em></div>';
 	}
 
-	function viewDossier(d, fav, feed) {
+	function viewDossier(d, fav) {
 		var id = d.identity || {}, st = d.status || {}, tr = d.traits || {};
 		var paperdoll = (d.gear && d.gear.paperdoll) || [];
 		var inv = d.inventory || [];
@@ -97,11 +97,10 @@
 			['амбициозность', tr.ambition], ['общительность', tr.sociability],
 			['верность клану', tr.loyalty], ['агрессия', tr.aggression], ['жадность', tr.greed]
 		].map(function (t) { return U.traitBar(t[0], t[1]); }).join('');
-		var own = (feed || []).filter(function (e) { return e.subjectName === d.name; })
-			.slice(-12).reverse().map(function (e) {
-				return '<div class="dec"><span class="t">' + U.esc((e.sim || '').slice(11) || '') + '</span>' +
-					'<span>' + U.esc(e.text) + '</span></div>';
-			}).join('') || '<p class="muted">Пока тихо — события появятся, как только бот что-нибудь сделает.</p>';
+		var own = (d.events || []).slice(0, 12).map(function (e) {
+			return '<div class="dec"><span class="t">' + U.esc((e.sim || '').slice(11) || '') + '</span>' +
+				'<span>' + U.esc(e.text) + '</span></div>';
+		}).join('') || '<p class="muted">Пока тихо — события появятся, как только бот что-нибудь сделает.</p>';
 		var clan = d.clan
 			? '<a class="clan-link" href="#/clan/' + encodeURIComponent(d.clan.name) + '">' + U.esc(d.clan.name) + '</a>' +
 				' · ' + d.clan.level + '-й уровень · казна ' + U.fmtNum(d.clan.treasury)

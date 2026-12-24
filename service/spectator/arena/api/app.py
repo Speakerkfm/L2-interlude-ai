@@ -110,7 +110,15 @@ def create_app(state, store):
 		clans_map = {c['id']: c for c in snap.get('clans', [])}
 		char = state.char(bot_id)
 		items = state.items(char['charId']) if char else None
-		return build_dossier(bot, status_map.get(str(bot_id)), char, items, clans_map)
+		result = build_dossier(bot, status_map.get(str(bot_id)), char, items, clans_map)
+		# Лента досье: события самого бота из журнала решений (не глобальный тикер,
+		# который для одного бота почти всегда пуст) — новизна сверху.
+		rows = decisions_reader.tail_decisions(state.decisions_path, limit=400, subject=bot_id)
+		own_events, rejects = validate_batch(rows, state.boot_id())
+		if rejects:
+			state.note_rejects(len(rejects))
+		result['events'] = own_events[-12:][::-1]
+		return result
 
 	@app.get('/api/clans')
 	def clans():
@@ -121,8 +129,8 @@ def create_app(state, store):
 		return {'rows': snap.get('clans', []), 'health': (dash or {}).get('clansHealth')}
 
 	@app.get('/api/events')
-	def events(since: int = Query(None), limit: int = Query(200, le=400)):
-		rows = decisions_reader.tail_decisions(state.decisions_path, since_ms=since, limit=limit)
+	def events(since: int = Query(None), limit: int = Query(200, le=400), bot: int = Query(None)):
+		rows = decisions_reader.tail_decisions(state.decisions_path, since_ms=since, limit=limit, subject=bot)
 		events, rejects = validate_batch(rows, state.boot_id())
 		if rejects:
 			state.note_rejects(len(rejects))
