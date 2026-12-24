@@ -104,6 +104,10 @@ bash "L2J_Mobius_CT_0_Interlude github/tests/run_all.sh"  # регрессия: 
 - `docs/spectator-userflow.md` — полное пользовательское путешествие
   «Арены» (стадии 0–5, пограничные состояния); вайрфреймы экранов —
   `docs/spectator-prototype.html`.
+- `docs/spectator-design.md` — визуальная система «Арены» v1: токены,
+  компоненты, моушн, доступность; живой референс —
+  `docs/spectator-visual.html` (desktop-first, светлый «чистый
+  продукт», live-эфир).
 - `agent-journal.md` — архив, заморожен 2026-12-18. Не источник текущего состояния.
 
 ## Среда

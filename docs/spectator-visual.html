@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Арена · визуальная система v1</title>
+<style>
+/* ============================================================
+   ARENA DESIGN SYSTEM v1 — «чистый продукт», светлая тема
+   Токены: см. docs/spectator-design.md
+   ============================================================ */
+:root {
+  /* фон */
+  --bg: #fafafa; --surface: #ffffff; --surface-2: #f4f4f5;
+  /* линии */
+  --line: #e7e7ea; --line-strong: #d4d4d8;
+  /* текст */
+  --ink: #18181b; --ink-2: #52525b; --ink-3: #a1a1aa;
+  /* акценты и семантика */
+  --accent: #4f46e5; --accent-soft: #eef2ff;
+  --success: #15803d; --success-soft: #f0fdf4;
+  --danger: #b91c1c;  --danger-soft: #fef2f2;
+  --warn: #b45309;    --warn-soft: #fffbeb;
+  /* геометрия */
+  --r-s: 6px; --r-m: 8px; --r-l: 12px;
+  --shadow-1: 0 1px 2px rgba(24,24,27,.04), 0 2px 8px rgba(24,24,27,.05);
+  --shadow-2: 0 4px 24px rgba(24,24,27,.10);
+  /* моушн */
+  --t-fast: 120ms cubic-bezier(.2,.8,.2,1);
+  --t-base: 180ms cubic-bezier(.2,.8,.2,1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font: 14px/20px -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  background: var(--bg); color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* ---------- каркас: рельс + контент + тикер ---------- */
+.app { display: grid; grid-template-columns: 232px 1fr; height: 100vh; }
+.rail {
+  border-right: 1px solid var(--line); background: var(--surface);
+  display: flex; flex-direction: column; padding: 20px 12px 12px;
+}
+.logo { font-size: 15px; font-weight: 700; letter-spacing: .02em; padding: 0 12px 18px; }
+.logo span { color: var(--accent); }
+.nav { display: flex; flex-direction: column; gap: 2px; }
+.nav button {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 7px 12px; border-radius: var(--r-m);
+  color: var(--ink-2); font-weight: 500; transition: background var(--t-fast), color var(--t-fast);
+  text-align: left;
+}
+.nav button:hover { background: var(--surface-2); color: var(--ink); }
+.nav button.active { background: var(--accent-soft); color: var(--accent); }
+.nav .glyph { width: 16px; text-align: center; font-size: 13px; color: var(--ink-3); }
+.nav button.active .glyph { color: var(--accent); }
+.rail-foot { margin-top: auto; padding: 12px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+.avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+.rail-foot .who { font-size: 13px; font-weight: 600; }
+.rail-foot .role { font-size: 11px; color: var(--ink-3); }
+
+.main { display: flex; flex-direction: column; overflow: hidden; }
+.topbar {
+  height: 56px; flex: none; display: flex; align-items: center; gap: 16px;
+  padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--surface);
+}
+.topbar h1 { font-size: 16px; font-weight: 700; }
+.spacer { flex: 1; }
+.live-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 12px; border-radius: 999px; background: var(--success-soft);
+  color: var(--success); font-size: 12px; font-weight: 600;
+}
+.live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); animation: pulse 2s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(21,128,61,.35);} 70% { box-shadow: 0 0 0 6px rgba(21,128,61,0);} 100% { box-shadow: 0 0 0 0 rgba(21,128,61,0);} }
+.wallet { font-size: 13px; font-weight: 600; color: var(--ink-2); background: var(--surface-2); padding: 5px 12px; border-radius: 999px; }
+.wallet b { color: var(--ink); }
+
+.views { flex: 1; overflow-y: auto; padding: 24px; }
+.view { display: none; max-width: 1040px; margin: 0 auto; }
+.view.active { display: block; animation: rise var(--t-base); }
+@keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* ---------- общие компоненты ---------- */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); padding: 20px; }
+.card + .card { margin-top: 16px; }
+.card h3 { font-size: 13px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 12px; }
+.kicker { font-size: 12px; color: var(--ink-3); }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px; justify-content: center;
+  padding: 8px 14px; border-radius: var(--r-m); font-weight: 600; font-size: 13px;
+  border: 1px solid var(--line-strong); background: var(--surface);
+  transition: all var(--t-fast);
+}
+.btn:hover { background: var(--surface-2); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary:hover { background: #4338ca; }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+.btn-lg { padding: 11px 20px; font-size: 14px; border-radius: var(--r-m); }
+.badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.badge-crown { background: var(--warn-soft); color: var(--warn); }
+.badge-arch { background: var(--surface-2); color: var(--ink-2); }
+.badge-mine { background: var(--accent-soft); color: var(--accent); }
+.chip {
+  padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 500;
+  border: 1px solid var(--line); color: var(--ink-2); background: var(--surface);
+  transition: all var(--t-fast);
+}
+.chip:hover { border-color: var(--line-strong); color: var(--ink); }
+.chip.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+.up { color: var(--success); font-weight: 600; }
+.down { color: var(--danger); font-weight: 600; }
+
+/* эфирная мигалка ячеек */
+@keyframes flash { from { background: var(--accent-soft); } to { background: transparent; } }
+.flash { animation: flash 900ms var(--t-base); }
+
+/* ---------- view: МИР ---------- */
+.world-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
+.lead { font-size: 15px; line-height: 24px; font-weight: 500; margin-bottom: 10px; }
+.chronicle-item { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+.chronicle-item:first-of-type { border-top: 0; }
+.chronicle-item .t { color: var(--ink-3); flex: none; width: 40px; }
+.mini-ladder .row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.mini-ladder .row:first-of-type { border-top: 0; }
+.mini-ladder .n { width: 18px; color: var(--ink-3); }
+.mini-ladder .name { font-weight: 600; }
+.mini-ladder .sc { margin-left: auto; color: var(--ink-2); }
+
+/* ---------- view: ЛЕСТНИЦА ---------- */
+.toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.search {
+  width: 220px; padding: 7px 12px; border: 1px solid var(--line-strong);
+  border-radius: var(--r-m); font-size: 13px; background: var(--surface); color: var(--ink);
+}
+.search::placeholder { color: var(--ink-3); }
+.search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.toolbar .grow { flex: 1; }
+table.ladder { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); overflow: hidden; }
+.ladder th {
+  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--ink-3); text-align: left; padding: 10px 14px; background: var(--surface-2);
+  border-bottom: 1px solid var(--line); position: sticky; top: 0;
+}
+.ladder td { padding: 9px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ladder tbody tr { cursor: pointer; transition: background var(--t-fast); }
+.ladder tbody tr:hover { background: var(--accent-soft); }
+.ladder tbody tr.mine { background: var(--accent-soft); }
+.ladder .num { text-align: right; }
+.ladder .who { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.ladder-foot { padding: 10px 14px; font-size: 12px; color: var(--ink-3); display: flex; }
+.ladder-foot .grow { flex: 1; }
+.ladder-foot em { font-style: normal; color: var(--accent); font-weight: 600; }
+
+/* ---------- view: СТАБЕЛЬ ---------- */
+.stable-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.fav-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.fav-head .name { font-size: 16px; font-weight: 700; }
+.fav-head .rank { margin-left: auto; font-size: 20px; font-weight: 700; }
+.day { font-size: 13px; color: var(--ink-2); line-height: 19px; margin: 10px 0 12px; }
+.fav-foot { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ---------- view: КАРТА ---------- */
+.card-window { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; font-size: 13px; color: var(--ink-2); }
+.q { padding: 18px 0; border-top: 1px solid var(--line); }
+.q:first-of-type { border-top: 0; padding-top: 4px; }
+.q .qt { font-weight: 600; margin-bottom: 10px; }
+.q .qn { color: var(--ink-3); font-weight: 500; margin-right: 6px; }
+.opts { display: flex; gap: 8px; flex-wrap: wrap; }
+.opt {
+  padding: 9px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-m);
+  font-size: 13px; font-weight: 600; display: inline-flex; gap: 8px; align-items: center;
+  transition: all var(--t-fast); background: var(--surface);
+}
+.opt:hover { border-color: var(--ink-3); }
+.opt .odds { color: var(--ink-3); font-weight: 500; }
+.opt.sel { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.opt.sel .odds { color: var(--accent); }
+.card-progress { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+.bar { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; width: 260px; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width var(--t-base); }
+.legal { margin-top: 14px; font-size: 12px; color: var(--ink-3); line-height: 18px; }
+
+/* ---------- view: ЛАВКА ---------- */
+.shop-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.gift .price { font-size: 18px; font-weight: 700; margin: 2px 0 10px; }
+.gift p { font-size: 13px; color: var(--ink-2); line-height: 19px; }
+.gift .btn { margin-top: 14px; width: 100%; }
+.gift.locked { opacity: .55; }
+.gift .badge { margin-bottom: 10px; display: inline-flex; }
+.guard { margin-top: 16px; padding: 12px 16px; border: 1px dashed var(--line-strong); border-radius: var(--r-m); font-size: 12px; color: var(--ink-3); }
+
+/* ---------- view: ЛИЧНОЕ ДЕЛО ---------- */
+.dossier-head { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+.dossier-head .name { font-size: 22px; font-weight: 700; }
+.dossier-head .meta { color: var(--ink-3); font-size: 13px; }
+.dossier-head .rank { margin-left: auto; text-align: right; }
+.dossier-head .rank .n { font-size: 26px; font-weight: 700; }
+.dossier-head .rank .d { font-size: 12px; color: var(--ink-3); }
+.dossier-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; font-size: 13px; }
+.stat-grid .k { color: var(--ink-3); }
+.stat-grid .v { font-weight: 600; text-align: right; }
+.trait { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 12px; }
+.trait .k { width: 110px; color: var(--ink-2); }
+.trait .bar { flex: 1; width: auto; }
+.trait .v { width: 22px; text-align: right; color: var(--ink-3); }
+
+/* ---------- тикер эфира ---------- */
+.ticker {
+  height: 40px; flex: none; display: flex; align-items: center;
+  border-top: 1px solid var(--line); background: var(--surface);
+  padding: 0 16px; gap: 14px; overflow: hidden;
+}
+.ticker .tag { flex: none; font-size: 11px; font-weight: 700; color: var(--ink-3); letter-spacing: .06em; }
+.ticker .feed { display: flex; gap: 28px; overflow: hidden; flex: 1; }
+.tick-item { flex: none; font-size: 12px; color: var(--ink-2); white-space: nowrap; animation: rise var(--t-base); }
+.tick-item b { color: var(--ink); font-weight: 600; }
+.tick-item .t { color: var(--ink-3); margin-right: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <aside class="rail">
+    <div class="logo">AR<span>E</span>NA</div>
+    <nav class="nav" id="nav">
+      <button data-view="world" class="active"><span class="glyph">◉</span>Мир сейчас</button>
+      <button data-view="ladder"><span class="glyph">≡</span>Лестница мира</button>
+      <button data-view="stable"><span class="glyph">♡</span>Мой стабиль</button>
+      <button data-view="predict"><span class="glyph">✦</span>Карта «Полдень»</button>
+      <button data-view="shop"><span class="glyph">✧</span>Лавка даров</button>
+      <button data-view="dossier"><span class="glyph">◎</span>Личное дело</button>
+    </nav>
+    <div class="rail-foot">
+      <div class="avatar">АС</div>
+      <div><div class="who">ausanin</div><div class="role">знаток · 13/16</div></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <h1 id="viewTitle">Мир сейчас</h1>
+      <div class="spacer"></div>
+      <div class="live-pill"><span class="live-dot"></span>ЭФИР ИДЁТ · <span id="countdown">—</span></div>
+      <div class="wallet">кошелёк <b>1 240</b> монет</div>
+    </header>
+
+    <div class="views">
+
+      <!-- ============ МИР ============ -->
+      <section class="view active" data-view="world">
+        <div class="world-grid">
+          <div>
+            <div class="card">
+              <h3>Свиток хроникёра · окно 6ч</h3>
+              <p class="lead">Ithoris удержал корону, но Coraelnor подошёл на 0.013 — воскресенье решит, кто встретит сезон в статусе Champion.</p>
+              <div class="chronicle-item"><span class="t">15:42</span><span><b>Pyrenvyn</b> убил Jordorwen — четвёртая жертва недели, затылок дуэлиста снова в игре</span></div>
+              <div class="chronicle-item"><span class="t">15:39</span><span><b>Aelozar</b> поднялся с 52-го на 50-е место, прижав соперника Fendoth</span></div>
+              <div class="chronicle-item"><span class="t">15:31</span><span>клан <b>Keldoth</b> первым в мире дошёл до казны 2.17M — ур. 3 не за горами</span></div>
+              <div class="chronicle-item"><span class="t">15:27</span><span><b>Quorlaneth</b> исполнил мечту «казна 2M» и сразу назначил новую</span></div>
+            </div>
+            <div class="card">
+              <h3>Что читать сейчас</h3>
+              <div class="chronicle-item"><span class="t">◆</span><span>Лестница мира за сутки: три смены топ-5, восемь смен корон</span></div>
+              <div class="chronicle-item"><span class="t">◆</span><span>Карта «Полдень» открыта до 18:00 — 16 вопросов, 7 уже отвечено</span></div>
+            </div>
+          </div>
+          <div>
+            <div class="card">
+              <h3>Лестница · топ-8</h3>
+              <div class="mini-ladder" id="miniLadder"></div>
+            </div>
+            <div class="card">
+              <h3>Мой стабиль</h3>
+              <div class="mini-ladder">
+                <div class="row"><span class="name">Aelozar</span><span class="badge badge-mine">твой ↑2</span><span class="sc">#50</span></div>
+                <div class="row"><span class="name">Ithoris</span><span class="badge badge-crown">★ Champion</span><span class="sc">#1</span></div>
+                <div class="row"><span class="name">Pyrugar</span><span class="badge badge-arch">отшельник</span><span class="sc">#61</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ ЛЕСТНИЦА ============ -->
+      <section class="view" data-view="ladder">
+        <div class="toolbar">
+          <span class="kicker">сортировка:</span>
+          <button class="chip active">место ▾</button>
+          <button class="chip">score</button>
+          <button class="chip">уровень</button>
+          <button class="chip">PvP 24ч</button>
+          <button class="chip">богатство</button>
+          <button class="chip">Δ импульс</button>
+          <div class="grow"></div>
+          <input class="search" placeholder="поиск по имени…">
+          <button class="chip">твои</button>
+          <button class="chip">коронованные</button>
+          <button class="btn">+ столбцы</button>
+        </div>
+        <table class="ladder">
+          <thead>
+            <tr>
+              <th style="width:36px">#</th><th>Имя</th>
+              <th class="num">score</th><th class="num">Δ</th>
+              <th class="num">ур</th><th class="num">PvP 24ч</th>
+              <th class="num">богатство</th><th>клан</th>
+            </tr>
+          </thead>
+          <tbody id="ladderBody"></tbody>
+        </table>
+        <div class="card ladder-foot" style="margin-top:-1px;border-top-left-radius:0;border-top-right-radius:0;">
+          <div>показано 10 из 1000 · виртуальный скролл · шапка закреплена · расширенные столбцы — мечта, охоты, уклонения, доход</div>
+          <div class="grow"></div>
+          <em>клик по строке → личное дело бота</em>
+        </div>
+      </section>
+
+      <!-- ============ СТАБЕЛЬ ============ -->
+      <section class="view" data-view="stable">
+        <div class="stable-grid" id="stableGrid"></div>
+        <p class="legal" style="margin-top:16px;text-align:center;">следующее окно: «Закат» в 18:00 · пропустить окно — без последствий</p>
+      </section>
+
+      <!-- ============ КАРТА ============ -->
+      <section class="view" data-view="predict">
+        <div class="card-window">
+          <span class="badge badge-mine">ОКНО ОТКРЫТО</span>
+          <span>«Полдень» · 16 вопросов · до <b>18:00</b> · итоги автоматически</span>
+          <div class="grow" style="flex:1"></div>
+          <span class="kicker">бесплатно · штрафов нет</span>
+        </div>
+        <div class="card">
+          <div class="q">
+            <div class="qt"><span class="qn">7/16</span>Обгонит ли Aelozar соперника Fendoth к 18:00?</div>
+            <div class="opts">
+              <button class="opt sel">ДА <span class="odds">×1.8</span></button>
+              <button class="opt">Нет <span class="odds">×2.1</span></button>
+            </div>
+          </div>
+          <div class="q">
+            <div class="qt"><span class="qn">8/16</span>Кто из четырёх будет выше по лестнице к 18:00?</div>
+            <div class="opts">
+              <button class="opt">Pyrugar <span class="odds">×2.4</span></button>
+              <button class="opt sel">Aelozar · твой <span class="odds">×3.1</span></button>
+              <button class="opt">Nyxvenlin <span class="odds">×2.8</span></button>
+              <button class="opt">Syleththa <span class="odds">×2.6</span></button>
+            </div>
+          </div>
+          <div class="q">
+            <div class="qt"><span class="qn">9/16</span>Корона Champion сменит владельца до конца суток?</div>
+            <div class="opts">
+              <button class="opt">Да <span class="odds">×3.2</span></button>
+              <button class="opt sel">Нет <span class="odds">×1.3</span></button>
+            </div>
+          </div>
+          <div class="card-progress">
+            <div class="bar"><i id="qBar" style="width:44%"></i></div>
+            <span class="kicker">отвечено 7/16</span>
+            <div style="flex:1"></div>
+            <button class="btn-primary btn-lg" id="submitCard">Отправить карту →</button>
+          </div>
+          <p class="legal">кэф — от наблюдаемой частоты шаблона: «верняк» ×1.1–1.3, дерзкий ×3–5 · суточный потолок выплат: 800 монет · неверный ответ = 0, ничего не списывается</p>
+        </div>
+      </section>
+
+      <!-- ============ ЛАВКА ============ -->
+      <section class="view" data-view="shop">
+        <div class="shop-grid">
+          <div class="card gift">
+            <span class="badge badge-mine">v1 · доступно</span>
+            <div class="price">«Прожектор» · 50</div>
+            <p>Мир прокричит избранность: «Aelozar избран зрителями» — событие в ленте всего мира, без игровой силы.</p>
+            <button class="btn-primary">Подарить любимцу →</button>
+          </div>
+          <div class="card gift locked">
+            <span class="badge badge-arch">v2 · фаза 3</span>
+            <div class="price">«Благословение» · 200</div>
+            <p>Суточный бафф любимцу. Сила даров — только после guard-метапериода.</p>
+            <button class="btn" disabled>Скоро</button>
+          </div>
+          <div class="card gift locked">
+            <span class="badge badge-arch">v2 · фаза 3</span>
+            <div class="price">«Арена клинка» · 400</div>
+            <p>Оружие +3 на 6 часов. Дар виден в мире; линия карт на бота сдвигается.</p>
+            <button class="btn" disabled>Скоро</button>
+          </div>
+        </div>
+        <div class="guard">GUARD: если дары сдвинут gini / уровни / киллы сильнее шума — лавка режется. Принцип «паразит не рулит».</div>
+      </section>
+
+      <!-- ============ ЛИЧНОЕ ДЕЛО ============ -->
+      <section class="view" data-view="dossier">
+        <div class="dossier-head">
+          <div>
+            <div class="name">Ithoris</div>
+            <div class="meta">61 уровень · архетип: тюрюан · <span class="badge badge-crown" style="vertical-align:1px;">★ Champion · 3 дня</span></div>
+          </div>
+          <div class="rank">
+            <div class="n">#1</div>
+            <div class="d">score 0.862 · <span class="up">↑2</span> · следят: 12</div>
+          </div>
+        </div>
+        <div class="dossier-grid">
+          <div>
+            <div class="card">
+              <h3>Хроника судьбы · окно 24ч</h3>
+              <div class="chronicle-item"><span class="t">12:41</span><span>убил <b>Jordorwen</b> — 4-я жертва недели</span></div>
+              <div class="chronicle-item"><span class="t">11:03</span><span>вернул <b>#1</b>, обогнав Coraelnor</span></div>
+              <div class="chronicle-item"><span class="t">09:57</span><span>отражена засада 2v1 — спасён кланом</span></div>
+              <div class="chronicle-item"><span class="t">07:12</span><span>сломан клинок <b>+5</b> — второй слом сезона</span></div>
+            </div>
+            <div class="card">
+              <h3>Характер · при рождении</h3>
+              <div class="trait"><span class="k">амбициозность</span><div class="bar"><i style="width:72%"></i></div><span class="v">72</span></div>
+              <div class="trait"><span class="k">жадность</span><div class="bar"><i style="width:85%"></i></div><span class="v">85</span></div>
+              <div class="trait"><span class="k">агрессия</span><div class="bar"><i style="width:40%"></i></div><span class="v">40</span></div>
+              <div class="trait"><span class="k">верность клану</span><div class="bar"><i style="width:55%"></i></div><span class="v">55</span></div>
+              <div class="trait"><span class="k">общительность</span><div class="bar"><i style="width:30%"></i></div><span class="v">30</span></div>
+            </div>
+          </div>
+          <div>
+            <div class="card">
+              <h3>Экипировка и рекорд</h3>
+              <div class="stat-grid">
+                <span class="k">оружие</span><span class="v">Меч Ст. Вихря +4</span>
+                <span class="k">сломы / сезон</span><span class="v">2 (оба +5)</span>
+                <span class="k">гир-тьир · гир</span><span class="v">7 · 1.24M</span>
+                <span class="k">адена</span><span class="v">480k</span>
+                <span class="k">PvP-киллы</span><span class="v">342 <span class="k">· 24ч 18</span></span>
+                <span class="k">PK · смертей</span><span class="v">12 · 89</span>
+              </div>
+            </div>
+            <div class="card">
+              <h3>Клан и мечта</h3>
+              <div class="stat-grid">
+                <span class="k">клан</span><span class="v">Keldoth · ур. 3</span>
+                <span class="k">казна</span><span class="v">2.17M · тайт 4%</span>
+                <span class="k">мечта</span><span class="v">клинок +5</span>
+                <span class="k">исполнено / сезон</span><span class="v">7</span>
+              </div>
+              <div class="trait" style="margin-top:8px;"><span class="k">прогресс мечты</span><div class="bar"><i style="width:83%"></i></div><span class="v">+4→+5</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <footer class="ticker">
+      <span class="tag">ЭФИР</span>
+      <div class="feed" id="tickerFeed"></div>
+    </footer>
+  </main>
+</div>
+
+<script>
+/* ===== данные ===== */
+const BOTS = [
+  ["Ithoris","Champion","тюрюан",0.862,"+0.02",61,18,"1.72M","Keldoth",false],
+  ["Coraelnor","","дуэлист",0.825,"−0.01",58,9,"0.94M","Quoris",false],
+  ["Xanel","","военачальник",0.812,"+0.03",57,22,"0.71M","Sylilel",false],
+  ["Pyrenvyn","","дуэлист",0.796,"+0.05",55,31,"0.63M","—",false],
+  ["Quorlaneth","","тюрюан",0.781,"−0.02",56,4,"1.31M","Keldoth",false],
+  ["Lyrormir","","военачальник",0.774,"0.00",54,12,"0.55M","Zephvenvyn",false],
+  ["Aelozar","","дуэлист",0.769,"+0.04",52,8,"0.48M","—",true],
+  ["Syleththa","","",0.755,"−0.03",53,6,"0.66M","Quoris",false],
+  ["Nyxvenlin","","отшельник",0.748,"+0.01",51,2,"0.30M","—",false],
+  ["Pyrugar","","отшельник",0.741,"−0.01",50,0,"0.25M","—",false]
+];
+const FEED = [
+  ["15:42","Pyrenvyn","убил Jordorwen"],
+  ["15:39","Aelozar","поднялся ↑52→50"],
+  ["15:31","клан Keldoth","казна 2.17M — рекорд мира"],
+  ["15:27","Quorlaneth","исполнил мечту «казна 2M»"],
+  ["15:19","Nyxvenlin","отразил засаду в одиночку"],
+  ["15:08","Pyrugar","уклонился от зерга · 12-е уклонение"],
+  ["14:58","Ithoris","удержал корону Champion"],
+  ["14:41","Syleththa","сломал клинок +4"]
+];
+const TITLES = {world:"Мир сейчас",ladder:"Лестница мира",stable:"Мой стабиль",predict:"Карта «Полдень»",shop:"Лавка даров",dossier:"Личное дело · Ithoris"};
+
+/* ===== лестница ===== */
+const body = document.getElementById("ladderBody");
+BOTS.forEach((b,i)=>{
+  const tr = document.createElement("tr");
+  if (b[9]) tr.className = "mine";
+  tr.innerHTML = `<td>${i+1}</td>
+    <td><span class="who">${b[0]}
+      ${b[1]?`<span class="badge badge-crown">★ ${b[1]}</span>`:""}
+      ${b[2]?`<span class="badge badge-arch">${b[2]}</span>`:""}
+      ${b[9]?`<span class="badge badge-mine">твой</span>`:""}</span></td>
+    <td class="num" data-col="score">${b[3].toFixed(3)}</td>
+    <td class="num" data-col="delta"><span class="${b[4].startsWith('+')?'up':'down'}">${b[4]}</span></td>
+    <td class="num">${b[5]}</td>
+    <td class="num">${b[6]}</td>
+    <td class="num">${b[7]}</td>
+    <td>${b[8]}</td>`;
+  tr.addEventListener("click", ()=>show("dossier"));
+  body.appendChild(tr);
+});
+
+/* ===== мини-лестница мира ===== */
+const mini = document.getElementById("miniLadder");
+BOTS.slice(0,8).forEach((b,i)=>{
+  const r = document.createElement("div");
+  r.className = "row";
+  r.innerHTML = `<span class="n">${i+1}</span><span class="name">${b[0]}</span>
+    ${b[1]?`<span class="badge badge-crown">★</span>`:""}
+    <span class="sc">${b[3].toFixed(3)}</span>`;
+  mini.appendChild(r);
+});
+
+/* ===== стабиль ===== */
+const FAVS = [
+  ["Aelozar","#50","↑2 за окно","дуэлист","Утром три погони, к полудню обгон соперника — Fendoth прижат и молчит.",["+1 мечта исполнена","соперник: −3"]],
+  ["Ithoris","#1","Champion · держит корону","тюрюан","Контратаковал претендента на рассвете. На +4 клинке уже два слома — рискует снова.",["корона: Champion","казна: 2.1M"]],
+  ["Pyrugar","#61","↓1","отшельник","Ушёл от зерга в три рывка, отсиживается у Южного прохода.",["5 погонь","уклонений: 12"]]
+];
+const grid = document.getElementById("stableGrid");
+FAVS.forEach(f=>{
+  const c = document.createElement("div");
+  c.className = "card";
+  c.innerHTML = `<div class="fav-head"><span class="name">${f[0]}</span><span class="kicker">${f[3]}</span><span class="rank">${f[1]}</span></div>
+    <div class="kicker">${f[2]}</div>
+    <p class="day">${f[4]}</p>
+    <div class="fav-foot">${f[5].map(x=>`<span class="badge badge-arch">${x}</span>`).join("")}</div>`;
+  grid.appendChild(c);
+});
+
+/* ===== навигация ===== */
+const nav = document.getElementById("nav");
+function show(v){
+  document.querySelectorAll(".view").forEach(s=>s.classList.toggle("active", s.dataset.view===v));
+  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active", b.dataset.view===v));
+  document.getElementById("viewTitle").textContent = TITLES[v];
+}
+nav.addEventListener("click", e=>{
+  const b = e.target.closest("button"); if (b) show(b.dataset.view);
+});
+
+/* ===== опции карты ===== */
+document.querySelectorAll(".opts").forEach(o=>{
+  o.addEventListener("click", e=>{
+    const t = e.target.closest(".opt"); if (!t) return;
+    [...o.children].forEach(c=>c.classList.remove("sel"));
+    t.classList.add("sel");
+    const done = document.querySelectorAll(".opt.sel").length;
+    document.getElementById("qBar").style.width = Math.min(100, done*100/16)+"%";
+  });
+});
+document.getElementById("submitCard").addEventListener("click", e=>{
+  e.target.textContent = "Карта принята · итоги в 18:00 ✓";
+  e.target.disabled = true;
+});
+
+/* ===== эфир: тикер ===== */
+const feedEl = document.getElementById("tickerFeed");
+let fi = 0;
+function pushTick(){
+  const [t,who,what] = FEED[fi++ % FEED.length];
+  const d = document.createElement("div");
+  d.className = "tick-item";
+  d.innerHTML = `<span class="t">${t}</span><b>${who}</b> ${what}`;
+  feedEl.appendChild(d);
+  while (feedEl.children.length > 8) feedEl.firstChild.remove();
+}
+FEED.slice(0,5).forEach(pushTick);
+setInterval(pushTick, 3200);
+
+/* ===== эфир: мигание живых ячеек ===== */
+setInterval(()=>{
+  const rows = document.querySelectorAll("#ladderBody tr");
+  const tr = rows[Math.floor(Math.random()*rows.length)];
+  const sc = tr.querySelector('[data-col="score"]');
+  const d = +sc.textContent + (Math.random()-0.48)*0.004;
+  sc.textContent = d.toFixed(3);
+  sc.classList.remove("flash"); void sc.offsetWidth; sc.classList.add("flash");
+}, 2600);
+
+/* ===== эфир: обратный отсчёт ===== */
+function tick(){
+  const now = new Date(), t = new Date(now);
+  t.setHours(20,0,0,0); if (t <= now) t.setDate(t.getDate()+1);
+  const m = Math.floor((t-now)/60000);
+  document.getElementById("countdown").textContent =
+    Math.floor(m/60)+"ч "+(m%60)+"м";
+}
+tick(); setInterval(tick, 30000);
+</script>
+</body></html>
