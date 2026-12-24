@@ -275,6 +275,23 @@ footer.ticker {
 .ticker .tick time { color: var(--ink-3); margin-right: 6px; font-variant-numeric: tabular-nums; }
 .ticker .tick b { font-weight: 600; }
 
+/* ---------- КАРТЫ ПРЕДСКАЗАНИЙ ---------- */
+.q { padding: 12px 0; border-top: 1px dashed var(--line); }
+.q p { font-weight: 600; margin: 0 0 8px; }
+.q .odds { color: var(--warn); font-weight: 600; margin-left: 6px; }
+.q .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.q .opt { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+	border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.q .opt:hover { border-color: var(--ink-2); }
+.q .opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.q .verdict { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.q .verdict .ok { color: var(--success); }
+.q .verdict .miss { color: var(--danger); }
+.q .evidence { color: var(--ink-3); font-size: 12.5px; margin: 6px 0 0; font-style: italic; }
+form[data-card] { display: flex; flex-direction: column; gap: 4px; }
+form[data-card] .hint { margin-left: 10px; }
+.payout { border-top: 1px solid var(--line); padding-top: 10px; font-size: 15px; }
+
 /* ---------- МОБИЛЬНЫЙ КАРКАС ---------- */
 @media (max-width: 860px) {
 	.app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: 100vh; }
@@ -620,6 +637,78 @@ footer.ticker {
 		return '<section class="card soon"><h3>' + U.esc(title) + '</h3><p class="muted">' +
 			U.esc(note) + '</p></section>';
 	}
+	function viewCards(data) {
+		if (!data.alive) {
+			return '<section class="card"><h3>Мир отдыхает</h3>' +
+				'<p class="muted">' + U.esc(data.reason || '') + ' Карты предсказаний откроются, когда мир оживёт: окно живо, только пока жив мир.</p></section>';
+		}
+		var cap = data.cap || {};
+		var html = '<section class="card"><h3>Кошелёк и потолок</h3>' +
+			'<p>Выигрыш на сегодня: <b>' + U.fmtNum(cap.spent || 0) + '</b> из <b>' + U.fmtNum(cap.daily) + '</b> монет.' +
+			' Карта бесплатна: неверный ответ — просто ноль, ничего не списывается.</p></section>';
+		(data.current || []).forEach(function (card) {
+			html += viewCardForm(card);
+		});
+		(data.history || []).forEach(function (card) {
+			if (card.status === 'resolved' || card.status === 'annulled') html += viewCardResult(card);
+		});
+		return html;
+	}
+
+	function viewCardForm(card) {
+		var close = new Date(card.closes_at);
+		var head = '<section class="card"><h3>' + cardName(card.cadence) +
+			' <span class="muted">закроется <time data-closes="' + card.closes_at + '">' +
+			U.esc(fmtHM(close)) + '</time></span></h3>';
+		if (card.status !== 'open') {
+			var resolveAt = new Date(card.closes_at + 10 * 60 * 1000);
+			return head + '<p class="muted">Ответы приняты. Зачёт около <b>' + U.esc(fmtHM(resolveAt)) +
+				'</b> — по журналам мира, без ручной правки.</p></section>';
+		}
+		var qs = (card.questions || []).map(function (q, i) {
+			var opts = (q.options || []).map(function (opt, oi) {
+				return '<label class="opt"><input type="radio" name="q' + q.id + '" value="' + oi + '">' +
+					U.esc(opt) + '</label>';
+			}).join('');
+			return '<div class="q"><p>' + U.esc(q.text) + ' <span class="odds">кэф ×' + q.odds + '</span></p>' +
+				'<div class="opts">' + opts + '</div></div>';
+		}).join('');
+		if (card.degenerate) {
+			head += '<p class="muted">Окно короче нормы: мир только оживает — вопросов меньше.</p>';
+		}
+		return head + '<form data-card="' + card.id + '">' + qs +
+			'<button class="btn btn-primary" type="submit">Отправить ответы</button>' +
+			'<span class="muted hint">один заход: после отправки карта не меняется</span></form></section>';
+	}
+
+	function viewCardResult(card) {
+		var title = '<section class="card"><h3>' + cardName(card.cadence) + ' · зачёт</h3>';
+		if (card.status === 'annulled') {
+			return title + '<p class="muted">Мир перезапустился, пока окно было открыто. Карта аннулирована целиком — входа не было, возвращать нечего.</p></section>';
+		}
+		var rows = (card.questions || []).map(function (q) {
+			var verdict = q.chosen == null
+				? '<span class="muted">без ответа</span>'
+				: (q.correct === q.chosen
+					? '<b class="ok">верно +' + U.fmtNum(q.payout) + '</b>'
+					: '<b class="miss">мимо</b>');
+			var opt = q.options ? U.esc(q.options[q.chosen] || '—') : '—';
+			var truth = q.options && q.correct != null ? U.esc(q.options[q.correct] || '—') : '—';
+			return '<div class="q"><p>' + U.esc(q.text) + '</p>' +
+				'<div class="verdict">' + verdict +
+				'<span class="muted">твой ответ: ' + opt + (q.chosen != null && q.correct !== q.chosen ? ' · по факту: ' + truth : '') + '</span></div>' +
+				(q.payout ? '<p class="evidence">' + U.esc(q.evidence || '') + '</p>' : '') + '</div>';
+		}).join('');
+		return title + rows + '<p class="payout">Итог окна: <b>+' + U.fmtNum(card.payout) + '</b> монет</p></section>';
+	}
+
+	function cardName(cadence) {
+		return { 2: 'Молния', 6: 'Полдень', 12: 'Закат', 24: 'Сутки' }[cadence] || 'Окно';
+	}
+
+	function fmtHM(d) {
+		return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+	}
 
 	function viewStable(data, me) {
 		var cards = (data.cards || []).map(function (c) {
@@ -671,6 +760,7 @@ footer.ticker {
 		stable: viewStable,
 		auth: viewAuth,
 		soon: viewSoon,
+		cards: viewCards,
 		favBtn: dossierFavBtn
 	};
 
@@ -689,7 +779,7 @@ footer.ticker {
 (function (U, V) {
 	'use strict';
 
-	var main = null, navEl = null, timerWorld = null, timerFeed = null;
+	var main = null, navEl = null, timerWorld = null, timerFeed = null, timerCards = null;
 	var currentRoute = null, feed = [], lastEventT = null;
 	var me = null; // {login, balance, favorites} или null
 	var ladderUi = { sort: 'place', q: '', mine: false, crowned: false };
@@ -742,12 +832,14 @@ footer.ticker {
 		else if (currentRoute.view === 'stable') renderStable();
 		else if (currentRoute.view === 'login') { main.innerHTML = V.auth('login'); bindAuth('login'); }
 		else if (currentRoute.view === 'register') { main.innerHTML = V.auth('register'); bindAuth('register'); }
+		else if (currentRoute.view === 'cards') renderCards();
 		else if (currentRoute.view === 'soon') renderSoon(currentRoute.arg);
 	}
 
 	function stopTimers() {
 		if (timerWorld) { clearInterval(timerWorld); timerWorld = null; }
 		if (timerFeed) { clearInterval(timerFeed); timerFeed = null; }
+		if (timerCards) { clearInterval(timerCards); timerCards = null; }
 	}
 
 	function renderWorld(withFeed) {
@@ -986,6 +1078,49 @@ footer.ticker {
 				slot.innerHTML = '<span class="muted">' + U.esc(e.msg || 'день не читается') + '</span>';
 			});
 		});
+	}
+
+	function renderCards() {
+		if (!me) { go('#/login'); return; }
+		main.innerHTML = '<p class="muted">Тасуем карту…</p>';
+		api('/api/cards').then(function (data) {
+			main.innerHTML = V.cards(data);
+			[].forEach.call(main.querySelectorAll('form[data-card]'), function (form) {
+				form.onsubmit = function (ev) {
+					ev.preventDefault();
+					var answers = {};
+					[].forEach.call(form.querySelectorAll('input[type=radio]:checked'), function (r) {
+						var qid = r.name.slice(1);
+						answers[qid] = Number(r.value);
+					});
+					if (!Object.keys(answers).length) return;
+					var unmarked = form.querySelectorAll('.q').length - Object.keys(answers).length;
+					if (unmarked > 0 && !window.confirm('Осталось без ответа: ' + unmarked + '. Отправить?')) return;
+					api('POST', '/api/cards/' + form.dataset.card + '/answers', { answers: answers })
+						.then(renderCards)
+						.catch(function (e) {
+							form.querySelector('.hint').textContent = e.msg || 'не приняли';
+						});
+				};
+			});
+			startCardCountdown();
+		}).catch(err);
+	}
+
+	function startCardCountdown() {
+		if (timerCards) { clearInterval(timerCards); timerCards = null; }
+		var tick = function () {
+			var els = document.querySelectorAll('[data-closes]');
+			if (!els.length) { clearInterval(timerCards); timerCards = null; return; }
+			[].forEach.call(els, function (el) {
+				var left = Number(el.dataset.closes) - Date.now();
+				if (left <= 0) { el.textContent = 'считаем…'; return; }
+				var m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
+				el.textContent = m + ' мин ' + ('0' + s).slice(-2) + ' с';
+			});
+		};
+		tick();
+		timerCards = setInterval(tick, 1000);
 	}
 
 	function renderSoon(arg) {

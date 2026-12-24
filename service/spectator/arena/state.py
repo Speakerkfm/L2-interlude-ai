@@ -18,6 +18,7 @@ class AppState:
 		self._snapshot = StableJsonReader(_join(cfg.log_dir, 'LivingPopulation.json'))
 		self._dashboard = StableJsonReader(_join(cfg.log_dir, 'BotAi-dashboard.json'))
 		self.decisions_path = _join(cfg.log_dir, 'LivingPopulation-decisions.jsonl')
+		self.stdout_path = _join(cfg.log_dir, 'stdout.log')
 		self._conn = None
 		self._rejects_window = 0
 
@@ -36,7 +37,9 @@ class AppState:
 		return self._dashboard.read()
 
 	def boot_id(self):
-		return decisions_reader.boot_id(self.decisions_path)
+		"""Маркер бута мира: stdout.log пересоздаётся при каждом старте сервера."""
+		marker = decisions_reader.stdout_boot_id(self.stdout_path)
+		return marker if marker else decisions_reader.boot_id(self.decisions_path)
 
 	def ages(self):
 		"""Возрасты источников для health: секунды или None (источник слеп)."""
@@ -77,6 +80,19 @@ class AppState:
 		from .readers import db as db_reader
 		return self._retry_db(lambda conn: db_reader.fetch_items(conn, char_id))
 
+
+	# -- окна карт (SP-2): срезы журнала и ленты смертей по времени ----------
+
+	def tail_window(self, opens_at, closes_at):
+		"""Строки журнала решений в [opens_at, closes_at] — правда окна."""
+		rows = decisions_reader.tail_decisions(self.decisions_path, since_ms=opens_at, limit=4000)
+		return [r for r in rows if r.get('t', 0) <= closes_at]
+
+	def kills_window(self, opens_at, closes_at):
+		"""Киллы из dashboard в границах окна (ts — epoch ms)."""
+		dash, _ = self.dashboard()
+		kills = (dash or {}).get('kills', []) or []
+		return [k for k in kills if opens_at <= (k.get('ts') or 0) <= closes_at]
 
 	def note_rejects(self, count):
 		self._rejects_window = count

@@ -189,6 +189,78 @@
 		return '<section class="card soon"><h3>' + U.esc(title) + '</h3><p class="muted">' +
 			U.esc(note) + '</p></section>';
 	}
+	function viewCards(data) {
+		if (!data.alive) {
+			return '<section class="card"><h3>Мир отдыхает</h3>' +
+				'<p class="muted">' + U.esc(data.reason || '') + ' Карты предсказаний откроются, когда мир оживёт: окно живо, только пока жив мир.</p></section>';
+		}
+		var cap = data.cap || {};
+		var html = '<section class="card"><h3>Кошелёк и потолок</h3>' +
+			'<p>Выигрыш на сегодня: <b>' + U.fmtNum(cap.spent || 0) + '</b> из <b>' + U.fmtNum(cap.daily) + '</b> монет.' +
+			' Карта бесплатна: неверный ответ — просто ноль, ничего не списывается.</p></section>';
+		(data.current || []).forEach(function (card) {
+			html += viewCardForm(card);
+		});
+		(data.history || []).forEach(function (card) {
+			if (card.status === 'resolved' || card.status === 'annulled') html += viewCardResult(card);
+		});
+		return html;
+	}
+
+	function viewCardForm(card) {
+		var close = new Date(card.closes_at);
+		var head = '<section class="card"><h3>' + cardName(card.cadence) +
+			' <span class="muted">закроется <time data-closes="' + card.closes_at + '">' +
+			U.esc(fmtHM(close)) + '</time></span></h3>';
+		if (card.status !== 'open') {
+			var resolveAt = new Date(card.closes_at + 10 * 60 * 1000);
+			return head + '<p class="muted">Ответы приняты. Зачёт около <b>' + U.esc(fmtHM(resolveAt)) +
+				'</b> — по журналам мира, без ручной правки.</p></section>';
+		}
+		var qs = (card.questions || []).map(function (q, i) {
+			var opts = (q.options || []).map(function (opt, oi) {
+				return '<label class="opt"><input type="radio" name="q' + q.id + '" value="' + oi + '">' +
+					U.esc(opt) + '</label>';
+			}).join('');
+			return '<div class="q"><p>' + U.esc(q.text) + ' <span class="odds">кэф ×' + q.odds + '</span></p>' +
+				'<div class="opts">' + opts + '</div></div>';
+		}).join('');
+		if (card.degenerate) {
+			head += '<p class="muted">Окно короче нормы: мир только оживает — вопросов меньше.</p>';
+		}
+		return head + '<form data-card="' + card.id + '">' + qs +
+			'<button class="btn btn-primary" type="submit">Отправить ответы</button>' +
+			'<span class="muted hint">один заход: после отправки карта не меняется</span></form></section>';
+	}
+
+	function viewCardResult(card) {
+		var title = '<section class="card"><h3>' + cardName(card.cadence) + ' · зачёт</h3>';
+		if (card.status === 'annulled') {
+			return title + '<p class="muted">Мир перезапустился, пока окно было открыто. Карта аннулирована целиком — входа не было, возвращать нечего.</p></section>';
+		}
+		var rows = (card.questions || []).map(function (q) {
+			var verdict = q.chosen == null
+				? '<span class="muted">без ответа</span>'
+				: (q.correct === q.chosen
+					? '<b class="ok">верно +' + U.fmtNum(q.payout) + '</b>'
+					: '<b class="miss">мимо</b>');
+			var opt = q.options ? U.esc(q.options[q.chosen] || '—') : '—';
+			var truth = q.options && q.correct != null ? U.esc(q.options[q.correct] || '—') : '—';
+			return '<div class="q"><p>' + U.esc(q.text) + '</p>' +
+				'<div class="verdict">' + verdict +
+				'<span class="muted">твой ответ: ' + opt + (q.chosen != null && q.correct !== q.chosen ? ' · по факту: ' + truth : '') + '</span></div>' +
+				(q.payout ? '<p class="evidence">' + U.esc(q.evidence || '') + '</p>' : '') + '</div>';
+		}).join('');
+		return title + rows + '<p class="payout">Итог окна: <b>+' + U.fmtNum(card.payout) + '</b> монет</p></section>';
+	}
+
+	function cardName(cadence) {
+		return { 2: 'Молния', 6: 'Полдень', 12: 'Закат', 24: 'Сутки' }[cadence] || 'Окно';
+	}
+
+	function fmtHM(d) {
+		return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+	}
 
 	function viewStable(data, me) {
 		var cards = (data.cards || []).map(function (c) {
@@ -240,6 +312,7 @@
 		stable: viewStable,
 		auth: viewAuth,
 		soon: viewSoon,
+		cards: viewCards,
 		favBtn: dossierFavBtn
 	};
 

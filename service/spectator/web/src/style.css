@@ -267,6 +267,23 @@ footer.ticker {
 .ticker .tick time { color: var(--ink-3); margin-right: 6px; font-variant-numeric: tabular-nums; }
 .ticker .tick b { font-weight: 600; }
 
+/* ---------- КАРТЫ ПРЕДСКАЗАНИЙ ---------- */
+.q { padding: 12px 0; border-top: 1px dashed var(--line); }
+.q p { font-weight: 600; margin: 0 0 8px; }
+.q .odds { color: var(--warn); font-weight: 600; margin-left: 6px; }
+.q .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.q .opt { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+	border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.q .opt:hover { border-color: var(--ink-2); }
+.q .opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.q .verdict { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.q .verdict .ok { color: var(--success); }
+.q .verdict .miss { color: var(--danger); }
+.q .evidence { color: var(--ink-3); font-size: 12.5px; margin: 6px 0 0; font-style: italic; }
+form[data-card] { display: flex; flex-direction: column; gap: 4px; }
+form[data-card] .hint { margin-left: 10px; }
+.payout { border-top: 1px solid var(--line); padding-top: 10px; font-size: 15px; }
+
 /* ---------- МОБИЛЬНЫЙ КАРКАС ---------- */
 @media (max-width: 860px) {
 	.app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: 100vh; }

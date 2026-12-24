@@ -4,7 +4,7 @@
 (function (U, V) {
 	'use strict';
 
-	var main = null, navEl = null, timerWorld = null, timerFeed = null;
+	var main = null, navEl = null, timerWorld = null, timerFeed = null, timerCards = null;
 	var currentRoute = null, feed = [], lastEventT = null;
 	var me = null; // {login, balance, favorites} или null
 	var ladderUi = { sort: 'place', q: '', mine: false, crowned: false };
@@ -57,12 +57,14 @@
 		else if (currentRoute.view === 'stable') renderStable();
 		else if (currentRoute.view === 'login') { main.innerHTML = V.auth('login'); bindAuth('login'); }
 		else if (currentRoute.view === 'register') { main.innerHTML = V.auth('register'); bindAuth('register'); }
+		else if (currentRoute.view === 'cards') renderCards();
 		else if (currentRoute.view === 'soon') renderSoon(currentRoute.arg);
 	}
 
 	function stopTimers() {
 		if (timerWorld) { clearInterval(timerWorld); timerWorld = null; }
 		if (timerFeed) { clearInterval(timerFeed); timerFeed = null; }
+		if (timerCards) { clearInterval(timerCards); timerCards = null; }
 	}
 
 	function renderWorld(withFeed) {
@@ -301,6 +303,49 @@
 				slot.innerHTML = '<span class="muted">' + U.esc(e.msg || 'день не читается') + '</span>';
 			});
 		});
+	}
+
+	function renderCards() {
+		if (!me) { go('#/login'); return; }
+		main.innerHTML = '<p class="muted">Тасуем карту…</p>';
+		api('/api/cards').then(function (data) {
+			main.innerHTML = V.cards(data);
+			[].forEach.call(main.querySelectorAll('form[data-card]'), function (form) {
+				form.onsubmit = function (ev) {
+					ev.preventDefault();
+					var answers = {};
+					[].forEach.call(form.querySelectorAll('input[type=radio]:checked'), function (r) {
+						var qid = r.name.slice(1);
+						answers[qid] = Number(r.value);
+					});
+					if (!Object.keys(answers).length) return;
+					var unmarked = form.querySelectorAll('.q').length - Object.keys(answers).length;
+					if (unmarked > 0 && !window.confirm('Осталось без ответа: ' + unmarked + '. Отправить?')) return;
+					api('POST', '/api/cards/' + form.dataset.card + '/answers', { answers: answers })
+						.then(renderCards)
+						.catch(function (e) {
+							form.querySelector('.hint').textContent = e.msg || 'не приняли';
+						});
+				};
+			});
+			startCardCountdown();
+		}).catch(err);
+	}
+
+	function startCardCountdown() {
+		if (timerCards) { clearInterval(timerCards); timerCards = null; }
+		var tick = function () {
+			var els = document.querySelectorAll('[data-closes]');
+			if (!els.length) { clearInterval(timerCards); timerCards = null; return; }
+			[].forEach.call(els, function (el) {
+				var left = Number(el.dataset.closes) - Date.now();
+				if (left <= 0) { el.textContent = 'считаем…'; return; }
+				var m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
+				el.textContent = m + ' мин ' + ('0' + s).slice(-2) + ' с';
+			});
+		};
+		tick();
+		timerCards = setInterval(tick, 1000);
 	}
 
 	function renderSoon(arg) {

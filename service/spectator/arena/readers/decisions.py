@@ -1,8 +1,8 @@
-"""Чтение журнала решений движка: хвост окна по времени + boot-водяной знак.
+"""Чтение журнала решений движка: хвост окна по времени.
 
-LivingPopulation-decisions.jsonl — append-only, при буте движок переносит
-старый файл в runs/ и начинает новый: первая строка текущего файла — это
-и есть boot_id (t первой записи после старта). Каждая строка:
+LivingPopulation-decisions.jsonl — append-only БЕЗ ротации при буте
+(живой дрилл T-31 от 24-12: первая строка не маркер бута; бут-маркер —
+stdout_boot_id). Каждая строка:
 {"t": <epoch_ms>, "sim": "...", "id": <botId>, "name": "...",
  "activity": "...", "zone": "...", "text": "..."}
 """
@@ -25,6 +25,29 @@ def boot_id(path):
 		return None
 
 
+def boot_id(path):
+	"""Boot_id = t (epoch ms) первой строки текущего журнала. None — если файла нет/пуст."""
+	try:
+		with open(path, encoding='utf-8') as fh:
+			first = fh.readline()
+		if not first.strip():
+			return None
+		return int(json.loads(first)['t'])
+	except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+		return None
+
+
+def stdout_boot_id(path):
+	"""Boot-маркер мира: stdout.log пересоздаётся при каждом старте сервера
+	(GameServerTask ротирует старый, java редиректит в новый). Идентичность
+	файла = инод: сменился — мир перезапущен. Журнал решений append-only
+	и НЕ ротируется при буте — первая строка не маркер (урок живого дрилла
+	T-31 от 24-12)."""
+	try:
+		st = os.stat(path)
+		return '%d-%d' % (st.st_ino, int(st.st_mtime))
+	except OSError:
+		return None
 def file_age(path):
 	try:
 		return max(0.0, __import__('time').time() - os.path.getmtime(path))

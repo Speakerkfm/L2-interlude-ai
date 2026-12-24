@@ -226,6 +226,88 @@ def create_app(state, store):
 		return {'text': text, 'cached': cached,
 		        'llmToday': store.llm_count_today(), 'budget': state.cfg.llm_daily_budget}
 
+	# -- SP-2: карты предсказаний ---------------------------------------------
+
+	@app.get('/api/cards')
+	def cards_view(request: Request):
+		"""Текущее окно юзера + ленивый резолв дозревших карт."""
+		from ..domain import cards as cards_domain
+		user_id = _user(request)
+		if user_id is None:
+			raise HTTPException(401, 'нет сессии')
+		scale = state.cfg.card_scale
+		now_ms = int(time.time() * 1000)
+		alive, reason = cards_domain.world_alive(state)
+		current, upcoming = [], []
+		if alive:
+			snap, _ = state.snapshot()
+			dash, _ = state.dashboard()
+			favorites = store.favorites(user_id)
+			journal = decisions_reader.tail_decisions(state.decisions_path, limit=600)
+			for cadence in cards_domain.DEFAULT_USER_CADENCES:
+				slot, opens_at, closes_at = cards_domain.slot_window(cadence, now_ms, scale)
+				boot = state.boot_id()
+				card = store.card_by_slot(user_id, cadence, slot, boot)
+				if card is None:
+					card_id, _ = store.ensure_card(user_id, cadence, slot, boot, opens_at, closes_at)
+					card = store.card(card_id)
+					questions = cards_domain.build_questions(store, snap, dash, favorites, journal)
+					if len(questions) < 5:
+						# вырожденный снимок (WBS T-28): окно меньше нормы, с пометкой
+						card['degenerate'] = True
+					for q in questions:
+						store.add_question(card_id, q['template_id'], q['subject'], q['text'],
+						                   q['options'], q['odds'], q['evidence_kind'], q['evidence_hint'])
+				current.append(_card_payload(card))
+		# ленивый резолв: дозревшие и умершие бутом карты уходят в зачёт
+		history = []
+		for card in store.user_cards(user_id, limit=10):
+			if card['status'] in ('open', 'submitted'):
+				cards_domain.resolve_card(state, store, card, now_ms, scale)
+				card = store.card(card['id'])
+			history.append(_card_payload(card, with_questions=False))
+		upcoming = _upcoming_windows(cards_domain, now_ms, scale, alive)
+		return {'alive': alive, 'reason': '' if alive else reason,
+		        'current': current, 'history': history[:6], 'upcoming': upcoming,
+		        'cap': {'daily': cards_domain.DAILY_PAYOUT_CAP,
+		                'spent': store.today_payouts(user_id)}}
+
+	@app.post('/api/cards/{card_id}/answers')
+	def card_answers(card_id: int, body: dict, request: Request):
+		"""Один заход (T-29): дубль-сабмит 409, кэф уже впаян в вопросы."""
+		user_id = _user(request)
+		if user_id is None:
+			raise HTTPException(401, 'нет сессии')
+		card = store.card(card_id)
+		if not card or card['user_id'] != user_id:
+			raise HTTPException(404, 'карта не найдена')
+		answers = (body or {}).get('answers')
+		if not isinstance(answers, dict) or not answers:
+			raise HTTPException(422, 'answers: {questionId: вариант}')
+		try:
+			parsed = {int(k): int(v) for k, v in answers.items()}
+		except (TypeError, ValueError):
+			raise HTTPException(422, 'answers: целые id и варианты')
+		ok, reason = store.submit_answers(card_id, parsed)
+		if not ok:
+			raise HTTPException(409, reason)
+		return {'ok': True}
+
+	def _card_payload(card, with_questions=True):
+		data = dict(card)
+		if with_questions:
+			data['questions'] = store.questions(card['id'])
+		return data
+
+	def _upcoming_windows(domain, now_ms, scale, alive):
+		out = []
+		for cadence, name in domain.CADENCES.items():
+			slot, opens_at, closes_at = domain.slot_window(cadence, now_ms, scale)
+			out.append({'cadence': cadence, 'name': name,
+			            'opensAt': (slot + 1) * int(cadence * 3600 * 1000 / scale),
+			            'inUserPlan': cadence in domain.DEFAULT_USER_CADENCES})
+		return out
+
 	@app.get('/api/me/favorites/cards')
 	def favorite_cards(request: Request):
 		"""Стабиль: карточки любимцев на живых данных + счётчик новых событий."""

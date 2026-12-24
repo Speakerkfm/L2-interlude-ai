@@ -16,6 +16,7 @@ class ArenaConfig:
 	store_path: str
 	brain_url: str
 	llm_daily_budget: int
+	card_scale: float
 
 
 def _parse_env_file(path):
@@ -54,4 +55,5 @@ def load_config(env_file=None):
 			os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), 'dist', 'arena.db')),
 		brain_url=env.get('ARENA_BRAIN_URL', 'http://localhost:5000'),
 		llm_daily_budget=int(env.get('ARENA_LLM_BUDGET', '200')),
+		card_scale=float(env.get('ARENA_CARD_SCALE', '1.0')),
 	)

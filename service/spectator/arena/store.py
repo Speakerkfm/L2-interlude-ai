@@ -7,6 +7,7 @@
 - WAL: LAN-стенд, единственный uvicorn-воркер — читатели не блокируют писателя.
 """
 
+import json
 import os
 import secrets
 import sqlite3
@@ -58,6 +59,49 @@ def _migrations():
 				id INTEGER PRIMARY KEY AUTOINCREMENT,
 				day TEXT NOT NULL,
 				ts INTEGER NOT NULL
+			)''',
+		],
+		3: [
+			'''CREATE TABLE cards (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				user_id INTEGER NOT NULL REFERENCES users(id),
+				cadence INTEGER NOT NULL,
+				slot INTEGER NOT NULL,
+				boot_id INTEGER NOT NULL,
+				opens_at INTEGER NOT NULL,
+				closes_at INTEGER NOT NULL,
+				status TEXT NOT NULL DEFAULT 'open',
+				submitted_at INTEGER,
+				resolved_at INTEGER,
+				payout INTEGER NOT NULL DEFAULT 0,
+				UNIQUE (user_id, cadence, slot, boot_id)
+			)''',
+			'''CREATE TABLE card_questions (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				card_id INTEGER NOT NULL REFERENCES cards(id),
+				template_id TEXT NOT NULL,
+				subject INTEGER,
+				text TEXT NOT NULL,
+				options_json TEXT NOT NULL,
+				odds REAL NOT NULL,
+				evidence_kind TEXT NOT NULL,
+				evidence_hint TEXT NOT NULL,
+				chosen INTEGER,
+				odds_at_answer REAL,
+				correct INTEGER,
+				payout INTEGER,
+				evidence TEXT
+			)''',
+			'''CREATE TABLE gift_boosts (
+				bot_id INTEGER PRIMARY KEY,
+				force REAL NOT NULL,
+				active INTEGER NOT NULL DEFAULT 1,
+				created_at INTEGER NOT NULL
+			)''',
+			'''CREATE TABLE base_rates (
+				template_id TEXT PRIMARY KEY,
+				hits INTEGER NOT NULL,
+				total INTEGER NOT NULL
 			)''',
 		],
 	}
@@ -184,6 +228,151 @@ class Store:
 			cur.execute('INSERT INTO ledger (user_id, kind, delta, note, ts) VALUES (?, ?, ?, ?, ?)',
 			            (user_id, kind, delta, note, int(time.time())))
 
+	# -- карты предсказаний (SP-2) --------------------------------------------
+
+	def ensure_card(self, user_id, cadence, slot, boot_id, opens_at, closes_at):
+		"""Идемпотентное открытие окна: дубль слота невозможен (UNIQUE).
+		Возвращает (card_id, created)."""
+		with self.db() as cur:
+			try:
+				cur.execute('BEGIN IMMEDIATE')
+				row = cur.execute(
+					'SELECT id FROM cards WHERE user_id=? AND cadence=? AND slot=? AND boot_id=?',
+					(user_id, cadence, slot, boot_id)).fetchone()
+				if row:
+					cur.execute('COMMIT')
+					return row[0], False
+				card_id = cur.execute(
+					'INSERT INTO cards (user_id, cadence, slot, boot_id, opens_at, closes_at) '
+					'VALUES (?, ?, ?, ?, ?, ?)',
+					(user_id, cadence, slot, boot_id, opens_at, closes_at)).lastrowid
+				cur.execute('COMMIT')
+				return card_id, True
+			except sqlite3.IntegrityError:
+				cur.execute('ROLLBACK')
+				row = cur.execute(
+					'SELECT id FROM cards WHERE user_id=? AND cadence=? AND slot=? AND boot_id=?',
+					(user_id, cadence, slot, boot_id)).fetchone()
+				return (row[0], False) if row else (None, False)
+
+	def add_question(self, card_id, template_id, subject, text, options, odds, evidence_kind, evidence_hint):
+		"""Вопрос карты: кэф впаян на момент генерации (решение №4)."""
+		with self.db() as cur:
+			return cur.execute(
+				'INSERT INTO card_questions (card_id, template_id, subject, text, options_json, odds, '
+				'evidence_kind, evidence_hint) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+				(card_id, template_id, subject, text, json.dumps(options, ensure_ascii=False),
+				 odds, evidence_kind, evidence_hint)).lastrowid
+
+	def card(self, card_id):
+		with self.db() as cur:
+			row = cur.execute('SELECT * FROM cards WHERE id=?', (card_id,)).fetchone()
+		return _card_row(row) if row else None
+
+	def card_by_slot(self, user_id, cadence, slot, boot_id):
+		with self.db() as cur:
+			row = cur.execute('SELECT * FROM cards WHERE user_id=? AND cadence=? AND slot=? AND boot_id=?',
+			                  (user_id, cadence, slot, boot_id)).fetchone()
+		return _card_row(row) if row else None
+
+	def submit_answers(self, card_id, answers):
+		"""Один заход (T-29): дубль-сабмит отклонён; кэф фиксируется на отправку.
+		answers = {question_id: chosen}. Возвращает (ok, reason)."""
+		with self.db() as cur:
+			cur.execute('BEGIN IMMEDIATE')
+			status = cur.execute('SELECT status FROM cards WHERE id=?', (card_id,)).fetchone()
+			if not status:
+				cur.execute('ROLLBACK')
+				return False, 'карта не найдена'
+			if status[0] != 'open':
+				cur.execute('ROLLBACK')
+				return False, 'ответы уже приняты'
+			n = 0
+			for qid, chosen in answers.items():
+				row = cur.execute('SELECT odds FROM card_questions WHERE id=? AND card_id=?',
+				                  (qid, card_id)).fetchone()
+				if not row:
+					cur.execute('ROLLBACK')
+					return False, 'вопрос не из этой карты'
+				cur.execute('UPDATE card_questions SET chosen=?, odds_at_answer=? WHERE id=?',
+				            (int(chosen), row[0], qid))
+				n += 1
+			if not n:
+				cur.execute('ROLLBACK')
+				return False, 'пустая карта'
+			cur.execute('UPDATE cards SET status=?, submitted_at=? WHERE id=?',
+			            ('submitted', int(time.time() * 1000), card_id))
+			cur.execute('COMMIT')
+			return True, 'ok'
+
+	def questions(self, card_id):
+		with self.db() as cur:
+			rows = cur.execute('SELECT * FROM card_questions WHERE card_id=? ORDER BY id', (card_id,)).fetchall()
+		out = []
+		for r in rows:
+			q = _question_row(r)
+			q['options'] = json.loads(q['options_json'])
+			out.append(q)
+		return out
+
+	def user_cards(self, user_id, limit=12):
+		"""Свежие карты юзера: сверху новые."""
+		with self.db() as cur:
+			rows = cur.execute(
+				'SELECT * FROM cards WHERE user_id=? ORDER BY slot DESC, cadence DESC LIMIT ?',
+				(user_id, limit)).fetchall()
+		return [_card_row(r) for r in rows]
+
+	def finish_card(self, card_id, status, payout, results, cap_cut=0):
+		"""Резолв/аннуляция: статус, выплаты вопросов, ledger (append-only).
+		results = [{question_id, correct, payout, evidence, template_id, hit}]"""
+		now = int(time.time())
+		with self.db() as cur:
+			cur.execute('BEGIN IMMEDIATE')
+			for r in results:
+				cur.execute('UPDATE card_questions SET correct=?, payout=?, evidence=? WHERE id=?',
+				            (r['correct'], r['payout'], r['evidence'], r['question_id']))
+				cur.execute('INSERT INTO base_rates (template_id, hits, total) VALUES (?, ?, 1) '
+				            'ON CONFLICT(template_id) DO UPDATE SET hits=hits+?, total=total+1',
+				            (r['template_id'], int(r['hit']), int(r['hit'])))
+			cur.execute('UPDATE cards SET status=?, resolved_at=?, payout=? WHERE id=?',
+			            (status, now, payout, card_id))
+			if payout > 0:
+				user_id = cur.execute('SELECT user_id FROM cards WHERE id=?', (card_id,)).fetchone()[0]
+				note = 'зачёт карты #%d%s' % (card_id, ', потолок обрезал %d' % cap_cut if cap_cut else '')
+				cur.execute('INSERT INTO ledger (user_id, kind, delta, note, ts) VALUES (?, ?, ?, ?, ?)',
+				            (user_id, 'card_payout', payout, note, now))
+			cur.execute('COMMIT')
+
+	def today_payouts(self, user_id):
+		"""Сумма выплат за сегодня — для суточного потолка 800."""
+		import datetime
+		midnight = int(datetime.datetime.combine(
+			datetime.date.today(), datetime.time.min).timestamp())
+		with self.db() as cur:
+			return cur.execute(
+				'SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE user_id=? AND kind=? AND ts>=?',
+				(user_id, 'card_payout', midnight)).fetchone()[0]
+
+	def base_rate(self, template_id):
+		"""(hits, total) наблюдений шаблона — для честного кэфа."""
+		with self.db() as cur:
+			row = cur.execute('SELECT hits, total FROM base_rates WHERE template_id=?',
+			                  (template_id,)).fetchone()
+		return (row[0], row[1]) if row else (0, 0)
+
+	# -- линия даров (T-32, v2-инактивна) --------------------------------------
+
+	def mark_gift(self, bot_id, force):
+		with self.db() as cur:
+			cur.execute('INSERT OR REPLACE INTO gift_boosts (bot_id, force, active, created_at) '
+			            'VALUES (?, ?, 1, ?)', (bot_id, float(force), int(time.time())))
+
+	def gift_force(self, bot_id):
+		with self.db() as cur:
+			row = cur.execute('SELECT force FROM gift_boosts WHERE bot_id=? AND active=1', (bot_id,)).fetchone()
+		return row[0] if row else 0.0
+
 	# -- кэш LLM -------------------------------------------------------------
 
 	def llm_get(self, cache_key, max_age_seconds):
@@ -211,3 +400,19 @@ class Store:
 		with self.db() as cur:
 			cur.execute('INSERT INTO llm_calls (day, ts) VALUES (?, ?)',
 			            (datetime.date.today().isoformat(), int(time.time())))
+
+
+_CARD_COLS = ('id', 'user_id', 'cadence', 'slot', 'boot_id', 'opens_at', 'closes_at',
+              'status', 'submitted_at', 'resolved_at', 'payout')
+_QUESTION_COLS = ('id', 'card_id', 'template_id', 'subject', 'text', 'options_json',
+                  'odds', 'evidence_kind', 'evidence_hint', 'chosen', 'odds_at_answer',
+                  'correct', 'payout', 'evidence')
+
+
+def _card_row(row):
+	"""sqlite-row → dict с именованными ключами."""
+	return dict(zip(_CARD_COLS, row))
+
+
+def _question_row(row):
+	return dict(zip(_QUESTION_COLS, row))
