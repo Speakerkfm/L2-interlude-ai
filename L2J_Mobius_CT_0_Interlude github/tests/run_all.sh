@@ -423,6 +423,9 @@ JAVA_MAIN_CLASSES=(
 	# M58 2026-12-24: the dream each lane chases - the nearest milestone, told
 	# when it is passed (BOT-2026-074).
 	"StatusDreamTest"
+	# M59 2026-12-24: the learned-geo store is written by the resolver and
+	# serialized by the periodic - one lock, no torn saves (BOT-2026-076).
+	"GeoLearnedSyncTest"
 	"AbnormalMezGroupTest"
 	"PlayerGearRulesTest"
 	"GiveItemsTest"

@@ -66,7 +66,7 @@ public final class GeoLearned
 	/** "cx|cy>dx,dy" -> times this displacement freed a wedged bot. */
 	private final Map<String, Escape> _escapes = new HashMap<>();
 
-	public void load(Path file)
+	public synchronized void load(Path file)
 	{
 		_edges.clear();
 		_arrivals.clear();
@@ -126,7 +126,7 @@ public final class GeoLearned
 		return line.substring(a, b < 0 ? line.length() : b);
 	}
 
-	public void save(Path file)
+	public synchronized void save(Path file)
 	{
 		final StringBuilder sb = new StringBuilder();
 		final TreeMap<String, Edge> sorted = new TreeMap<>(_edges);
@@ -165,53 +165,53 @@ public final class GeoLearned
 		}
 	}
 
-	public void edgeSucceeded(String a, String b, long ms)
+	public synchronized void edgeSucceeded(String a, String b, long ms)
 	{
 		final Edge e = _edges.computeIfAbsent(key(a, b), k -> new Edge());
 		e.totalMs += ms;
 		e.passes++;
 	}
 
-	public void edgeFailed(String a, String b)
+	public synchronized void edgeFailed(String a, String b)
 	{
 		final Edge e = _edges.computeIfAbsent(key(a, b), k -> new Edge());
 		e.fails++;
 		e.lastFailMs = System.currentTimeMillis();
 	}
 
-	public long edgeP50Ms(String a, String b)
+	public synchronized long edgeP50Ms(String a, String b)
 	{
 		final Edge e = _edges.get(key(a, b));
 		return (e == null) || (e.passes == 0) ? 0 : e.totalMs / e.passes;
 	}
 
-	public int edgeCount(String a, String b)
+	public synchronized int edgeCount(String a, String b)
 	{
 		final Edge e = _edges.get(key(a, b));
 		return e == null ? 0 : e.passes + e.fails;
 	}
 
-	public double edgeFailRate(String a, String b)
+	public synchronized double edgeFailRate(String a, String b)
 	{
 		final Edge e = _edges.get(key(a, b));
 		return e == null ? 0 : e.failRate();
 	}
 
 	/** An edge with fail-rate >= 50% and a recent fail is unusable. */
-	public boolean edgeBlocked(String a, String b, int failsNeeded)
+	public synchronized boolean edgeBlocked(String a, String b, int failsNeeded)
 	{
 		final Edge e = _edges.get(key(a, b));
 		return (e != null) && (e.fails >= failsNeeded) && (e.failRate() >= 0.5);
 	}
 
 	/** Drop blocked verdicts whose last fail is older than ttlMs. */
-	public void expireBlocked(long ttlMs)
+	public synchronized void expireBlocked(long ttlMs)
 	{
 		final long now = System.currentTimeMillis();
 		_edges.values().removeIf(e -> (e.fails > 0) && (e.lastFailMs > 0) && ((now - e.lastFailMs) > ttlMs) && (e.failRate() >= 0.5) && (e.passes == 0));
 	}
 
-	public void arrival(String anchor, long x, long y)
+	public synchronized void arrival(String anchor, long x, long y)
 	{
 		// §10 map-growth: the drift signal needs the RECENT landing cells, not
 		// every one since the beginning — keep a rolling window per anchor.
@@ -225,7 +225,7 @@ public final class GeoLearned
 	}
 
 	/** Stage 1: a bot wedged in this 512-cell — strikes persist across runs. */
-	public void stuckStrike(int cx, int cy, long nowMs)
+	public synchronized void stuckStrike(int cx, int cy, long nowMs)
 	{
 		final Stuck s = _stuck.computeIfAbsent(cx + "|" + cy, k -> new Stuck());
 		s.strikes++;
@@ -234,20 +234,20 @@ public final class GeoLearned
 
 	/** True when 3+ strikes landed recently — reject nudge targets here.
 	 * nowMs is explicit (the healer convention) so tests can use synthetic time. */
-	public boolean stuckBlocked(int cx, int cy, long nowMs, long ttlMs)
+	public synchronized boolean stuckBlocked(int cx, int cy, long nowMs, long ttlMs)
 	{
 		final Stuck s = _stuck.get(cx + "|" + cy);
 		return (s != null) && (s.strikes >= 3) && ((nowMs - s.lastMs) < ttlMs);
 	}
 
 	/** Stage 2: displacement (dx,dy) freed a wedged bot at this cell. */
-	public void escapeFreed(int cx, int cy, int dx, int dy)
+	public synchronized void escapeFreed(int cx, int cy, int dx, int dy)
 	{
 		_escapes.computeIfAbsent(cx + "|" + cy + ">" + dx + "," + dy, k -> new Escape()).frees++;
 	}
 
 	/** The displacement that freed the most bots at this cell, or null. */
-	public int[] bestEscape(int cx, int cy)
+	public synchronized int[] bestEscape(int cx, int cy)
 	{
 		final String prefix = cx + "|" + cy + ">";
 		int[] best = null;
@@ -269,7 +269,7 @@ public final class GeoLearned
 	}
 
 	/** EMA drift of the anchor target toward the median arrival cell. */
-	public double[] driftedAnchor(String anchor, long baseX, long baseY, double alpha)
+	public synchronized double[] driftedAnchor(String anchor, long baseX, long baseY, double alpha)
 	{
 		final List<long[]> cells = _arrivals.get(anchor);
 		double x = baseX;
