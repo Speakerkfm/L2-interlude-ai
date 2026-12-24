@@ -235,7 +235,6 @@ def create_app(state, store):
 		user_id = _user(request)
 		if user_id is None:
 			raise HTTPException(401, 'нет сессии')
-		scale = state.cfg.card_scale
 		now_ms = int(time.time() * 1000)
 		alive, reason = cards_domain.world_alive(state)
 		current, upcoming = [], []
@@ -245,6 +244,7 @@ def create_app(state, store):
 			favorites = store.favorites(user_id)
 			journal = decisions_reader.tail_decisions(state.decisions_path, limit=600)
 			for cadence in cards_domain.DEFAULT_USER_CADENCES:
+				scale = cards_domain.effective_scale(state.cfg, cadence)
 				slot, opens_at, closes_at = cards_domain.slot_window(cadence, now_ms, scale)
 				boot = state.boot_id()
 				card = store.card_by_slot(user_id, cadence, slot, boot)
@@ -263,10 +263,11 @@ def create_app(state, store):
 		history = []
 		for card in store.user_cards(user_id, limit=10):
 			if card['status'] in ('open', 'submitted'):
-				cards_domain.resolve_card(state, store, card, now_ms, scale)
+				cards_domain.resolve_card(state, store, card, now_ms,
+					cards_domain.effective_scale(state.cfg, card['cadence']))
 				card = store.card(card['id'])
 			history.append(_card_payload(card, with_questions=False))
-		upcoming = _upcoming_windows(cards_domain, now_ms, scale, alive)
+		upcoming = _upcoming_windows(cards_domain, now_ms, alive)
 		return {'alive': alive, 'reason': '' if alive else reason,
 		        'current': current, 'history': history[:6], 'upcoming': upcoming,
 		        'cap': {'daily': cards_domain.DAILY_PAYOUT_CAP,
@@ -299,9 +300,10 @@ def create_app(state, store):
 			data['questions'] = store.questions(card['id'])
 		return data
 
-	def _upcoming_windows(domain, now_ms, scale, alive):
+	def _upcoming_windows(domain, now_ms, alive):
 		out = []
 		for cadence, name in domain.CADENCES.items():
+			scale = domain.effective_scale(state.cfg, cadence)
 			slot, opens_at, closes_at = domain.slot_window(cadence, now_ms, scale)
 			out.append({'cadence': cadence, 'name': name,
 			            'opensAt': (slot + 1) * int(cadence * 3600 * 1000 / scale),

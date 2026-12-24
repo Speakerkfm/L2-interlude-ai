@@ -17,6 +17,7 @@ class ArenaConfig:
 	brain_url: str
 	llm_daily_budget: int
 	card_scale: float
+	card_window_min: int
 
 
 def _parse_env_file(path):
@@ -56,4 +57,5 @@ def load_config(env_file=None):
 		brain_url=env.get('ARENA_BRAIN_URL', 'http://localhost:5000'),
 		llm_daily_budget=int(env.get('ARENA_LLM_BUDGET', '200')),
 		card_scale=float(env.get('ARENA_CARD_SCALE', '1.0')),
+		card_window_min=int(env.get('ARENA_CARD_WINDOW_MIN', '0')),  # отладка: окна в минутах
 	)

@@ -33,6 +33,13 @@ def slot_window(cadence_hours, now_ms, scale=1.0):
 	window_ms = int(cadence_hours * 3600 * 1000 / scale)
 	slot = now_ms // window_ms
 	return slot, slot * window_ms, (slot + 1) * window_ms
+def effective_scale(cfg, cadence_hours):
+	"""Отладочный режим (ARENA_CARD_WINDOW_MIN>0): каждое окно длится ровно
+	столько минут — обе карты зрителя тикают десятичинутками. Прод: 0."""
+	window_min = getattr(cfg, 'card_window_min', 0)
+	if window_min > 0:
+		return cadence_hours * 60.0 / window_min
+	return getattr(cfg, 'card_scale', 1.0)
 
 
 def world_alive(state, now=None):
