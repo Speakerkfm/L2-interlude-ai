@@ -211,6 +211,58 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
 .trait .bar { flex: 1; width: auto; }
 .trait .v { width: 22px; text-align: right; color: var(--ink-3); }
 
+/* ---------- грейды лестницы ---------- */
+.grade-tabs { display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
+.grade-note { font-size:12px; color:var(--ink-3); margin-bottom:16px; }
+.ladder .wr { color:var(--ink-3); font-size:11px; font-weight:400; margin-left:6px; }
+.gletter { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:var(--r-s); background:var(--surface-2); font-weight:700; font-size:12px; color:var(--ink-2); }
+.gletter.S { background:var(--warn-soft); color:var(--warn); }
+.gletter.A { background:var(--danger-soft); color:var(--danger); }
+.gletter.B { background:var(--accent-soft); color:var(--accent); }
+
+/* ---------- снаряжение и сумка ---------- */
+.doll { display:flex; gap:18px; }
+.doll-col { flex:1; }
+.doll-col h4 { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-3); margin-bottom:8px; }
+.doll-grid { display:grid; grid-template-columns:repeat(3,48px); gap:8px; }
+.slot {
+  width:48px; height:48px; border:1px solid var(--line); border-radius:var(--r-m);
+  background:var(--surface-2); display:grid; place-items:center; position:relative;
+  font-size:16px; font-weight:700; color:var(--ink-2); cursor:default;
+}
+.slot:hover { border-color:var(--line-strong); }
+.slot .g { position:absolute; top:1px; right:4px; font-size:9px; font-weight:700; color:var(--ink-3); }
+.slot .e { position:absolute; bottom:1px; right:4px; font-size:10px; font-weight:700; color:var(--accent); }
+.slot .n { position:absolute; bottom:1px; left:4px; font-size:10px; font-weight:700; color:var(--ink-3); }
+.slot.empty { color:var(--ink-3); opacity:.35; }
+.bag-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(48px,1fr)); gap:8px; }
+.slot-note { font-size:12px; color:var(--ink-3); margin-top:10px; }
+
+/* ---------- партнёры и решения ---------- */
+.prow { display:flex; gap:10px; align-items:center; padding:7px 0; border-top:1px solid var(--line); font-size:13px; }
+.prow:first-of-type { border-top:0; }
+.prow .pn { font-weight:600; }
+.prow .pc { margin-left:auto; color:var(--ink-3); font-size:12px; }
+.dec { display:flex; gap:10px; padding:7px 0; border-top:1px solid var(--line); font-size:13px; color:var(--ink-2); }
+.dec:first-of-type { border-top:0; }
+.dec .t { color:var(--ink-3); flex:none; width:40px; }
+
+/* ---------- view: КЛАНЫ ---------- */
+.clans-split { display:grid; grid-template-columns:300px 1fr; gap:16px; align-items:start; }
+.clan-row { border:1px solid var(--line); border-radius:var(--r-m); padding:10px 12px; margin-bottom:8px; cursor:pointer; transition:all var(--t-fast); }
+.clan-row:hover { border-color:var(--line-strong); }
+.clan-row.active { border-color:var(--accent); background:var(--accent-soft); }
+.clan-row .cn { font-weight:700; font-size:14px; }
+.clan-row .cs { font-size:12px; color:var(--ink-3); margin-top:3px; display:flex; justify-content:space-between; }
+.clan-tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:14px; }
+.clan-tiles .ct { border:1px solid var(--line); border-radius:var(--r-m); padding:10px 12px; background:var(--surface-2); }
+.clan-tiles .ct span { font-size:11px; color:var(--ink-3); display:block; margin-bottom:2px; }
+.clan-tiles .ct b { font-size:15px; }
+.mrow { display:flex; gap:8px; align-items:center; padding:7px 0; border-top:1px solid var(--line); font-size:13px; }
+.mrow:first-of-type { border-top:0; }
+.mrow .mn { font-weight:600; }
+.mrow .mr { margin-left:auto; }
+
 /* ---------- тикер эфира ---------- */
 .ticker {
   height: 40px; flex: none; display: flex; align-items: center;
@@ -236,6 +288,7 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
     <nav class="nav" id="nav">
       <button data-view="world" class="active"><span class="glyph">◉</span>Мир сейчас</button>
       <button data-view="ladder"><span class="glyph">≡</span>Лестница мира</button>
+      <button data-view="clans"><span class="glyph">⚑</span>Кланы мира</button>
       <button data-view="stable"><span class="glyph">♡</span>Мой стабиль</button>
       <button data-view="predict"><span class="glyph">✦</span>Карта «Полдень»</button>
       <button data-view="shop"><span class="glyph">✧</span>Лавка даров</button>
@@ -294,6 +347,15 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
 
       <!-- ============ ЛЕСТНИЦА ============ -->
       <section class="view" data-view="ladder">
+        <div class="grade-tabs" id="gradeTabs">
+          <button class="chip active" data-grade="all">весь мир · 1000</button>
+          <button class="chip" data-grade="D">D · 20–39</button>
+          <button class="chip" data-grade="C">C · 40–51</button>
+          <button class="chip" data-grade="B">B · 52–60</button>
+          <button class="chip" data-grade="A">A · 61–75</button>
+          <button class="chip" data-grade="S">S · 76+</button>
+        </div>
+        <p class="grade-note">грейд — весовая категория по уровню, как в игре. бот 45-го уровня дерётся за первое место в грейде C, даже если в мире он четырёхсотый: в своём весе он может быть чемпионом.</p>
         <div class="toolbar">
           <span class="kicker">сортировка:</span>
           <button class="chip active">место ▾</button>
@@ -311,8 +373,8 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
         <table class="ladder">
           <thead>
             <tr>
-              <th style="width:36px">#</th><th>Имя</th>
-              <th class="num">рейтинг</th><th class="num">рост</th>
+              <th style="width:70px">место</th><th>Имя</th>
+              <th class="num">грейд</th><th class="num">рейтинг</th><th class="num">рост</th>
               <th class="num">уровень</th><th class="num">убийств за сутки</th>
               <th class="num">богатство</th><th>клан</th>
             </tr>
@@ -320,7 +382,7 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
           <tbody id="ladderBody"></tbody>
         </table>
         <div class="card ladder-foot" style="margin-top:-1px;border-top-left-radius:0;border-top-right-radius:0;">
-          <div>показано 10 из 1000 ботов · больше столбцов — по кнопке «+ столбцы»</div>
+          <div id="ladderFootTxt">показано 12 из 12 ботов</div>
           <div class="grow"></div>
           <em>нажмите на строку, чтобы открыть личное дело</em>
         </div>
@@ -330,6 +392,21 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
       <section class="view" data-view="stable">
         <div class="stable-grid" id="stableGrid"></div>
         <p class="legal" style="margin-top:16px;text-align:center;">следующая карта: «Закат» в 18:00 · пропустить — без последствий</p>
+      </section>
+
+      <!-- ============ КЛАНЫ ============ -->
+      <section class="view" data-view="clans">
+        <div class="clans-split">
+          <div>
+            <div class="toolbar" id="clanSorts">
+              <button class="chip active" data-csort="level">уровень ▾</button>
+              <button class="chip" data-csort="treasury">казна</button>
+              <button class="chip" data-csort="members">состав</button>
+            </div>
+            <div id="clanList"></div>
+          </div>
+          <div id="clanOpen"></div>
+        </div>
       </section>
 
       <!-- ============ КАРТА ============ -->
@@ -453,6 +530,80 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
             </div>
           </div>
         </div>
+
+        <div class="dossier-grid" style="margin-top:16px;">
+          <div>
+            <div class="card">
+              <h3>Снаряжение · надето</h3>
+              <div class="doll">
+                <div class="doll-col">
+                  <h4>оружие</h4>
+                  <div class="doll-grid">
+                    <div class="slot" title="Дуальные мечи Кошмаров · грейд A">Д<span class="g A">A</span><span class="e">+4</span></div>
+                    <div class="slot empty" title="щит — не надет">—</div>
+                  </div>
+                </div>
+                <div class="doll-col">
+                  <h4>броня</h4>
+                  <div class="doll-grid">
+                    <div class="slot" title="Шлем Кошмаров · грейд A">Ш<span class="g A">A</span></div>
+                    <div class="slot" title="Броня Кошмаров · грейд A">Б<span class="g A">A</span></div>
+                    <div class="slot" title="Перчатки Кошмаров · грейд A">П<span class="g A">A</span></div>
+                    <div class="slot" title="Сапоги Кошмаров · грейд A">С<span class="g A">A</span></div>
+                  </div>
+                </div>
+                <div class="doll-col">
+                  <h4>украшения</h4>
+                  <div class="doll-grid">
+                    <div class="slot" title="Кольцо Баюма · грейд S">К<span class="g S">S</span></div>
+                    <div class="slot" title="Серьга Танатоса · грейд S">С<span class="g S">S</span></div>
+                    <div class="slot" title="Ожерелье Валакаса · грейд S">О<span class="g S">S</span></div>
+                  </div>
+                </div>
+              </div>
+              <p class="slot-note">в игре — иконки предметов; цена всего надетого — 1.24M</p>
+            </div>
+            <div class="card">
+              <h3>Сумка</h3>
+              <div class="bag-grid">
+                <div class="slot" title="Зелье лечения">З<span class="n">40</span></div>
+                <div class="slot" title="Зелье скорости">У<span class="n">15</span></div>
+                <div class="slot" title="Свиток возвращения">С<span class="n">12</span></div>
+                <div class="slot" title="Свиток улучшения оружия">∧<span class="n">6</span></div>
+                <div class="slot" title="Кристалл грейда C">К<span class="n">340</span></div>
+                <div class="slot" title="Стрелы">→<span class="n">0</span></div>
+                <div class="slot empty" title="пусто">—</div>
+                <div class="slot empty" title="пусто">—</div>
+              </div>
+              <p class="slot-note">всё, что бот носит с собой · обновляется каждый час</p>
+            </div>
+          </div>
+          <div>
+            <div class="card">
+              <h3>Сейчас</h3>
+              <div class="stat-grid">
+                <span class="k">занят</span><span class="v">охотой в Долине Драконов</span>
+                <span class="k">группа</span><span class="v">3 бота</span>
+                <span class="k">рядом</span><span class="v">соперник Coraelnor</span>
+                <span class="k">состояние</span><span class="v">здоров · 96% сил</span>
+              </div>
+            </div>
+            <div class="card">
+              <h3>Решения · последние часы</h3>
+              <div class="dec"><span class="t">12:02</span><span>вышел на охоту: Долина Драконов</span></div>
+              <div class="dec"><span class="t">11:44</span><span>купил 6 зелий лечения</span></div>
+              <div class="dec"><span class="t">10:31</span><span>ушёл от отряда из 6 ботов</span></div>
+              <div class="dec"><span class="t">09:57</span><span>принял бой — подоспел клан</span></div>
+              <div class="dec"><span class="t">08:12</span><span>рискнул улучшить меч: +4 получилось</span></div>
+            </div>
+            <div class="card">
+              <h3>Постоянная группа</h3>
+              <div class="prow"><span class="pn">Xanel</span><span class="pc">14 выходов вместе</span></div>
+              <div class="prow"><span class="pn">Lyrormir</span><span class="pc">9 выходов вместе</span></div>
+              <div class="prow"><span class="pn">Quorlaneth</span><span class="pc">7 выходов вместе</span></div>
+            </div>
+          </div>
+        </div>
       </section>
 
     </div>
@@ -467,16 +618,18 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
 <script>
 /* ===== данные ===== */
 const BOTS = [
-  ["Ithoris","Чемпион","тиран",0.862,"+0.02",61,18,"1.72M","Keldoth",false],
-  ["Coraelnor","","дуэлист",0.825,"−0.01",58,9,"0.94M","Quoris",false],
-  ["Xanel","","военачальник",0.812,"+0.03",57,22,"0.71M","Sylilel",false],
-  ["Pyrenvyn","","дуэлист",0.796,"+0.05",55,31,"0.63M","—",false],
-  ["Quorlaneth","","тиран",0.781,"−0.02",56,4,"1.31M","Keldoth",false],
-  ["Lyrormir","","военачальник",0.774,"0.00",54,12,"0.55M","Zephvenvyn",false],
-  ["Aelozar","","дуэлист",0.769,"+0.04",52,8,"0.48M","—",true],
-  ["Syleththa","","",0.755,"−0.03",53,6,"0.66M","Quoris",false],
-  ["Nyxvenlin","","отшельник",0.748,"+0.01",51,2,"0.30M","—",false],
-  ["Pyrugar","","отшельник",0.741,"−0.01",50,0,"0.25M","—",false]
+  {n:"Ithoris",c:"Чемпион",s:"тиран",sc:0.862,d:"+0.02",lv:61,g:"A",k:18,w:"1.72M",cl:"Keldoth",mine:false},
+  {n:"Coraelnor",s:"дуэлист",sc:0.825,d:"−0.01",lv:58,g:"B",k:9,w:"0.94M",cl:"Quoris",mine:false},
+  {n:"Xanel",s:"военачальник",sc:0.812,d:"+0.03",lv:57,g:"B",k:22,w:"0.71M",cl:"Sylilel",mine:false},
+  {n:"Pyrenvyn",s:"дуэлист",sc:0.796,d:"+0.05",lv:55,g:"B",k:31,w:"0.63M",cl:"—",mine:false},
+  {n:"Quorlaneth",s:"тиран",sc:0.781,d:"−0.02",lv:56,g:"B",k:4,w:"1.31M",cl:"Keldoth",mine:false},
+  {n:"Lyrormir",s:"военачальник",sc:0.774,d:"0.00",lv:54,g:"B",k:12,w:"0.55M",cl:"Zephvenvyn",mine:false},
+  {n:"Aelozar",s:"дуэлист",sc:0.769,d:"+0.04",lv:52,g:"B",k:8,w:"0.48M",cl:"—",mine:true},
+  {n:"Syleththa",sc:0.755,d:"−0.03",lv:53,g:"B",k:6,w:"0.66M",cl:"Quoris",mine:false},
+  {n:"Nyxvenlin",s:"отшельник",sc:0.748,d:"+0.01",lv:51,g:"C",k:2,w:"0.30M",cl:"—",mine:false},
+  {n:"Pyrugar",s:"отшельник",sc:0.741,d:"−0.01",lv:50,g:"C",k:0,w:"0.25M",cl:"—",mine:false},
+  {n:"Torvyn",s:"боец",sc:0.438,d:"+0.06",lv:34,g:"D",k:3,w:"62 тыс.",cl:"Vendil",mine:false},
+  {n:"Elowen",s:"дуэлист",sc:0.415,d:"+0.02",lv:28,g:"D",k:1,w:"21 тыс.",cl:"—",mine:false}
 ];
 const FEED = [
   ["15:42","Pyrenvyn","убил Jordorwen"],
@@ -488,26 +641,49 @@ const FEED = [
   ["14:58","Ithoris","удержал корону Чемпион"],
   ["14:41","Syleththa","сломал клинок +4"]
 ];
-const TITLES = {world:"Мир сейчас",ladder:"Лестница мира",stable:"Мой стабиль",predict:"Карта «Полдень»",shop:"Лавка даров",dossier:"Личное дело · Ithoris"};
+const TITLES = {world:"Мир сейчас",ladder:"Лестница мира",clans:"Кланы мира",stable:"Мой стабиль",predict:"Карта «Полдень»",shop:"Лавка даров",dossier:"Личное дело · Ithoris"};
 
-/* ===== лестница ===== */
-const body = document.getElementById("ladderBody");
-BOTS.forEach((b,i)=>{
-  const tr = document.createElement("tr");
-  if (b[9]) tr.className = "mine";
-  tr.innerHTML = `<td>${i+1}</td>
-    <td><span class="who">${b[0]}
-      ${b[1]?`<span class="badge badge-crown">★ ${b[1]}</span>`:""}
-      ${b[2]?`<span class="badge badge-arch">${b[2]}</span>`:""}
-      ${b[9]?`<span class="badge badge-mine">твой</span>`:""}</span></td>
-    <td class="num" data-col="score">${b[3].toFixed(3)}</td>
-    <td class="num" data-col="delta"><span class="${b[4].startsWith('+')?'up':'down'}">${b[4]}</span></td>
-    <td class="num">${b[5]}</td>
-    <td class="num">${b[6]}</td>
-    <td class="num">${b[7]}</td>
-    <td>${b[8]}</td>`;
-  tr.addEventListener("click", ()=>show("dossier"));
-  body.appendChild(tr);
+/* ===== лестница с грейдами ===== */
+let curGrade = "all";
+function renderLadder(){
+  const body = document.getElementById("ladderBody");
+  body.innerHTML = "";
+  const list = BOTS.map((b,i)=>Object.assign({wr:i+1}, b)).filter(b => curGrade==="all" || b.g===curGrade);
+  list.forEach((b,gi)=>{
+    const tr = document.createElement("tr");
+    if (b.mine) tr.className = "mine";
+    tr.dataset.live = "1";
+    const place = curGrade==="all" ? b.wr : gi+1;
+    tr.innerHTML = `<td>${place}${curGrade!=="all"?`<span class="wr">№${b.wr} в мире</span>`:""}</td>
+      <td><span class="who">${b.n}
+        ${b.c?`<span class="badge badge-crown">★ ${b.c}</span>`:""}
+        ${b.s?`<span class="badge badge-arch">${b.s}</span>`:""}
+        ${b.mine?`<span class="badge badge-mine">твой</span>`:""}</span></td>
+      <td class="num"><span class="gletter ${b.g}">${b.g}</span></td>
+      <td class="num" data-col="score">${b.sc.toFixed(3)}</td>
+      <td class="num" data-col="delta"><span class="${b.d.startsWith('+')?'up':'down'}">${b.d}</span></td>
+      <td class="num">${b.lv}</td>
+      <td class="num">${b.k}</td>
+      <td class="num">${b.w}</td>
+      <td>${b.cl}</td>`;
+    tr.addEventListener("click", ()=>show("dossier"));
+    body.appendChild(tr);
+  });
+  if (!list.length){
+    body.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--ink-3);padding:24px;">в грейде ${curGrade} пока никто не живёт — мир молод, боты ещё растут</td></tr>`;
+  }
+  const inGrade = BOTS.filter(b=>b.g===curGrade).length;
+  document.getElementById("ladderFootTxt").textContent = curGrade==="all"
+    ? "показано 12 из 1000 ботов · больше столбцов — по кнопке «+ столбцы»"
+    : `в грейде ${curGrade} показано ${inGrade} из ${inGrade} · всего в мире 1000 ботов`;
+}
+renderLadder();
+document.getElementById("gradeTabs").addEventListener("click", e=>{
+  const b = e.target.closest("button[data-grade]"); if (!b) return;
+  document.querySelectorAll("#gradeTabs .chip").forEach(c=>c.classList.remove("active"));
+  b.classList.add("active");
+  curGrade = b.dataset.grade;
+  renderLadder();
 });
 
 /* ===== мини-лестница мира ===== */
@@ -515,10 +691,83 @@ const mini = document.getElementById("miniLadder");
 BOTS.slice(0,8).forEach((b,i)=>{
   const r = document.createElement("div");
   r.className = "row";
-  r.innerHTML = `<span class="n">${i+1}</span><span class="name">${b[0]}</span>
-    ${b[1]?`<span class="badge badge-crown">★</span>`:""}
-    <span class="sc">${b[3].toFixed(3)}</span>`;
+  r.innerHTML = `<span class="n">${i+1}</span><span class="name">${b.n}</span>
+    ${b.c?`<span class="badge badge-crown">★</span>`:""}
+    <span class="sc">${b.sc.toFixed(3)}</span>`;
   mini.appendChild(r);
+});
+
+/* ===== кланы ===== */
+const CLANS = [
+  {id:"Keldoth",lv:3,t:"2.17M",tr:2.17,m:24,cap:40,leader:"Quorlaneth",goal:"4-й уровень клана",gp:12,hour:"+40 тыс. за час",
+   log:[["12:10","казна выросла до 2.17M — рекорд мира"],["09:44","Vandoth вступил в клан"],["вчера","клан достиг 3-го уровня"]],
+   roster:[["Quorlaneth","лидер"],["Ithoris","офицер"],["Vandoth","боец"],["Mirwen","боец"],["Torvel","боец"]]},
+  {id:"Quoris",lv:1,t:"1.02M",tr:1.02,m:15,cap:40,leader:"Coraelnor",goal:"2-й уровень клана",gp:41,hour:"+31 тыс. за час",
+   log:[["11:20","казна перевалила за миллион"],["08:02","Syleththa сдала в казну 90 тыс."]],
+   roster:[["Coraelnor","лидер"],["Syleththa","офицер"]]},
+  {id:"Zephvenvyn",lv:1,t:"1.16M",tr:1.16,m:12,cap:40,leader:"Lyrormir",goal:"2-й уровень клана",gp:46,hour:"+33 тыс. за час",
+   log:[["10:15","двое вступили после драки за охотничье место"]],
+   roster:[["Lyrormir","лидер"]]},
+  {id:"Sylilel",lv:1,t:"529 тыс.",tr:0.529,m:11,cap:40,leader:"Xanel",goal:"2-й уровень клана",gp:21,hour:"+14 тыс. за час",
+   log:[["09:50","казна чуть просела: купили зелья на осаду"]],
+   roster:[["Xanel","лидер"]]},
+  {id:"Belriman",lv:1,t:"377 тыс.",tr:0.377,m:9,cap:40,leader:"Nymvor",goal:"2-й уровень клана",gp:15,hour:"+9 тыс. за час",
+   log:[["вчера","первым в мире взял 1-й уровень клана"],
+        ["вчера","Belriman передал лидерство Nymvor"]],
+   roster:[["Nymvor","лидер"]]},
+  {id:"Yorielan",lv:0,t:"121 тыс.",tr:0.121,m:7,cap:40,leader:"Ilenor",goal:"1-й уровень клана",gp:19,hour:"+5 тыс. за час",
+   log:[["12:30","трое подали заявку на вступление"]],
+   roster:[["Ilenor","лидер"]]}
+];
+let curClan = "Keldoth", clanSort = "level";
+function renderClans(){
+  const sorted = CLANS.slice().sort((a,b)=> clanSort==="level" ? (b.lv-a.lv)||(b.tr-a.tr) : clanSort==="treasury" ? b.tr-a.tr : b.m-a.m);
+  const list = document.getElementById("clanList");
+  list.innerHTML = "";
+  sorted.forEach(c=>{
+    const d = document.createElement("div");
+    d.className = "clan-row" + (c.id===curClan ? " active" : "");
+    d.innerHTML = `<div class="cn">${c.id}</div>
+      <div class="cs"><span>${c.lv}-й уровень · ${c.m}/${c.cap} · лидер ${c.leader}</span><span>${c.t}</span></div>`;
+    d.addEventListener("click", ()=>{ curClan = c.id; renderClans(); });
+    list.appendChild(d);
+  });
+  const c = CLANS.find(x=>x.id===curClan);
+  const open = document.getElementById("clanOpen");
+  open.innerHTML = `
+    <div class="card">
+      <div class="dossier-head" style="margin-bottom:14px;">
+        <div><div class="name">${c.id}</div><div class="meta">клан · лидер ${c.leader}</div></div>
+      </div>
+      <div class="clan-tiles">
+        <div class="ct"><span>уровень</span><b>${c.lv}</b></div>
+        <div class="ct"><span>казна</span><b>${c.t}</b></div>
+        <div class="ct"><span>состав</span><b>${c.m}/${c.cap}</b></div>
+      </div>
+      <div class="trait"><span class="k">цель клана</span><div class="bar"><i style="width:${c.gp}%"></i></div><span class="v">${c.gp}%</span></div>
+      <p class="slot-note" style="margin-top:2px;">${c.goal} · казна растёт: ${c.hour}</p>
+    </div>
+    <div class="card">
+      <h3>Состав · ${c.m} ботов</h3>
+      ${c.roster.map(r=>`<div class="mrow"><span class="mn">${r[0]}</span><span class="mr badge ${r[1]==="лидер"?"badge-crown":"badge-arch"}">${r[1]}</span></div>`).join("")}
+      ${c.m>c.roster.length?`<div class="mrow" style="color:var(--ink-3);">…и ещё ${c.m-c.roster.length} ботов</div>`:""}
+    </div>
+    <div class="card">
+      <h3>Новости клана</h3>
+      ${c.log.map(l=>`<div class="dec"><span class="t">${l[0]}</span><span>${l[1]}</span></div>`).join("")}
+    </div>`;
+  open.querySelectorAll(".mrow .mn").forEach(el=>{
+    el.style.cursor = "pointer";
+    el.addEventListener("click", ()=>show("dossier"));
+  });
+}
+renderClans();
+document.getElementById("clanSorts").addEventListener("click", e=>{
+  const b = e.target.closest("button[data-csort]"); if (!b) return;
+  document.querySelectorAll("#clanSorts .chip").forEach(c=>c.classList.remove("active"));
+  b.classList.add("active");
+  clanSort = b.dataset.csort;
+  renderClans();
 });
 
 /* ===== стабиль ===== */
@@ -580,7 +829,8 @@ setInterval(pushTick, 3200);
 
 /* ===== эфир: мигание живых ячеек ===== */
 setInterval(()=>{
-  const rows = document.querySelectorAll("#ladderBody tr");
+  const rows = document.querySelectorAll('#ladderBody tr[data-live="1"]');
+  if (!rows.length) return;
   const tr = rows[Math.floor(Math.random()*rows.length)];
   const sc = tr.querySelector('[data-col="score"]');
   const d = +sc.textContent + (Math.random()-0.48)*0.004;
