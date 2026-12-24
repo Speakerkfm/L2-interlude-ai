@@ -18,7 +18,6 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
-import org.l2jmobius.gameserver.livingpop.LivingPopulationRaidRuntime.Altar;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationRaidRuntime.SiegeBodies;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationRaidRuntime.RaidHost;
 import java.io.File;
@@ -548,6 +547,7 @@ public class LivingPopulationManager
 		@Override public void loadLedger() { LivingPopulationManager.this.loadLedger(); }
 		@Override public void resumeReset() { LivingPopulationManager.this.resumeReset(); }
 		@Override public void readRequests() { LivingPopulationManager.this.readRequests(); }
+		@Override public void spectatorShout(List<?> entries) { LivingPopulationManager.this.spectatorShout(entries); }
 		@Override public void removeRequested() { LivingPopulationManager.this.removeRequested(); }
 		@Override public String QUEST_DIR() { return QUEST_DIR; }
 		@Override public String QUESTS_INI() { return QUESTS_INI; }
@@ -5701,16 +5701,6 @@ public class LivingPopulationManager
 	}
 
 	/**
-	 * The bot's real party of living bots, as the party rules give it: the members' kill rates added up, the bot's share of
-	 * the experience by the server's party rules, a drop shared by the member count, and its deaths spread over the members.
-	 * @return the outcome, or null when it is in no real party of two or more
-	 */
-	private ZoneCombat.PartyOutcome realParty(ZoneCombat combat, ColdBot bot, int level, double soloKills)
-	{
-		return _coldResolver.realParty(combat, bot, level, soloKills);
-	}
-
-	/**
 	 * Bots fishing: a cold bot that sets off from a town to hunt goes fishing by that town instead at {@link #_fishPercent} in 100, once per departure, if it can buy the lures. When the
 	 * time is up the trip is played on paper ({@link ColdFishing}): it pays a lure per cast, the fish go into its bag (sold, stored or kept like loot), the first catches of the week
 	 * enter the Fishing Championship under its name ({@link #_fishChampionCatches}), and it is back in town. A bot among the week's winners takes its prize.
@@ -5777,11 +5767,6 @@ public class LivingPopulationManager
 		return _coldResolver.ratePerMinute(combat, bot, level, flat, huntedMs, economyParams, occupancy);
 	}
 
-	private double unsownRate(ZoneCombat combat, ColdBot bot, int level, double flat, long huntedMs, ColdEconomy.Params economyParams, Map<String, Integer> occupancy)
-	{
-		return _coldResolver.unsownRate(combat, bot, level, flat, huntedMs, economyParams, occupancy);
-	}
-
 	private double ammoRate(ColdBot bot, double rate, long huntedMs, double attacksPerKill)
 	{
 		return (!_travel || !_config.economyEnabled()) ? rate : ColdLife.arrowRate(bot, ColdLife.arrowFor(bot, _gear, _config.gearTierLevelStep()), rate, huntedMs, attacksPerKill);
@@ -5813,27 +5798,6 @@ public class LivingPopulationManager
 	private double potionCeilingOf(ColdBot bot)
 	{
 		return ColdLife.potionCeiling(bot, _travelConfig.potionsPerHour() * LivingSupplies.potionUseFactor(bot.getClassId()));
-	}
-
-	private double killsPerMinuteOf(ZoneCombat combat, ColdBot bot, int level, double flat, double shotFraction, long huntedMs)
-	{
-		return _coldResolver.killsPerMinuteOf(combat, bot, level, flat, shotFraction, huntedMs);
-	}
-
-	/**
-	 * Whether the bot has the shots for the damage bonus. Its stock lasts as long as its kills use them up; a span longer
-	 * than that is part shot, part not. Below the level shots are first handed out, or with the economy off, nothing is tracked
-	 * and it counts as shot (what the calibration assumes).
-	 * @param bot the bot
-	 * @param level its level
-	 * @param fullKillsPerMinute its kill rate with shots
-	 * @param huntedMs the hunting time of the span
-	 * @param economyParams the economy tuning, or null when it is off
-	 * @return the share of the span it fires shots, 0 to 1
-	 */
-	private double shotFractionOf(ColdBot bot, int level, double fullKillsPerMinute, long huntedMs, ColdEconomy.Params economyParams)
-	{
-		return _coldResolver.shotFractionOf(bot, level, fullKillsPerMinute, huntedMs, economyParams);
 	}
 
 	/** Bots in or heading to each zone, counted once per resolver tick for zone capacity. */
@@ -6763,12 +6727,6 @@ public class LivingPopulationManager
 		return LivingPopulationRaidRuntime.coldBodyKey(bot, reagents, given);
 	}
 
-	/** @return the buffs given to a bot and those it took in its clan's hall (one skill id once, the party's first), for its cold body */
-	private static List<org.l2jmobius.gameserver.model.skill.Skill> withHall(ColdBot bot, List<org.l2jmobius.gameserver.model.skill.Skill> given)
-	{
-		return LivingPopulationRaidRuntime.withHall(bot, given);
-	}
-
 	/** As above, with the Newbie Helper buffs and pet already read (the key and the body must use the same set). */
 	private static String coldBodyKey(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given, int[] newbie, int[] pet)
 	{
@@ -6887,15 +6845,6 @@ public class LivingPopulationManager
 	}
 
 	/**
-	 * FPC-481: a hunting span that killed nothing says in the decision log why its searches came back empty (no live monster
-	 * near it, all taken or fighting, out of level, too strong), so a zone where bots kill nothing can be told from a crowded one.
-	 */
-	private static void noKillsWhy(ColdLoop.PickTally tally, ColdLoop.Result result, ZoneCatalog.Zone zone, List<DecisionLog.Event> events)
-	{
-		LivingPopulationColdResolver.noKillsWhy(tally, result, zone, events);
-	}
-
-	/**
 	 * A span's one roll for a cursed weapon: the first inactive one that drops goes to the given member, who leaves its party (a solo hunting span,
 	 * {@link #cursedSpan}; a party span, resolveFourParty; a clan quest span, ClanQuestHost).
 	 * @param by who killed: "it" or "its party"
@@ -6987,12 +6936,6 @@ public class LivingPopulationManager
 	private long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, double crystalShare)
 	{
 		return _coldResolver.creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour, crystalShare);
-	}
-
-	/** Adds experience to a bot's row, through its level-ups, never past the max level. */
-	private static void addExp(ColdBot bot, long exp, IntToLongFunction expToNextLevel, int maxLevel)
-	{
-		LivingPopulationColdResolver.addExp(bot, exp, expToNextLevel, maxLevel);
 	}
 
 	/**
@@ -7937,17 +7880,6 @@ public class LivingPopulationManager
 		_raidRuntime.ensureRaidBosses();
 	}
 
-	private RaidDirector.BossInfo bossInfo(NpcTemplate template, ZoneCatalog.Point at, long delayMs, long randomMs, RaidDirector.Kind kind, long limitMs, List<RaidPlanner.Boss> waves, double waveExp, int boxKills, RaidDirector.Config config)
-	{
-		return _raidRuntime.bossInfo(template, at, delayMs, randomMs, kind, limitMs, waves, waveExp, boxKills, config);
-	}
-
-	/** @return the level of the npc a boss is fought as (Frintezza: the strong Scarlet van Halisha) */
-	private static int foughtLevel(NpcTemplate template)
-	{
-		return LivingPopulationRaidRuntime.foughtLevel(template);
-	}
-
 	/**
 	 * @return {@link #raidStrikes} with the boss's body on cold sim 4.0 (its skills' cycle as the server times it), 2.0's template timing otherwise. On 4.0 the
 	 *         list is built on first read (when the boss is first planned or measured), so the first director tick does not build every boss's body at once.
@@ -7955,21 +7887,6 @@ public class LivingPopulationManager
 	private List<RaidPlanner.Strike> strikes(NpcTemplate template, double skillSeconds)
 	{
 		return _raidRuntime.strikes(template, skillSeconds);
-	}
-
-	/**
-	 * The four Halisha shadows as SEPULCHER bosses: each sepulcher's rooms (FourSepulchers.xml waves 1-6, in order) as waves, the shadow (wave 7) last.
-	 * Each wave is fought as one raid boss: its sturdiest monster the boss, the others as its minions (held by the tank, killed first), as RaidPlanner fights a
-	 * boss with minions.
-	 * shortcut: Q620 sepulcher runs are a temporary shortcut; the Four Sepulchers dungeon runner needs to be built later to replace it. The rooms are plain
-	 * fights: the key chests, doors and Chapel Keys, the room 3 victim (not protected), the room 4 charms (fought as monsters), the poison and regeneration
-	 * EffectZones (not applied), the room 5 statue guards (a plain wave) and the room monsters' skills are not modeled; the after-fight reward chests (wave 8,
-	 * 18256: their drops, the script's 300-1300 adena and their boxes) are not fought; room monsters have no item drops (checked in the npc data); a cold
-	 * party only (the run is on paper, nothing walks the halls).
-	 */
-	private List<RaidDirector.BossInfo> sepulcherBosses(RaidDirector.Config config)
-	{
-		return _raidRuntime.sepulcherBosses(config);
 	}
 
 	/** Takes every boss the director summoned out of the world (a stop or a reload), as a failed summon: the altar's totem comes back. */
@@ -7983,11 +7900,6 @@ public class LivingPopulationManager
 		return LivingPopulationRaidRuntime.standing(npcId);
 	}
 
-	private boolean summonable(RaidDirector.BossInfo boss)
-	{
-		return _raidRuntime.summonable(boss);
-	}
-
 	/**
 	 * Spawns the boss first and takes the altar's totem away only once it stands; the director holds it only when all of that went through. A failure
 	 * (the spawn, or a player who took the altar between the check and the spawn) leaves the totem standing and nothing registered.
@@ -7995,26 +7907,6 @@ public class LivingPopulationManager
 	private boolean summon(RaidDirector.BossInfo boss)
 	{
 		return _raidRuntime.summon(boss);
-	}
-
-	/** Takes a boss the director just spawned out again before it was registered: the script's timer on it is cancelled, the totem is left as it is. */
-	private static void dropSpawn(Altar altar, Npc npc)
-	{
-		LivingPopulationRaidRuntime.dropSpawn(altar, npc);
-	}
-
-	private void unsummon(int bossId, boolean killed)
-	{
-		_raidRuntime.unsummon(bossId, killed);
-	}
-
-	/**
-	 * @return the HP a second one minion heals its boss by the boss's script: Queen Ant's nurses cast Heal Queen Ant (skill 4020, its Heal effect's power)
-	 *         at her whenever she is hurt, one cast per hit time (QueenAnt.java EVENT_HEAL, every second, skipped while casting); 0 for any other minion
-	 */
-	private static double scriptHealPerSecond(int bossId, int minionId)
-	{
-		return LivingPopulationRaidRuntime.scriptHealPerSecond(bossId, minionId);
 	}
 
 	/**
@@ -8205,6 +8097,7 @@ public class LivingPopulationManager
 		@Override public StrifeContest.Scoring strifeScoring() { return _strifeScoring; }
 
 		@Override public void give(Map<?, ?> root) { _give.accept(root); }
+		@Override public void spectatorShout(List<?> entries) { LivingPopulationManager.this.spectatorShout(entries); }
 		@Override public LivingPopulationOrders orders() { return _orders; }
 		@Override public LivingPopulationTestGear testGear() { return _testGear; }
 
@@ -8704,6 +8597,64 @@ public class LivingPopulationManager
 	private void readRequests()
 	{
 		_stateFiles.readRequests();
+		spotlightPass();
+	}
+
+	/** The Arena's Spotlight queue (SP-4/T-35): a viewer's line waits for its bot to be hot. */
+	private final LivingSpotlight _spotlight = new LivingSpotlight();
+
+	/**
+	 * Queues the request file's shout list. Runs where the file is read, so one thread owns the queue.
+	 * @param entries the raw "shout" entries: {"id", "name", "text"} each
+	 */
+	void spectatorShout(List<?> entries)
+	{
+		_spotlight.offer(entries, botMap(), LivingClock.now());
+	}
+
+	/**
+	 * One resolver pass over the Spotlight queue: a line whose bot is live now is said in the world chat, inside the
+	 * same public-chat budget the town fakes share; a cold bot's line waits, and one out of passes expires with a
+	 * decisions ack the Arena can see.
+	 */
+	private void spotlightPass()
+	{
+		if (_spotlight.pending() == 0)
+		{
+			return;
+		}
+		final Map<Long, Player> live = PhantomManager.getInstance().livingPopulationPhantoms();
+		final int[] done = _spotlight.drain(botMap(), (botId, botName, text) ->
+		{
+			final Player player = live.get(botId);
+			if ((player == null) || player.isDead() || !player.isOnline() || !FakePlayerChatManager.reservePublicChat())
+			{
+				return false;
+			}
+			final CreatureSay packet = new CreatureSay(player, ChatType.SHOUT, botName, text);
+			for (Player world : World.getInstance().getPlayers())
+			{
+				if ((world != null) && world.isOnline() && (world.getClient() != null) && !world.isBuddyBot())
+				{
+					world.sendPacket(packet);
+				}
+			}
+			return true;
+		}, LivingClock.now());
+		if (((done[0] > 0) || (done[1] > 0)) && LOGGER.isLoggable(Level.INFO))
+		{
+			LOGGER.info("LivingPopulation: spotlight pass said " + done[0] + " line(s), expired " + done[1] + ".");
+		}
+	}
+
+	private Map<Long, ColdBot> botMap()
+	{
+		final Map<Long, ColdBot> byId = new java.util.concurrent.ConcurrentHashMap<>();
+		for (ColdBot bot : _bots)
+		{
+			byId.put(bot.getId(), bot);
+		}
+		return byId;
 	}
 
 	/**

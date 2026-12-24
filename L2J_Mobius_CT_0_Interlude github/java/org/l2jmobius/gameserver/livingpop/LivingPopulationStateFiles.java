@@ -65,6 +65,9 @@ final class LivingPopulationStateFiles
 		LivingPopulationTestGear testGear();
 		void give(Map<?, ?> root);
 
+		/** The Arena's Spotlight (SP-4/T-35): queue a viewer's line for a named bot, to say while it is hot. */
+		void spectatorShout(List<?> entries);
+
 		ShotDemand shotDemand();
 		CrowdRules.Memory crowd();
 		Object busyLock();
@@ -979,6 +982,7 @@ final class LivingPopulationStateFiles
 					LOGGER.info("LivingPopulation: " + marked + " bot(s) marked for removal from the monitor.");
 				}
 			}
+			readShoutRequests(root);
 			try
 			{
 				_host.give(root); // the monitor's Give item tool, last: it can never stop a removal or reset in the same file
@@ -991,6 +995,18 @@ final class LivingPopulationStateFiles
 		catch (Json.JsonException e)
 		{
 			LOGGER.warning("LivingPopulation: ignored an unreadable request file from the monitor: " + e.getMessage());
+		}
+	}
+
+	/**
+	 * The Arena's Spotlight (SP-4/T-35): queue a viewer's line for a named bot, said while it is hot.
+	 * @param root the taken request file's parsed root
+	 */
+	private void readShoutRequests(Map<?, ?> root)
+	{
+		if (root.get("shout") instanceof List<?> shouts)
+		{
+			_host.spectatorShout(shouts);
 		}
 	}
 

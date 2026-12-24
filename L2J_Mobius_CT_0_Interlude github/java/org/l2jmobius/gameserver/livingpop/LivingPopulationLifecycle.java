@@ -312,6 +312,7 @@ final class LivingPopulationLifecycle
 		void loadLedger();
 		void resumeReset();
 		void readRequests();
+		void spectatorShout(List<?> entries);
 		void removeRequested();
 		String QUEST_DIR();
 		String QUESTS_INI();

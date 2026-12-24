@@ -176,6 +176,7 @@ PROD_SOURCES+=(
 	"java/org/l2jmobius/gameserver/livingpop/NeedsEvaluator.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdEconomy.java"
 	"java/org/l2jmobius/gameserver/livingpop/DecisionLog.java"
+	"java/org/l2jmobius/gameserver/livingpop/LivingSpotlight.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneCatalog.java"
 	"java/org/l2jmobius/gameserver/livingpop/ForgeAreas.java"
 	"java/org/l2jmobius/gameserver/livingpop/BeastFeeding.java"
@@ -430,6 +431,9 @@ JAVA_MAIN_CLASSES=(
 	"PlayerGearRulesTest"
 	"GiveItemsTest"
 	"EnchantValueTest"
+	# SP-4/T-35 2026-12-24: the spectator Spotlight channel - a shout request
+	# reaches a hot bot or expires audibly, never vanishes silently.
+	"LivingSpotlightTest"
 )
 
 failures=0
