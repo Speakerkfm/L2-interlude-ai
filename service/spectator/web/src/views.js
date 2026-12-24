@@ -231,6 +231,33 @@
 		return '<section class="card soon"><h3>' + U.esc(title) + '</h3><p class="muted">' +
 			U.esc(note) + '</p></section>';
 	}
+	function viewSeason(season, card) {
+		if (!season) return '';
+		var head = '<section class="card season"><h3>Сезон «' + U.esc(season.name) + '»</h3>';
+		if (!card || card.status !== 'open')
+		{
+			if (!card) return '';
+			return head + '<p class="muted">Карта сезона у тебя ' +
+				(card.status === 'submitted' ? 'принята — зачёт придёт на закрытии сезона.' : 'зачтена: +' + U.fmtNum(card.payout) + ' монет.') +
+				'</p></section>';
+		}
+		var qs = (card.questions || []).map(function (q) {
+			var opts = (q.options || []).map(function (opt, oi) {
+				return '<label class="opt"><input type="radio" name="sq' + q.id + '" value="' + oi + '">' +
+					U.linkNames(U.esc(opt), null) + '</label>';
+			}).join('');
+			return '<div class="q"><p>' + U.linkNames(U.esc(q.text), null) +
+				' <span class="odds">множитель ×' + q.odds + '</span></p>' +
+				'<div class="opts">' + opts + '</div></div>';
+		}).join('');
+		return head +
+			'<p class="muted">Долгий прогноз на весь сезон: зачёт автоматом на закрытии, один заход. ' +
+			'Множители выше дневных — и риск тоже.</p>' +
+			'<form id="seasonForm">' + qs +
+			'<button class="btn btn-primary" type="submit">Отправить прогноз сезона</button>' +
+			'<span class="muted hint">сезон закрывает владелец арены</span></form></section>';
+	}
+
 	function viewCards(data) {
 		if (!data.alive) {
 			return '<section class="card"><h3>Мир отдыхает</h3>' +
@@ -369,6 +396,7 @@
 		auth: viewAuth,
 		soon: viewSoon,
 		shop: viewShop,
+		season: viewSeason,
 		cards: viewCards,
 		favBtn: dossierFavBtn
 	};

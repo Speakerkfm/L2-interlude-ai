@@ -403,6 +403,56 @@ def create_app(state, store):
 		requests_writer.add_shouts(state.cfg, [{'id': bot_id, 'name': bot.get('name'), 'text': text}])
 		return {'ok': True, 'giftId': gift_id, 'balance': store.balance(user_id)}
 
+	# -- SP-5: сезонная карта компендиума (T-39) -------------------------------
+
+	@app.get('/api/season')
+	def season_view(request: Request):
+		"""Открытый сезон + карта юзера (создаётся лениво, одна на сезон)."""
+		from ..domain import season as season_domain
+		user_id = _user(request)
+		if user_id is None:
+			raise HTTPException(401, 'нет сессии')
+		current = store.current_season()
+		if not current:
+			return {'season': None, 'card': None}
+		card = store.season_card_for(current['id'], user_id)
+		questions = store.season_questions(card['id']) if card['status'] == 'open' else []
+		if card['status'] == 'open' and not questions:
+			# первая визит-генерация: старт-против-финала + три любимцевых
+			snap, _ = state.snapshot()
+			dash, _ = state.dashboard()
+			open_meta = season_domain.parse_meta(store.season(current['id'])['ladder_open'])
+			built = season_domain.build_season_questions(store, snap, dash, open_meta, store.favorites(user_id))
+			for q in built:
+				store.add_season_question(card['id'], q['template_id'], q['subject'], q['text'], q['options'], q['odds'])
+			questions = store.season_questions(card['id'])
+		card['questions'] = questions
+		return {'season': current, 'card': card}
+
+	@app.post('/api/season/answers')
+	def season_answers(body: dict, request: Request):
+		"""Один заход на сезон: после отправки карта не меняется до закрытия."""
+		user_id = _user(request)
+		if user_id is None:
+			raise HTTPException(401, 'нет сессии')
+		current = store.current_season()
+		if not current:
+			raise HTTPException(409, 'сезон уже закрыт')
+		card = store.season_card_for(current['id'], user_id)
+		if card['status'] != 'open':
+			raise HTTPException(409, 'ответы уже приняты')
+		answers = (body or {}).get('answers')
+		if not isinstance(answers, dict) or not answers:
+			raise HTTPException(422, 'answers: {questionId: вариант}')
+		try:
+			parsed = {int(k): int(v) for k, v in answers.items()}
+		except (TypeError, ValueError):
+			raise HTTPException(422, 'answers: целые id и варианты')
+		ok, reason = store.submit_season_answers(card['id'], parsed)
+		if not ok:
+			raise HTTPException(409, reason)
+		return {'ok': True}
+
 	@app.get('/api/me/favorites/cards')
 	def favorite_cards(request: Request):
 		"""Стабиль: карточки любимцев на живых данных + счётчик новых событий."""

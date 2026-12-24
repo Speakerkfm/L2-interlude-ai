@@ -315,8 +315,11 @@
 	function renderCards() {
 		if (!me) { go('#/login'); return; }
 		main.innerHTML = '<p class="muted">Тасуем карту…</p>';
-		api('/api/cards').then(function (data) {
-			main.innerHTML = V.cards(data);
+		Promise.all([api('/api/cards'), api('/api/season')]).then(function (parts) {
+			var data = parts[0];
+			var seasonBlock = V.season(parts[1].season, parts[1].card);
+			main.innerHTML = seasonBlock + V.cards(data);
+			bindSeasonForm();
 			[].forEach.call(main.querySelectorAll('form[data-card]'), function (form) {
 				form.onsubmit = function (ev) {
 					ev.preventDefault();
@@ -337,6 +340,22 @@
 			});
 			startCardCountdown();
 		}).catch(err);
+	}
+
+	function bindSeasonForm() {
+		var form = document.getElementById('seasonForm');
+		if (!form) return;
+		form.onsubmit = function (ev) {
+			ev.preventDefault();
+			var answers = {};
+			[].forEach.call(form.querySelectorAll('input[type=radio]:checked'), function (r) {
+				answers[r.name.slice(2)] = Number(r.value);
+			});
+			if (!Object.keys(answers).length) return;
+			api('POST', '/api/season/answers', { answers: answers })
+				.then(renderCards)
+				.catch(function (e) { form.querySelector('.hint').textContent = e.msg || 'не приняли'; });
+		};
 	}
 
 	function startCardCountdown() {

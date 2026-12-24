@@ -121,6 +121,40 @@ def _migrations():
 			'CREATE INDEX IF NOT EXISTS idx_gifts_bot ON gifts (bot_id, status)',
 			'CREATE INDEX IF NOT EXISTS idx_gifts_user ON gifts (user_id, created_at)',
 		],
+		5: [
+			# SP-5/T-25: сезоны — границы, снапшот лестницы на старте, резюме на закрытии.
+			'''CREATE TABLE seasons (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				name TEXT NOT NULL,
+				opened_at INTEGER NOT NULL,
+				closed_at INTEGER,
+				ladder_open TEXT NOT NULL,
+				ladder_close TEXT,
+				resume TEXT
+			)''',
+			'''CREATE TABLE season_cards (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				season_id INTEGER NOT NULL,
+				user_id INTEGER NOT NULL,
+				status TEXT NOT NULL,
+				payout INTEGER NOT NULL DEFAULT 0,
+				created_at INTEGER NOT NULL,
+				UNIQUE (season_id, user_id)
+			)''',
+			'''CREATE TABLE season_questions (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				card_id INTEGER NOT NULL,
+				template_id TEXT NOT NULL,
+				subject INTEGER,
+				text TEXT NOT NULL,
+				options_json TEXT NOT NULL,
+				odds REAL NOT NULL,
+				chosen INTEGER,
+				correct INTEGER,
+				payout INTEGER,
+				evidence TEXT
+			)''',
+		],
 	}
 
 
@@ -457,6 +491,144 @@ class Store:
 				'SELECT id FROM gifts WHERE kind=? AND status="queued" AND boot_id<>?',
 				('spotlight', boot_id)).fetchall()
 		return [r[0] for r in rows]
+
+	# -- сезоны (SP-5/T-25..T-40) ----------------------------------------------
+
+	def open_season(self, name, ladder_open_json):
+		"""Открыть сезон: один живой одновременно; снапшот лестницы на старте."""
+		now = int(time.time())
+		with self.db() as cur:
+			cur.execute('BEGIN IMMEDIATE')
+			row = cur.execute('SELECT id FROM seasons WHERE closed_at IS NULL').fetchone()
+			if row:
+				cur.execute('COMMIT')
+				return None, 'сезон #%d ещё открыт' % row[0]
+			cur.execute('INSERT INTO seasons (name, opened_at, ladder_open) VALUES (?, ?, ?)',
+			            (name, now, ladder_open_json))
+			season_id = cur.execute('SELECT MAX(id) FROM seasons').fetchone()[0]
+			cur.execute('COMMIT')
+		return season_id, None
+
+	def close_season(self, season_id, ladder_close_json, resume):
+		"""Закрыть сезон: финальный снапшот + резюме. False — сезон не открыт."""
+		now = int(time.time())
+		with self.db() as cur:
+			cur.execute('BEGIN IMMEDIATE')
+			row = cur.execute('SELECT closed_at FROM seasons WHERE id=?', (season_id,)).fetchone()
+			if not row or row[0] is not None:
+				cur.execute('COMMIT')
+				return False
+			cur.execute('UPDATE seasons SET closed_at=?, ladder_close=?, resume=? WHERE id=?',
+			            (now, ladder_close_json, resume, season_id))
+			cur.execute('COMMIT')
+		return True
+
+	def current_season(self):
+		"""Открытый сезон или None: {id, name, opened_at}."""
+		with self.db() as cur:
+			row = cur.execute(
+				'SELECT id, name, opened_at FROM seasons WHERE closed_at IS NULL ORDER BY id DESC').fetchone()
+		return {'id': row[0], 'name': row[1], 'opened_at': row[2]} if row else None
+
+	def season(self, season_id):
+		"""Сезон целиком (для CLI и зачёта): все поля."""
+		with self.db() as cur:
+			row = cur.execute(
+				'SELECT id, name, opened_at, closed_at, ladder_open, ladder_close, resume '
+				'FROM seasons WHERE id=?', (season_id,)).fetchone()
+		if not row:
+			return None
+		return {'id': row[0], 'name': row[1], 'opened_at': row[2], 'closed_at': row[3],
+		        'ladder_open': row[4], 'ladder_close': row[5], 'resume': row[6]}
+
+	def season_card_for(self, season_id, user_id, create=True):
+		"""Карта сезона юзера: одна на сезон (UNIQUE); None, если не создаём и нет."""
+		now = int(time.time())
+		with self.db() as cur:
+			row = cur.execute('SELECT id, status, payout FROM season_cards WHERE season_id=? AND user_id=?',
+			                  (season_id, user_id)).fetchone()
+			if row or not create:
+				return {'id': row[0], 'status': row[1], 'payout': row[2]} if row else None
+			cur.execute('INSERT INTO season_cards (season_id, user_id, status, created_at) '
+			            'VALUES (?, ?, "open", ?)', (season_id, user_id, now))
+			card_id = cur.execute('SELECT MAX(id) FROM season_cards').fetchone()[0]
+		return {'id': card_id, 'status': 'open', 'payout': 0}
+
+	def season_questions(self, card_id):
+		with self.db() as cur:
+			rows = cur.execute(
+				'SELECT id, template_id, subject, text, options_json, odds, chosen, correct, payout, evidence '
+				'FROM season_questions WHERE card_id=? ORDER BY id', (card_id,)).fetchall()
+		out = []
+		for r in rows:
+			q = {'id': r[0], 'template_id': r[1], 'subject': r[2], 'text': r[3],
+			     'odds': r[5], 'chosen': r[6], 'correct': r[7], 'payout': r[8], 'evidence': r[9]}
+			try:
+				q['options'] = json.loads(r[4])
+			except (TypeError, ValueError):
+				q['options'] = []
+			out.append(q)
+		return out
+
+	def add_season_question(self, card_id, template_id, subject, text, options, odds):
+		with self.db() as cur:
+			return cur.execute(
+				'INSERT INTO season_questions (card_id, template_id, subject, text, options_json, odds) '
+				'VALUES (?, ?, ?, ?, ?, ?)',
+				(card_id, template_id, subject, text, json.dumps(options, ensure_ascii=False), odds)).lastrowid
+
+	def submit_season_answers(self, card_id, answers):
+		"""Один заход на сезон: chosen впаян, статус submitted."""
+		with self.db() as cur:
+			cur.execute('BEGIN IMMEDIATE')
+			row = cur.execute('SELECT status FROM season_cards WHERE id=?', (card_id,)).fetchone()
+			if not row:
+				cur.execute('COMMIT')
+				return False, 'карта не найдена'
+			if row[0] != 'open':
+				cur.execute('COMMIT')
+				return False, 'ответы уже приняты'
+			for qid, choice in answers.items():
+				cur.execute('UPDATE season_questions SET chosen=? WHERE id=? AND card_id=?',
+				            (int(choice), int(qid), card_id))
+			cur.execute('UPDATE season_cards SET status="submitted" WHERE id=?', (card_id,))
+			cur.execute('COMMIT')
+		return True, None
+
+	def finish_season_card(self, card_id, payout, results):
+		"""Зачёт сезона: correct/payout/evidence на вопросы, выплата в ledger."""
+		now = int(time.time())
+		with self.db() as cur:
+			cur.execute('BEGIN IMMEDIATE')
+			row = cur.execute('SELECT user_id, status, payout FROM season_cards WHERE id=?', (card_id,)).fetchone()
+			if not row or row[1] != 'submitted':
+				cur.execute('COMMIT')
+				return False
+			for res in results:
+				cur.execute('UPDATE season_questions SET correct=?, payout=?, evidence=? WHERE id=?',
+				            (res['correct'], res['payout'], res['evidence'], res['question_id']))
+			cur.execute('UPDATE season_cards SET status="resolved", payout=? WHERE id=?', (payout, card_id))
+			if payout > 0:
+				cur.execute('INSERT INTO ledger (user_id, kind, delta, note, ts) VALUES (?, ?, ?, ?, ?)',
+				            (row[0], 'season_payout', payout, 'зачёт карты сезона #%d' % card_id, now))
+			cur.execute('COMMIT')
+		return True
+
+	def open_season_cards(self, season_id):
+		"""Все карты сезона со статусом submitted: для зачёта при закрытии."""
+		with self.db() as cur:
+			rows = cur.execute('SELECT id, user_id FROM season_cards WHERE season_id=? AND status="submitted"',
+			                  (season_id,)).fetchall()
+		return [{'id': r[0], 'user_id': r[1]} for r in rows]
+
+	def season_leaderboard(self, limit=10):
+		"""Знатоки сезона: сумма season_payout по ledger (после закрытия)."""
+		with self.db() as cur:
+			rows = cur.execute(
+				'SELECT l.user_id, u.login, SUM(l.delta) AS total FROM ledger l '
+				'JOIN users u ON u.id = l.user_id WHERE l.kind="season_payout" '
+				'GROUP BY l.user_id ORDER BY total DESC LIMIT ?', (limit,)).fetchall()
+		return [{'user_id': r[0], 'login': r[1], 'total': r[2]} for r in rows]
 
 	# -- кэш LLM -------------------------------------------------------------
 

@@ -181,6 +181,7 @@ table.ladder { width: 100%; border-collapse: collapse; background: var(--surface
 .fav-dream { font-size: 12px; color: var(--ink-2); line-height: 17px; }
 .fav-day { border-top: 1px dashed var(--line); padding-top: 10px; font-size: 13px; line-height: 19px; color: var(--ink-2); flex: 1 1 auto; }
 .fav-day .day-head { display: block; font-size: 11px; color: var(--ink-3); margin-bottom: 6px; }
+.card.season { border-color: var(--warn); }
 details.submitted { margin-top: 8px; }
 details.submitted summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); }
 details.submitted .picked-opts { list-style: none; padding-left: 0; margin: 4px 0 0; }
@@ -710,6 +711,33 @@ form[data-card] .hint { margin-left: 10px; }
 		return '<section class="card soon"><h3>' + U.esc(title) + '</h3><p class="muted">' +
 			U.esc(note) + '</p></section>';
 	}
+	function viewSeason(season, card) {
+		if (!season) return '';
+		var head = '<section class="card season"><h3>Сезон «' + U.esc(season.name) + '»</h3>';
+		if (!card || card.status !== 'open')
+		{
+			if (!card) return '';
+			return head + '<p class="muted">Карта сезона у тебя ' +
+				(card.status === 'submitted' ? 'принята — зачёт придёт на закрытии сезона.' : 'зачтена: +' + U.fmtNum(card.payout) + ' монет.') +
+				'</p></section>';
+		}
+		var qs = (card.questions || []).map(function (q) {
+			var opts = (q.options || []).map(function (opt, oi) {
+				return '<label class="opt"><input type="radio" name="sq' + q.id + '" value="' + oi + '">' +
+					U.linkNames(U.esc(opt), null) + '</label>';
+			}).join('');
+			return '<div class="q"><p>' + U.linkNames(U.esc(q.text), null) +
+				' <span class="odds">множитель ×' + q.odds + '</span></p>' +
+				'<div class="opts">' + opts + '</div></div>';
+		}).join('');
+		return head +
+			'<p class="muted">Долгий прогноз на весь сезон: зачёт автоматом на закрытии, один заход. ' +
+			'Множители выше дневных — и риск тоже.</p>' +
+			'<form id="seasonForm">' + qs +
+			'<button class="btn btn-primary" type="submit">Отправить прогноз сезона</button>' +
+			'<span class="muted hint">сезон закрывает владелец арены</span></form></section>';
+	}
+
 	function viewCards(data) {
 		if (!data.alive) {
 			return '<section class="card"><h3>Мир отдыхает</h3>' +
@@ -848,6 +876,7 @@ form[data-card] .hint { margin-left: 10px; }
 		auth: viewAuth,
 		soon: viewSoon,
 		shop: viewShop,
+		season: viewSeason,
 		cards: viewCards,
 		favBtn: dossierFavBtn
 	};
@@ -1178,8 +1207,11 @@ form[data-card] .hint { margin-left: 10px; }
 	function renderCards() {
 		if (!me) { go('#/login'); return; }
 		main.innerHTML = '<p class="muted">Тасуем карту…</p>';
-		api('/api/cards').then(function (data) {
-			main.innerHTML = V.cards(data);
+		Promise.all([api('/api/cards'), api('/api/season')]).then(function (parts) {
+			var data = parts[0];
+			var seasonBlock = V.season(parts[1].season, parts[1].card);
+			main.innerHTML = seasonBlock + V.cards(data);
+			bindSeasonForm();
 			[].forEach.call(main.querySelectorAll('form[data-card]'), function (form) {
 				form.onsubmit = function (ev) {
 					ev.preventDefault();
@@ -1200,6 +1232,22 @@ form[data-card] .hint { margin-left: 10px; }
 			});
 			startCardCountdown();
 		}).catch(err);
+	}
+
+	function bindSeasonForm() {
+		var form = document.getElementById('seasonForm');
+		if (!form) return;
+		form.onsubmit = function (ev) {
+			ev.preventDefault();
+			var answers = {};
+			[].forEach.call(form.querySelectorAll('input[type=radio]:checked'), function (r) {
+				answers[r.name.slice(2)] = Number(r.value);
+			});
+			if (!Object.keys(answers).length) return;
+			api('POST', '/api/season/answers', { answers: answers })
+				.then(renderCards)
+				.catch(function (e) { form.querySelector('.hint').textContent = e.msg || 'не приняли'; });
+		};
 	}
 
 	function startCardCountdown() {
