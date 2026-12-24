@@ -9,11 +9,10 @@
 	var me = null; // {login, balance, favorites} или null
 	var ladderUi = { sort: 'place', q: '', mine: false, crowned: false };
 	var ladderData = null; // кеш ответа /api/ladder текущего грейда
-	var prevStats = null; // для мигания изменившихся метрик мира
 
 	var TITLES = {
 		world: 'Мир сейчас', ladder: 'Лестница мира', clans: 'Кланы мира',
-		clan: 'Кланы мира', stable: 'Мой стабиль', login: 'Вход',
+		clan: 'Кланы мира', stable: 'Любимцы', login: 'Вход',
 		register: 'Регистрация', dossier: 'Личное дело',
 		cards: 'Карта «Полдень»', shop: 'Лавка даров', favorites: 'Любимцы'
 	};
@@ -70,26 +69,10 @@
 		main.innerHTML = '<p class="muted">Читаем мир…</p>';
 		api('/api/world').then(function (w) {
 			main.innerHTML = V.world(w, feed);
-			flashStats(w);
 			if (!timerWorld) timerWorld = setInterval(function () { renderWorld(false); }, 10000);
 		}).catch(err);
 		if (withFeed) loadFeed();
 		if (!timerFeed) timerFeed = setInterval(loadFeed, 10000);
-	}
-
-	function flashStats(w) {
-		var boot = w.bootEvents || {};
-		var now = { pvp24: w.pvp24, pk24: w.pk24, dreams24: boot.dreams24, scrolls24: boot.scrolls24 };
-		if (prevStats) {
-			[].forEach.call(main.querySelectorAll('[data-stat]'), function (el) {
-				var k = el.dataset.stat;
-				if (prevStats[k] !== now[k]) {
-					var b = el.querySelector('b');
-					if (b) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); }
-				}
-			});
-		}
-		prevStats = now;
 	}
 
 	function loadFeed() {
@@ -193,7 +176,7 @@
 		main.innerHTML = '<p class="muted">Открываем личное дело…</p>';
 		api('/api/bots/' + id).then(function (d) {
 			var fav = me && me.favorites && me.favorites.indexOf(Number(id)) >= 0;
-			main.innerHTML = V.dossier(d, fav);
+			main.innerHTML = V.dossier(d, fav, feed);
 			var btn = document.getElementById('favToggle');
 			if (btn) btn.onclick = function () { toggleFavorite(Number(id)); };
 		}).catch(err);

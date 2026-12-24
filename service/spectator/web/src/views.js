@@ -1,6 +1,6 @@
 /* Вьюхи «Арены»: чистые string-билдеры поверх данных API.
    Порядок конкатенации задаёт build.py: util → views → app.
-   Каркас и классы — эталон docs/spectator-visual.html (T-20.5). */
+   Разметка — эталон docs/spectator-visual.html (T-20.5 R2). */
 (function (root, U) {
 	'use strict';
 
@@ -20,21 +20,23 @@
 			return '<div class="chronicle-item"><span class="t">' + U.esc((e.sim || '').slice(11) || '') + '</span>' +
 				'<span><b>' + U.esc(e.subjectName) + '</b> ' + U.esc(e.text) + '</span></div>';
 		}).join('') || '<p class="muted">Пока тихо.</p>';
-		return '<section class="stat-grid">' +
-			stat('PvP за 24ч', w.pvp24, 'pvp24') + stat('PK за 24ч', w.pk24, 'pk24') +
-			stat('Мечты сбываются/24ч', boot.dreams24, 'dreams24') + stat('Куплено свитков/24ч', boot.scrolls24, 'scrolls24') +
-			'</section>' +
-			'<section class="world-grid">' +
-			'<div class="card col"><h3>Хроника мира</h3>' + chronicle + '</div>' +
-			'<div class="col">' +
+		var day = [
+			['PvP за 24ч', w.pvp24],
+			['PK за 24ч', w.pk24],
+			['мечты исполнилось', boot.dreams24],
+			['свитки куплены', boot.scrolls24]
+		].map(function (r) {
+			return '<div class="chronicle-item"><span class="t">◆</span><span>' + r[0] +
+				': <b>' + U.esc(r[1] == null ? '—' : r[1]) + '</b></span></div>';
+		}).join('');
+		return '<section class="world-grid">' +
+			'<div>' +
+			'<div class="card"><h3>Хроника мира</h3>' + chronicle + '</div>' +
+			'<div class="card"><h3>Мир за сутки</h3>' + day + '</div>' +
+			'</div><div>' +
 			'<div class="card"><h3>Лестница · топ-8</h3><div class="mini-ladder">' + (topRows || '<p class="muted">Пока никто.</p>') + '</div></div>' +
 			'<div class="card"><h3>Короны мира</h3>' + crowns + '</div>' +
 			'</div></section>';
-	}
-
-	function stat(label, val, key) {
-		return '<div class="stat" data-stat="' + U.esc(key) + '"><b>' + U.esc(val == null ? '—' : val) +
-			'</b><span>' + U.esc(label) + '</span></div>';
 	}
 
 	function viewLadder(data, grade, ui) {
@@ -68,8 +70,8 @@
 		var rows = (data.rows || []).map(function (r) {
 			return '<tr data-bot="' + r.id + '" class="' + (ui.favIds && ui.favIds[r.id] ? 'mine' : '') + '">' +
 				'<td class="num">' + (r.place || '') + '</td>' +
-				'<td>' + U.gradeBadge(r.grade) + ' ' + U.esc(r.name) + U.crownBadge(r.title) +
-				(r.hot ? ' <span class="badge hot">в бою</span>' : '') + '</td>' +
+				'<td><span class="who">' + U.gradeBadge(r.grade) + ' ' + U.esc(r.name) +
+				(r.hot ? ' <span class="wr">в бою</span>' : '') + U.crownBadge(r.title) + '</span></td>' +
 				'<td class="num">' + U.fmtScore(r.score) + '</td>' +
 				'<td class="num ' + U.deltaCls(r.delta) + '">' + U.fmtDelta(r.delta) + '</td>' +
 				'<td class="num">' + (r.level || '') + '</td>' +
@@ -80,91 +82,108 @@
 		var total = counts[grade] || shown;
 		return '<table class="ladder"><thead><tr><th style="width:64px">#</th><th>Имя</th><th class="num">Рейтинг</th>' +
 			'<th class="num">Рост</th><th class="num">Уровень</th><th class="num">Богатство</th><th>Где сейчас</th></tr></thead>' +
-			'<tbody>' + (rows || '<tr><td colspan="7" class="muted empty">В этом грейде пока никого</td></tr>') + '</tbody></table>' +
+			'<tbody>' + (rows || '<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">В этом грейде пока никого</td></tr>') + '</tbody></table>' +
 			'<div class="ladder-foot"><div>показано ' + shown + ' из ' + total + '</div><div class="grow"></div>' +
 			'<em>нажмите на строку — откроется личное дело</em></div>';
 	}
 
-	function viewDossier(d, fav) {
+	function viewDossier(d, fav, feed) {
 		var id = d.identity || {}, st = d.status || {}, tr = d.traits || {};
 		var paperdoll = (d.gear && d.gear.paperdoll) || [];
 		var inv = d.inventory || [];
-		var slots = paperdoll.map(U.slotHtml).join('') || '<span class="muted">Пусто</span>';
-		var bag = inv.map(U.slotHtml).join('') || '<span class="muted">Пусто</span>';
-		var traits = ['ambition', 'sociability', 'loyalty', 'aggression', 'greed']
-			.map(function (k) { return U.traitBar(k, tr[k]); }).join('');
-		var clan = d.clan ? '<a class="clan-link" href="#/clan/' + encodeURIComponent(d.clan.name) + '">' +
-			U.esc(d.clan.name) + '</a> <span class="muted">ур. ' + d.clan.level +
-			' · казна ' + U.fmtNum(d.clan.treasury) + '</span>' : '—';
-		return '<header class="dossier-head">' + U.avatar(d.name, true) + '<h2>' + U.esc(d.name) + '</h2>' +
-			U.gradeBadge(id.grade) + U.crownBadge(st.title) +
-			' <span class="badge arch">' + U.esc(U.archRu(d.archetype || '') || '') + '</span>' +
+		var slots = paperdoll.map(U.slotHtml).join('') || '<span class="muted">Пусто.</span>';
+		var bag = inv.map(U.slotHtml).join('') || '<span class="muted">Пусто.</span>';
+		var traits = [
+			['амбициозность', tr.ambition], ['общительность', tr.sociability],
+			['верность клану', tr.loyalty], ['агрессия', tr.aggression], ['жадность', tr.greed]
+		].map(function (t) { return U.traitBar(t[0], t[1]); }).join('');
+		var own = (feed || []).filter(function (e) { return e.subjectName === d.name; })
+			.slice(-12).reverse().map(function (e) {
+				return '<div class="dec"><span class="t">' + U.esc((e.sim || '').slice(11) || '') + '</span>' +
+					'<span>' + U.esc(e.text) + '</span></div>';
+			}).join('') || '<p class="muted">Пока тихо — события появятся, как только бот что-нибудь сделает.</p>';
+		var clan = d.clan
+			? '<a class="clan-link" href="#/clan/' + encodeURIComponent(d.clan.name) + '">' + U.esc(d.clan.name) + '</a>' +
+				' · ' + d.clan.level + '-й уровень · казна ' + U.fmtNum(d.clan.treasury)
+			: 'без клана';
+		return '<header class="dossier-head">' +
+			'<div><div class="name">' + U.esc(d.name) + '</div>' +
+			'<div class="meta">' + (id.level || '?') + ' уровень · стиль: ' + U.esc(U.archRu(d.archetype || '') || '—') +
+			' ' + U.crownBadge(st.title) + '</div></div>' +
+			'<div class="rank"><div class="n">' + (st.rank != null ? '#' + st.rank : '—') + '</div>' +
+			'<div class="d">рейтинг ' + U.fmtScore(st.score) + ' <span class="' + U.deltaCls(st.delta) + '">' + U.fmtDelta(st.delta) + '</span></div></div>' +
 			V.favBtn(d, fav) + '</header>' +
-			'<section class="kv-grid">' +
-			kv('Уровень', id.level + ' · ' + (id.activity || '')) +
-			kv('Место в мире', st.rank != null ? '#' + st.rank + ' ' + U.fmtDelta(st.delta) : '—') +
-			kv('Рейтинг', U.fmtScore(st.score)) +
-			kv('Мечта', d.dream) +
-			kvHtml('Клан', clan) +
-			kv('PvP / PK', (d.combat.pvpKills || 0) + ' / ' + (d.combat.pkKills || 0)) +
-			kv('На счету', U.fmtNum((d.economy || {}).adena)) +
-			kv('Соперники впереди', st.ahead != null ? st.ahead : '—') +
-			'</section>' +
-			'<section class="cols"><div class="card"><h3>Характер</h3>' + traits + '</div>' +
-			'<div class="card"><h3>Снаряжение</h3><div class="slots">' + slots + '</div></div>' +
-			'<div class="card"><h3>Сумка</h3><div class="slots">' + bag + '</div></div></section>';
+			'<section class="dossier-grid">' +
+			'<div><div class="card"><h3>Что было за последние часы</h3>' + own + '</div></div>' +
+			'<div>' +
+			'<div class="card"><h3>Статус и рекорд</h3><div class="stat-grid">' +
+			sg('место в мире', st.rank != null ? '#' + st.rank : '—') +
+			sg('рейтинг', U.fmtScore(st.score)) +
+			sg('убийств игроков', (d.combat && d.combat.pvpKills) || 0) +
+			sg('напал на мирных', (d.combat && d.combat.pkKills) || 0) +
+			sg('деньги с собой', U.fmtNum((d.economy || {}).adena)) +
+			sg('соперники впереди', st.ahead != null ? st.ahead : '—') +
+			'</div></div>' +
+			'<div class="card"><h3>Клан и мечта</h3><div class="stat-grid">' +
+			sg('клан', clan) +
+			sg('мечта', d.dream || '—') +
+			'</div></div>' +
+			'</div></section>' +
+			'<section class="dossier-grid" style="margin-top:16px">' +
+			'<div>' +
+			'<div class="card"><h3>Снаряжение · надето</h3><div class="slots">' + slots + '</div></div>' +
+			'<div class="card"><h3>Сумка</h3><div class="slots">' + bag + '</div><p class="slot-note">всё, что бот носит с собой</p></div>' +
+			'</div><div>' +
+			'<div class="card"><h3>Характер · задан при рождении, не меняется</h3>' + traits + '</div>' +
+			'</div></section>';
 	}
 
-	function kv(k, v) {
-		return '<div class="kv"><span>' + U.esc(k) + '</span><b>' + (v == null ? '—' : U.esc(v)) + '</b></div>';
-	}
-	function viewClan(data, name) {
-		var c = (data.rows || []).filter(function (x) { return x.name === name; })[0];
-		if (!c) return '<section class="card"><h3>' + U.esc(name) + '</h3><p class="muted">Клан не найден.</p></section>';
-		var members = (c.members || []).map(function (m) {
-			return '<li>' + U.botLink(m.bot, m.name) +
-				' <span class="muted">ур. ' + (m.level || '?') + (m.role && m.role !== 'member' ? ' · ' + U.esc(roleRu(m.role)) : '') +
-				(m.mood != null ? ' · ' + U.esc(m.moodWhy || '') : '') + '</li>';
-		}).join('');
-		var goals = (c.goals || []).map(function (g) { return '<li>' + U.esc(g.text) +
-			(g.waits ? ' <span class="muted">' + U.esc(g.waits) + '</span>' : '') + '</li>'; }).join('');
-		var log = (c.log || []).slice(-8).reverse().map(function (l) {
-			return '<div class="tick">' + U.esc(l.text) + '</div>';
-		}).join('');
-		return '<header class="dossier-head"><h2>' + U.esc(c.name) + '</h2>' +
-			'<span class="badge amber">ур. ' + c.level + '</span></header>' +
-			'<section class="kv-grid">' +
-			kvHtml('Лидер', U.botLink(c.leaderBot, c.leader)) +
-			kv('Казна', U.fmtNum(c.treasury)) +
-			kv('Взнос членов', (c.tithe || 0) + '% дохода') +
-			kv('Размер', c.size + ' ботов') +
-			kvHtml('Амбиции', 'до уровня ' + (c.ambition || '?')) +
-			'</section>' +
-			'<section class="cols"><div class="card"><h3>Цели</h3><ul class="top">' + (goals || '<li class="muted">—</li>') + '</ul></div>' +
-			'<div class="card"><h3>Участники</h3><ul class="top">' + (members || '<li class="muted">—</li>') + '</ul></div></section>' +
-			'<section class="card"><h3>Хроника клана</h3>' + (log || '<span class="muted">Пока тихо.</span>') + '</section>' +
-			'<p><a href="#/clans">← Все кланы</a></p>';
-	}
-
-	function roleRu(r) {
-		return { leader: 'лидер', officer: 'офицер' }[r] || r;
-	}
-
-	function kvHtml(k, html) {
-		return '<div class="kv"><span>' + U.esc(k) + '</span><b>' + html + '</b></div>';
+	function sg(k, v) {
+		return '<span class="k">' + U.esc(k) + '</span><span class="v">' + (v == null ? '—' : v) + '</span>';
 	}
 
 	function viewClans(data) {
 		var rows = (data.rows || []).map(function (c) {
-			var goals = (c.goals || []).map(function (g) { return U.esc(g.text); }).slice(0, 2).join(' · ');
 			return '<div class="clan-row" data-clan="' + U.esc(c.name) + '">' +
-				'<div><b>' + U.esc(c.name) + '</b> <span class="muted">ур. ' + c.level + '</span></div>' +
-				'<div class="muted">Лидер ' + U.botLink(c.leaderBot, c.leader) + ' · ' + c.size + ' ботов · взнос ' +
-				(c.tithe || 0) + '%</div>' +
-				'<div><span class="badge amber">Казна ' + U.fmtNum(c.treasury) + '</span>' +
-				(goals ? ' <span class="muted">' + goals + '</span>' : '') + '</div></div>';
+				'<div class="cn">' + U.esc(c.name) + '</div>' +
+				'<div class="cs"><span>лидер ' + U.botLink(c.leaderBot, c.leader) + ' · ' + c.size + ' ботов</span>' +
+				'<span>ур. ' + c.level + '</span></div></div>';
 		}).join('');
-		return '<div class="clans-split"><div>' + rows + '</div><div id="clanOpen"></div></div>';
+		return '<div class="clans-split"><div>' + (rows || '<p class="muted">Кланов пока нет.</p>') + '</div><div id="clanOpen"></div></div>';
+	}
+
+	function viewClan(data, name) {
+		var c = (data.rows || []).filter(function (x) { return x.name === name; })[0];
+		if (!c) return '<section class="card"><h3>' + U.esc(name) + '</h3><p class="muted">Клан не найден.</p></section>';
+		var members = (c.members || []).map(function (m) {
+			return '<div class="mrow"><span class="mn">' + U.botLink(m.bot, m.name) + '</span>' +
+				'<span class="mr">ур. ' + (m.level || '?') +
+				(m.role && m.role !== 'member' ? ' · ' + U.esc(roleRu(m.role)) : '') +
+				(m.mood != null ? ' · ' + U.esc(m.moodWhy || '') : '') + '</span></div>';
+		}).join('') || '<p class="muted">Состав скрыт.</p>';
+		var goals = (c.goals || []).map(function (g) { return '<li>' + U.esc(g.text) +
+			(g.waits ? ' <span class="muted">' + U.esc(g.waits) + '</span>' : '') + '</li>'; }).join('');
+		var log = (c.log || []).slice(-8).reverse().map(function (l) {
+			return '<div class="dec">' + U.esc(l.text) + '</div>';
+		}).join('');
+		return '<header class="dossier-head">' +
+			'<div><div class="name">' + U.esc(c.name) + '</div>' +
+			'<div class="meta">уровень ' + c.level + ' · лидер ' + U.botLink(c.leaderBot, c.leader) + '</div></div></header>' +
+			'<div class="clan-tiles">' +
+			tile('уровень', c.level) + tile('казна', U.fmtNum(c.treasury)) + tile('состав', c.size + ' ботов') +
+			'</div>' +
+			'<section class="card"><h3>Цели</h3><ul class="goals">' + (goals || '<li class="muted">Пока без целей.</li>') + '</ul></section>' +
+			'<section class="card"><h3>Участники</h3>' + members + '</section>' +
+			(log ? '<section class="card"><h3>Хроника клана</h3>' + log + '</section>' : '') +
+			'<p class="slot-note"><a href="#/clans">← все кланы</a></p>';
+	}
+
+	function tile(label, val) {
+		return '<div class="ct"><span>' + U.esc(label) + '</span><b>' + U.esc(val) + '</b></div>';
+	}
+
+	function roleRu(r) {
+		return { leader: 'лидер', officer: 'офицер' }[r] || r;
 	}
 
 	function viewSoon(title, note) {
@@ -187,8 +206,8 @@
 				(c.dream ? '<div class="fav-dream">Мечта: ' + U.esc(c.dream) + '</div>' : '') +
 				'<div class="fav-day muted" data-day="' + c.id + '">Собираем события…</div>' +
 				'<div class="fav-foot"><a class="btn" href="#/dossier/' + c.id + '">личное дело</a>' +
-				'<button class="mini" data-unfav="' + c.id + '">убрать из стойла</button></div></div>';
-		}).join('') || '<section class="card soon"><p class="muted">Стойло пусто. Открой личное дело бота и нажми «в стойло».</p></section>';
+				'<button class="mini" data-unfav="' + c.id + '">убрать из любимцев</button></div></div>';
+		}).join('') || '<section class="card soon"><p class="muted">Любимцев пока нет. Открой личное дело бота и нажми «в любимцы».</p></section>';
 		var head = me ? '<div class="stable-me">' + U.avatar(me.login) + '<b>' + U.esc(me.login) + '</b>' +
 			'<span class="muted">кошелёк ' + U.fmtNum(me.balance) + ' монет</span></div>' : '';
 		return head + '<section class="stable-grid">' + cards + '</section>';
@@ -208,8 +227,8 @@
 	function dossierFavBtn(d, isFav) {
 		if (isFav === undefined || isFav === null) return '';
 		return isFav
-			? '<button class="mini" id="favToggle" data-on="1">убрать из стойла</button>'
-			: '<button class="btn btn-primary" id="favToggle" data-on="0">в стойло</button>';
+			? '<button class="mini" id="favToggle" data-on="1">убрать из любимцев</button>'
+			: '<button class="btn btn-primary" id="favToggle" data-on="0">в любимцы</button>';
 	}
 
 	var V = {

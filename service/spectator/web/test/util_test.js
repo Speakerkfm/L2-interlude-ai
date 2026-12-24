@@ -20,7 +20,7 @@ assert.strictEqual(U.deltaCls(1), 'up');
 assert.strictEqual(U.deltaCls(-1), 'down');
 
 const gS = U.gradeBadge('S');
-assert.ok(gS.includes('g-s') && gS.includes('S'));
+assert.ok(gS.includes('gletter') && gS.includes('S'));
 assert.ok(U.gradeBadge(null).includes('grade-none'));
 assert.strictEqual(U.crownBadge(null), '');
 assert.ok(U.crownBadge('Champion').includes('Чемпион'));
@@ -59,10 +59,10 @@ const emptyLadder = V.ladder({ grades: {}, rows: [] }, 'S');
 assert.ok(emptyLadder.includes('никого'));
 
 const d = V.dossier({ id: 1, name: 'Bot', identity: { grade: 'B', level: 55 }, status: { rank: 1, score: 0.9, delta: 1, title: null }, archetype: 'WARLORD', dream: 'Join a clan', traits: { ambition: 50 }, combat: { pvpKills: 3, pkKills: 1 }, economy: { adena: 100 }, clan: null, gear: { paperdoll: [] }, inventory: [{ itemId: 57, count: 900, loc: 'INVENTORY', enchant: 0 }] });
-assert.ok(d.includes('завоеватель') && d.includes('Мечта') && d.includes('3') && d.includes('Сумка'));
+assert.ok(d.includes('завоеватель') && d.includes('мечта') && d.includes('3') && d.includes('Сумка'));
 
 const clans = V.clans({ rows: [{ name: 'K', level: 2, leader: 'L', size: 10, tithe: 5, treasury: 1000000, goals: [{ text: 'reach clan level 3' }] }] });
-assert.ok(clans.includes('Казна') && clans.includes('reach clan level 3'));
+assert.ok(clans.includes('лидер') && clans.includes('data-clan="K"'));
 const clanRow = V.clans({ rows: [{ name: 'K', level: 2, leader: 'L', leaderBot: 9, size: 10, tithe: 5, treasury: 1000000, goals: [] }] });
 assert.ok(clanRow.includes('data-clan="K"') && clanRow.includes('href="#/dossier/9"'));
 
@@ -85,6 +85,6 @@ assert.ok(authErr.includes('логин уже занят') && authErr.includes('
 
 const favBtn = V.favBtn({}, true);
 assert.ok(favBtn.includes('убрать') && favBtn.includes('data-on="1"'));
-assert.ok(V.favBtn({}, false).includes('в стойло'));      // залогинен, ещё не в стойле
+assert.ok(V.favBtn({}, false).includes('в любимцы'));      // залогинен, ещё не в любимцах
 assert.strictEqual(V.favBtn({}, undefined), '');            // не залогинен — кнопки нет
 console.log('spectator ui test: OK');

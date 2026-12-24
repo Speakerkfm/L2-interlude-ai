@@ -7,8 +7,8 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234f46e5'/%3E%3Ctext x='16' y='22' font-size='15' font-weight='700' font-family='-apple-system,sans-serif' fill='white' text-anchor='middle'%3E%D0%90%3C/text%3E%3C/svg%3E">
 <style>
 /* ARENA DESIGN SYSTEM v1 — «чистый продукт», светлая тема.
-   Эталон: docs/spectator-visual.html (T-20.5). Живые компоненты
-   досье/стабиля наследуют ту же систему токенов. */
+   Эталон: docs/spectator-visual.html (T-20.5 + R2-полировка).
+   Живые компоненты (иконки-атлас, auth, футер) — в той же системе. */
 :root {
 	--bg: #fafafa; --surface: #ffffff; --surface-2: #f4f4f5;
 	--line: #e7e7ea; --line-strong: #d4d4d8;
@@ -122,16 +122,13 @@ button.mini { font-size: 12px; }
 .flash { animation: flash 900ms var(--t-base); }
 
 /* ---------- view: МИР ---------- */
-.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
-.stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); padding: 12px 14px; box-shadow: var(--shadow-1); }
-.stat b { display: block; font-size: 22px; font-weight: 700; }
-.stat span { color: var(--ink-3); font-size: 12px; }
 .world-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
-.world-grid .col { display: grid; gap: 16px; align-content: start; }
+.world-grid > div { min-width: 0; }
 @media (max-width: 860px) { .world-grid { grid-template-columns: 1fr; } }
-.chronicle-item { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+.lead { font-size: 15px; line-height: 24px; font-weight: 500; margin-bottom: 10px; }
+.chronicle-item { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
 .chronicle-item:first-of-type { border-top: 0; }
-.chronicle-item .t { color: var(--ink-3); flex: none; width: 44px; font-variant-numeric: tabular-nums; }
+.chronicle-item .t { color: var(--ink-3); flex: none; width: 44px; }
 .mini-ladder .row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }
 .mini-ladder .row:first-of-type { border-top: 0; }
 .mini-ladder .n { width: 18px; color: var(--ink-3); }
@@ -151,25 +148,30 @@ button.mini { font-size: 12px; }
 .search::placeholder { color: var(--ink-3); }
 .search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .toolbar .grow { flex: 1; }
-table.ladder, table.tbl { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); overflow: hidden; box-shadow: var(--shadow-1); }
-.ladder th, .tbl th {
+table.ladder { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); overflow: hidden; box-shadow: var(--shadow-1); }
+.ladder th {
 	font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
 	color: var(--ink-3); text-align: left; padding: 10px 14px; background: var(--surface-2);
 	border-bottom: 1px solid var(--line); position: sticky; top: 0;
 }
-.ladder td, .tbl td { padding: 9px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
-.ladder tbody tr, .tbl tbody tr { cursor: pointer; transition: background var(--t-fast); }
-.ladder tbody tr:hover, .tbl tbody tr:hover { background: var(--accent-soft); }
+.ladder td { padding: 9px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ladder tbody tr { cursor: pointer; transition: background var(--t-fast); }
+.ladder tbody tr:hover { background: var(--accent-soft); }
 .ladder tbody tr.mine { background: var(--accent-soft); }
-.ladder .num, .tbl td.num { text-align: right; font-variant-numeric: tabular-nums; }
-td.up { color: var(--success); font-weight: 600; }
-td.down { color: var(--danger); font-weight: 600; }
-td.empty { text-align: center; }
+.ladder .who { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.ladder .num { text-align: right; font-variant-numeric: tabular-nums; }
+.ladder .wr { color: var(--ink-3); font-size: 11px; font-weight: 400; margin-left: 6px; }
 .ladder-foot { padding: 10px 14px; font-size: 12px; color: var(--ink-3); display: flex; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--r-l) var(--r-l); background: var(--surface); }
 .ladder-foot .grow { flex: 1; }
 .ladder-foot em { font-style: normal; color: var(--accent); font-weight: 600; }
 
-/* ---------- view: СТАБЕЛЬ ---------- */
+/* грейды: весовая буква */
+.gletter { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-s); background: var(--surface-2); font-weight: 700; font-size: 12px; color: var(--ink-2); }
+.gletter.S { background: var(--warn-soft); color: var(--warn); }
+.gletter.A { background: var(--danger-soft); color: var(--danger); }
+.gletter.B { background: var(--accent-soft); color: var(--accent); }
+
+/* ---------- view: ЛЮБИМЦЫ ---------- */
 .stable-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
 .fav-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); padding: 20px; display: grid; gap: 6px; box-shadow: var(--shadow-1); }
 .fav-card.left { opacity: .6; }
@@ -178,41 +180,72 @@ td.empty { text-align: center; }
 .fav-head .rank { margin-left: auto; font-size: 20px; font-weight: 700; }
 .fav-day { border-top: 1px dashed var(--line); padding-top: 10px; font-size: 13px; line-height: 19px; color: var(--ink-2); }
 .fav-foot { display: flex; gap: 6px; flex-wrap: wrap; }
-.stable-me { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
 .fav-dream { font-size: 12px; color: var(--ink-2); }
+.stable-me { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
 
 /* ---------- view: КЛАНЫ ---------- */
-.clans-split { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; align-content: start; }
+.clans-split { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
 @media (max-width: 860px) { .clans-split { grid-template-columns: 1fr; } }
-.clan-row { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); padding: 14px 16px; display: grid; gap: 4px; cursor: pointer; box-shadow: var(--shadow-1); transition: border-color var(--t-fast); }
-.clan-row + .clan-row { margin-top: 10px; }
-.clan-row:hover { border-color: var(--accent); }
-ol.top { margin: 0; padding: 0; list-style: none; }
-ol.top li { padding: 6px 0; border-bottom: 1px solid var(--line); }
-ol.top li:last-child { border-bottom: 0; }
-ol.top b { display: inline-block; width: 22px; color: var(--ink-3); }
+.clan-row { border: 1px solid var(--line); border-radius: var(--r-m); padding: 10px 12px; margin-bottom: 8px; cursor: pointer; transition: all var(--t-fast); background: var(--surface); }
+.clan-row:hover { border-color: var(--line-strong); }
+.clan-row.active { border-color: var(--accent); background: var(--accent-soft); }
+.clan-row .cn { font-weight: 700; font-size: 14px; }
+.clan-row .cs { font-size: 12px; color: var(--ink-3); margin-top: 3px; display: flex; justify-content: space-between; gap: 8px; }
+.clan-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.clan-tiles .ct { border: 1px solid var(--line); border-radius: var(--r-m); padding: 10px 12px; background: var(--surface-2); }
+.clan-tiles .ct span { font-size: 11px; color: var(--ink-3); display: block; margin-bottom: 2px; }
+.clan-tiles .ct b { font-size: 15px; }
+.mrow { display: flex; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.mrow:first-of-type { border-top: 0; }
+.mrow .mn { font-weight: 600; }
+.mrow .mr { margin-left: auto; color: var(--ink-3); font-size: 12px; }
+ul.goals { margin: 0; padding: 0; list-style: none; }
+ul.goals li { padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+ul.goals li:first-of-type { border-top: 0; }
 
 /* ---------- view: ЛИЧНОЕ ДЕЛО ---------- */
-.dossier-head { display: flex; align-items: center; gap: 12px; margin: 4px 0 16px; }
-.dossier-head h2 { margin: 0; font-size: 22px; }
-.kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-bottom: 16px; }
-.kv { display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); box-shadow: var(--shadow-1); }
-.kv span { color: var(--ink-3); }
-.kv b { font-weight: 600; text-align: right; }
-.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 16px; }
-.cols > .card { margin-bottom: 0; }
-.trait { display: grid; grid-template-columns: 92px 1fr 28px; align-items: center; gap: 10px; padding: 5px 0; }
-.trait span:first-child { color: var(--ink-2); font-size: 12px; }
-.trait .bar { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
-.trait .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
-.trait b { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.dossier-head { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+.dossier-head .name { font-size: 22px; font-weight: 700; }
+.dossier-head .meta { color: var(--ink-3); font-size: 13px; }
+.dossier-head .rank { margin-left: auto; text-align: right; }
+.dossier-head .rank .n { font-size: 26px; font-weight: 700; }
+.dossier-head .rank .d { font-size: 12px; color: var(--ink-3); }
+.dossier-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+@media (max-width: 860px) { .dossier-grid { grid-template-columns: 1fr; } }
+.dossier-grid .card + .card { margin-top: 16px; }
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; font-size: 13px; }
+.stat-grid .k { color: var(--ink-3); }
+.stat-grid .v { font-weight: 600; text-align: right; }
+.trait { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 12px; }
+.trait .k { width: 110px; color: var(--ink-2); flex: none; }
+.trait .bar { flex: 1; height: 6px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+.trait .bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.trait .v { width: 22px; text-align: right; color: var(--ink-3); flex: none; }
+.dec { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+.dec:first-of-type { border-top: 0; }
+.dec .t { color: var(--ink-3); flex: none; width: 40px; }
+.dec b { font-weight: 600; color: var(--ink); }
+
+/* ---------- снаряжение и сумка (атлас иконок) ---------- */
 .slots { display: flex; flex-wrap: wrap; gap: 8px; }
-.slot { position: relative; width: 48px; height: 48px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface-2); display: grid; place-items: center; }
-.slot.icon { background-color: var(--surface); background-repeat: no-repeat; background-clip: content-box; padding: 0; border-radius: var(--r-s); overflow: hidden; }
+.slot {
+	width: 48px; height: 48px; border: 1px solid var(--line); border-radius: var(--r-m);
+	background: var(--surface-2); display: grid; place-items: center; position: relative;
+	font-size: 16px; font-weight: 700; color: var(--ink-2); cursor: default;
+}
+.slot:hover { border-color: var(--line-strong); }
+.slot.icon {
+	background-color: var(--surface);
+	background-image: url('assets/item-icons.webp');
+	background-repeat: no-repeat;
+	background-clip: content-box;
+	padding: 0; overflow: hidden;
+}
 .slot.icon em { display: none; }
-.slot.empty { opacity: .35; }
+.slot.empty { color: var(--ink-3); opacity: .35; }
 .slot i.ench { position: absolute; top: 3px; left: 4px; font-style: normal; font: 700 10px inherit; color: #fff; background: rgba(17, 24, 39, .72); padding: 0 4px; border-radius: 3px; z-index: 1; }
 .slot em { font-style: normal; color: var(--ink-3); font: 600 11px inherit; }
+.slot-note { font-size: 12px; color: var(--ink-3); margin-top: 10px; }
 .bot-link, .clan-link { color: inherit; text-decoration: none; border-bottom: 1px dashed var(--ink-3); }
 .bot-link:hover, .clan-link:hover { color: var(--accent); border-color: var(--accent); }
 
@@ -263,7 +296,7 @@ footer.ticker {
 		<button data-view="world" data-go="#/world"><span class="glyph">◉</span>Мир сейчас</button>
 		<button data-view="ladder" data-go="#/ladder/B"><span class="glyph">≡</span>Лестница мира</button>
 		<button data-view="clans" data-go="#/clans"><span class="glyph">⚑</span>Кланы мира</button>
-		<button id="navStable" data-view="stable" data-go="#/login"><span class="glyph">♡</span>Мой стабиль</button>
+		<button id="navStable" data-view="stable" data-go="#/login"><span class="glyph">♡</span>Любимцы</button>
 		<button data-view="cards" data-go="#/soon/cards"><span class="glyph">✦</span>Карта «Полдень»</button>
 		<button data-view="shop" data-go="#/soon/shop"><span class="glyph">✧</span>Лавка даров</button>
 	</nav>
@@ -314,11 +347,9 @@ footer.ticker {
 		return d > 0 ? 'up' : d < 0 ? 'down' : '';
 	}
 
-	var GRADE_CLS = { S: 'g-s', A: 'g-a', B: 'g-b', C: 'g-c', D: 'g-d' };
-
 	function gradeBadge(g) {
-		if (!g) return '<span class="grade-badge grade-none">—</span>';
-		return '<span class="grade-badge ' + (GRADE_CLS[g] || 'g-c') + '">' + esc(g) + '</span>';
+		if (!g) return '<span class="gletter grade-none">—</span>';
+		return '<span class="gletter ' + esc(g) + '">' + esc(g) + '</span>';
 	}
 
 	var RU_TITLES = { Champion: 'Чемпион', Veteran: 'Ветеран', Tycoon: 'Богач', Dreadful: 'Гроза' };
@@ -373,9 +404,9 @@ footer.ticker {
 
 	function traitBar(name, val) {
 		var v = Math.max(0, Math.min(100, val || 0));
-		return '<div class="trait"><span>' + esc(name) + '</span>' +
+		return '<div class="trait"><span class="k">' + esc(name) + '</span>' +
 			'<span class="bar"><i style="width:' + v + '%"></i></span>' +
-			'<b>' + v + '</b></div>';
+			'<span class="v">' + v + '</span></div>';
 	}
 
 	function avatar(name, lg) {
@@ -400,7 +431,7 @@ footer.ticker {
 
 /* Вьюхи «Арены»: чистые string-билдеры поверх данных API.
    Порядок конкатенации задаёт build.py: util → views → app.
-   Каркас и классы — эталон docs/spectator-visual.html (T-20.5). */
+   Разметка — эталон docs/spectator-visual.html (T-20.5 R2). */
 (function (root, U) {
 	'use strict';
 
@@ -420,21 +451,23 @@ footer.ticker {
 			return '<div class="chronicle-item"><span class="t">' + U.esc((e.sim || '').slice(11) || '') + '</span>' +
 				'<span><b>' + U.esc(e.subjectName) + '</b> ' + U.esc(e.text) + '</span></div>';
 		}).join('') || '<p class="muted">Пока тихо.</p>';
-		return '<section class="stat-grid">' +
-			stat('PvP за 24ч', w.pvp24, 'pvp24') + stat('PK за 24ч', w.pk24, 'pk24') +
-			stat('Мечты сбываются/24ч', boot.dreams24, 'dreams24') + stat('Куплено свитков/24ч', boot.scrolls24, 'scrolls24') +
-			'</section>' +
-			'<section class="world-grid">' +
-			'<div class="card col"><h3>Хроника мира</h3>' + chronicle + '</div>' +
-			'<div class="col">' +
+		var day = [
+			['PvP за 24ч', w.pvp24],
+			['PK за 24ч', w.pk24],
+			['мечты исполнилось', boot.dreams24],
+			['свитки куплены', boot.scrolls24]
+		].map(function (r) {
+			return '<div class="chronicle-item"><span class="t">◆</span><span>' + r[0] +
+				': <b>' + U.esc(r[1] == null ? '—' : r[1]) + '</b></span></div>';
+		}).join('');
+		return '<section class="world-grid">' +
+			'<div>' +
+			'<div class="card"><h3>Хроника мира</h3>' + chronicle + '</div>' +
+			'<div class="card"><h3>Мир за сутки</h3>' + day + '</div>' +
+			'</div><div>' +
 			'<div class="card"><h3>Лестница · топ-8</h3><div class="mini-ladder">' + (topRows || '<p class="muted">Пока никто.</p>') + '</div></div>' +
 			'<div class="card"><h3>Короны мира</h3>' + crowns + '</div>' +
 			'</div></section>';
-	}
-
-	function stat(label, val, key) {
-		return '<div class="stat" data-stat="' + U.esc(key) + '"><b>' + U.esc(val == null ? '—' : val) +
-			'</b><span>' + U.esc(label) + '</span></div>';
 	}
 
 	function viewLadder(data, grade, ui) {
@@ -468,8 +501,8 @@ footer.ticker {
 		var rows = (data.rows || []).map(function (r) {
 			return '<tr data-bot="' + r.id + '" class="' + (ui.favIds && ui.favIds[r.id] ? 'mine' : '') + '">' +
 				'<td class="num">' + (r.place || '') + '</td>' +
-				'<td>' + U.gradeBadge(r.grade) + ' ' + U.esc(r.name) + U.crownBadge(r.title) +
-				(r.hot ? ' <span class="badge hot">в бою</span>' : '') + '</td>' +
+				'<td><span class="who">' + U.gradeBadge(r.grade) + ' ' + U.esc(r.name) +
+				(r.hot ? ' <span class="wr">в бою</span>' : '') + U.crownBadge(r.title) + '</span></td>' +
 				'<td class="num">' + U.fmtScore(r.score) + '</td>' +
 				'<td class="num ' + U.deltaCls(r.delta) + '">' + U.fmtDelta(r.delta) + '</td>' +
 				'<td class="num">' + (r.level || '') + '</td>' +
@@ -480,91 +513,108 @@ footer.ticker {
 		var total = counts[grade] || shown;
 		return '<table class="ladder"><thead><tr><th style="width:64px">#</th><th>Имя</th><th class="num">Рейтинг</th>' +
 			'<th class="num">Рост</th><th class="num">Уровень</th><th class="num">Богатство</th><th>Где сейчас</th></tr></thead>' +
-			'<tbody>' + (rows || '<tr><td colspan="7" class="muted empty">В этом грейде пока никого</td></tr>') + '</tbody></table>' +
+			'<tbody>' + (rows || '<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">В этом грейде пока никого</td></tr>') + '</tbody></table>' +
 			'<div class="ladder-foot"><div>показано ' + shown + ' из ' + total + '</div><div class="grow"></div>' +
 			'<em>нажмите на строку — откроется личное дело</em></div>';
 	}
 
-	function viewDossier(d, fav) {
+	function viewDossier(d, fav, feed) {
 		var id = d.identity || {}, st = d.status || {}, tr = d.traits || {};
 		var paperdoll = (d.gear && d.gear.paperdoll) || [];
 		var inv = d.inventory || [];
-		var slots = paperdoll.map(U.slotHtml).join('') || '<span class="muted">Пусто</span>';
-		var bag = inv.map(U.slotHtml).join('') || '<span class="muted">Пусто</span>';
-		var traits = ['ambition', 'sociability', 'loyalty', 'aggression', 'greed']
-			.map(function (k) { return U.traitBar(k, tr[k]); }).join('');
-		var clan = d.clan ? '<a class="clan-link" href="#/clan/' + encodeURIComponent(d.clan.name) + '">' +
-			U.esc(d.clan.name) + '</a> <span class="muted">ур. ' + d.clan.level +
-			' · казна ' + U.fmtNum(d.clan.treasury) + '</span>' : '—';
-		return '<header class="dossier-head">' + U.avatar(d.name, true) + '<h2>' + U.esc(d.name) + '</h2>' +
-			U.gradeBadge(id.grade) + U.crownBadge(st.title) +
-			' <span class="badge arch">' + U.esc(U.archRu(d.archetype || '') || '') + '</span>' +
+		var slots = paperdoll.map(U.slotHtml).join('') || '<span class="muted">Пусто.</span>';
+		var bag = inv.map(U.slotHtml).join('') || '<span class="muted">Пусто.</span>';
+		var traits = [
+			['амбициозность', tr.ambition], ['общительность', tr.sociability],
+			['верность клану', tr.loyalty], ['агрессия', tr.aggression], ['жадность', tr.greed]
+		].map(function (t) { return U.traitBar(t[0], t[1]); }).join('');
+		var own = (feed || []).filter(function (e) { return e.subjectName === d.name; })
+			.slice(-12).reverse().map(function (e) {
+				return '<div class="dec"><span class="t">' + U.esc((e.sim || '').slice(11) || '') + '</span>' +
+					'<span>' + U.esc(e.text) + '</span></div>';
+			}).join('') || '<p class="muted">Пока тихо — события появятся, как только бот что-нибудь сделает.</p>';
+		var clan = d.clan
+			? '<a class="clan-link" href="#/clan/' + encodeURIComponent(d.clan.name) + '">' + U.esc(d.clan.name) + '</a>' +
+				' · ' + d.clan.level + '-й уровень · казна ' + U.fmtNum(d.clan.treasury)
+			: 'без клана';
+		return '<header class="dossier-head">' +
+			'<div><div class="name">' + U.esc(d.name) + '</div>' +
+			'<div class="meta">' + (id.level || '?') + ' уровень · стиль: ' + U.esc(U.archRu(d.archetype || '') || '—') +
+			' ' + U.crownBadge(st.title) + '</div></div>' +
+			'<div class="rank"><div class="n">' + (st.rank != null ? '#' + st.rank : '—') + '</div>' +
+			'<div class="d">рейтинг ' + U.fmtScore(st.score) + ' <span class="' + U.deltaCls(st.delta) + '">' + U.fmtDelta(st.delta) + '</span></div></div>' +
 			V.favBtn(d, fav) + '</header>' +
-			'<section class="kv-grid">' +
-			kv('Уровень', id.level + ' · ' + (id.activity || '')) +
-			kv('Место в мире', st.rank != null ? '#' + st.rank + ' ' + U.fmtDelta(st.delta) : '—') +
-			kv('Рейтинг', U.fmtScore(st.score)) +
-			kv('Мечта', d.dream) +
-			kvHtml('Клан', clan) +
-			kv('PvP / PK', (d.combat.pvpKills || 0) + ' / ' + (d.combat.pkKills || 0)) +
-			kv('На счету', U.fmtNum((d.economy || {}).adena)) +
-			kv('Соперники впереди', st.ahead != null ? st.ahead : '—') +
-			'</section>' +
-			'<section class="cols"><div class="card"><h3>Характер</h3>' + traits + '</div>' +
-			'<div class="card"><h3>Снаряжение</h3><div class="slots">' + slots + '</div></div>' +
-			'<div class="card"><h3>Сумка</h3><div class="slots">' + bag + '</div></div></section>';
+			'<section class="dossier-grid">' +
+			'<div><div class="card"><h3>Что было за последние часы</h3>' + own + '</div></div>' +
+			'<div>' +
+			'<div class="card"><h3>Статус и рекорд</h3><div class="stat-grid">' +
+			sg('место в мире', st.rank != null ? '#' + st.rank : '—') +
+			sg('рейтинг', U.fmtScore(st.score)) +
+			sg('убийств игроков', (d.combat && d.combat.pvpKills) || 0) +
+			sg('напал на мирных', (d.combat && d.combat.pkKills) || 0) +
+			sg('деньги с собой', U.fmtNum((d.economy || {}).adena)) +
+			sg('соперники впереди', st.ahead != null ? st.ahead : '—') +
+			'</div></div>' +
+			'<div class="card"><h3>Клан и мечта</h3><div class="stat-grid">' +
+			sg('клан', clan) +
+			sg('мечта', d.dream || '—') +
+			'</div></div>' +
+			'</div></section>' +
+			'<section class="dossier-grid" style="margin-top:16px">' +
+			'<div>' +
+			'<div class="card"><h3>Снаряжение · надето</h3><div class="slots">' + slots + '</div></div>' +
+			'<div class="card"><h3>Сумка</h3><div class="slots">' + bag + '</div><p class="slot-note">всё, что бот носит с собой</p></div>' +
+			'</div><div>' +
+			'<div class="card"><h3>Характер · задан при рождении, не меняется</h3>' + traits + '</div>' +
+			'</div></section>';
 	}
 
-	function kv(k, v) {
-		return '<div class="kv"><span>' + U.esc(k) + '</span><b>' + (v == null ? '—' : U.esc(v)) + '</b></div>';
-	}
-	function viewClan(data, name) {
-		var c = (data.rows || []).filter(function (x) { return x.name === name; })[0];
-		if (!c) return '<section class="card"><h3>' + U.esc(name) + '</h3><p class="muted">Клан не найден.</p></section>';
-		var members = (c.members || []).map(function (m) {
-			return '<li>' + U.botLink(m.bot, m.name) +
-				' <span class="muted">ур. ' + (m.level || '?') + (m.role && m.role !== 'member' ? ' · ' + U.esc(roleRu(m.role)) : '') +
-				(m.mood != null ? ' · ' + U.esc(m.moodWhy || '') : '') + '</li>';
-		}).join('');
-		var goals = (c.goals || []).map(function (g) { return '<li>' + U.esc(g.text) +
-			(g.waits ? ' <span class="muted">' + U.esc(g.waits) + '</span>' : '') + '</li>'; }).join('');
-		var log = (c.log || []).slice(-8).reverse().map(function (l) {
-			return '<div class="tick">' + U.esc(l.text) + '</div>';
-		}).join('');
-		return '<header class="dossier-head"><h2>' + U.esc(c.name) + '</h2>' +
-			'<span class="badge amber">ур. ' + c.level + '</span></header>' +
-			'<section class="kv-grid">' +
-			kvHtml('Лидер', U.botLink(c.leaderBot, c.leader)) +
-			kv('Казна', U.fmtNum(c.treasury)) +
-			kv('Взнос членов', (c.tithe || 0) + '% дохода') +
-			kv('Размер', c.size + ' ботов') +
-			kvHtml('Амбиции', 'до уровня ' + (c.ambition || '?')) +
-			'</section>' +
-			'<section class="cols"><div class="card"><h3>Цели</h3><ul class="top">' + (goals || '<li class="muted">—</li>') + '</ul></div>' +
-			'<div class="card"><h3>Участники</h3><ul class="top">' + (members || '<li class="muted">—</li>') + '</ul></div></section>' +
-			'<section class="card"><h3>Хроника клана</h3>' + (log || '<span class="muted">Пока тихо.</span>') + '</section>' +
-			'<p><a href="#/clans">← Все кланы</a></p>';
-	}
-
-	function roleRu(r) {
-		return { leader: 'лидер', officer: 'офицер' }[r] || r;
-	}
-
-	function kvHtml(k, html) {
-		return '<div class="kv"><span>' + U.esc(k) + '</span><b>' + html + '</b></div>';
+	function sg(k, v) {
+		return '<span class="k">' + U.esc(k) + '</span><span class="v">' + (v == null ? '—' : v) + '</span>';
 	}
 
 	function viewClans(data) {
 		var rows = (data.rows || []).map(function (c) {
-			var goals = (c.goals || []).map(function (g) { return U.esc(g.text); }).slice(0, 2).join(' · ');
 			return '<div class="clan-row" data-clan="' + U.esc(c.name) + '">' +
-				'<div><b>' + U.esc(c.name) + '</b> <span class="muted">ур. ' + c.level + '</span></div>' +
-				'<div class="muted">Лидер ' + U.botLink(c.leaderBot, c.leader) + ' · ' + c.size + ' ботов · взнос ' +
-				(c.tithe || 0) + '%</div>' +
-				'<div><span class="badge amber">Казна ' + U.fmtNum(c.treasury) + '</span>' +
-				(goals ? ' <span class="muted">' + goals + '</span>' : '') + '</div></div>';
+				'<div class="cn">' + U.esc(c.name) + '</div>' +
+				'<div class="cs"><span>лидер ' + U.botLink(c.leaderBot, c.leader) + ' · ' + c.size + ' ботов</span>' +
+				'<span>ур. ' + c.level + '</span></div></div>';
 		}).join('');
-		return '<div class="clans-split"><div>' + rows + '</div><div id="clanOpen"></div></div>';
+		return '<div class="clans-split"><div>' + (rows || '<p class="muted">Кланов пока нет.</p>') + '</div><div id="clanOpen"></div></div>';
+	}
+
+	function viewClan(data, name) {
+		var c = (data.rows || []).filter(function (x) { return x.name === name; })[0];
+		if (!c) return '<section class="card"><h3>' + U.esc(name) + '</h3><p class="muted">Клан не найден.</p></section>';
+		var members = (c.members || []).map(function (m) {
+			return '<div class="mrow"><span class="mn">' + U.botLink(m.bot, m.name) + '</span>' +
+				'<span class="mr">ур. ' + (m.level || '?') +
+				(m.role && m.role !== 'member' ? ' · ' + U.esc(roleRu(m.role)) : '') +
+				(m.mood != null ? ' · ' + U.esc(m.moodWhy || '') : '') + '</span></div>';
+		}).join('') || '<p class="muted">Состав скрыт.</p>';
+		var goals = (c.goals || []).map(function (g) { return '<li>' + U.esc(g.text) +
+			(g.waits ? ' <span class="muted">' + U.esc(g.waits) + '</span>' : '') + '</li>'; }).join('');
+		var log = (c.log || []).slice(-8).reverse().map(function (l) {
+			return '<div class="dec">' + U.esc(l.text) + '</div>';
+		}).join('');
+		return '<header class="dossier-head">' +
+			'<div><div class="name">' + U.esc(c.name) + '</div>' +
+			'<div class="meta">уровень ' + c.level + ' · лидер ' + U.botLink(c.leaderBot, c.leader) + '</div></div></header>' +
+			'<div class="clan-tiles">' +
+			tile('уровень', c.level) + tile('казна', U.fmtNum(c.treasury)) + tile('состав', c.size + ' ботов') +
+			'</div>' +
+			'<section class="card"><h3>Цели</h3><ul class="goals">' + (goals || '<li class="muted">Пока без целей.</li>') + '</ul></section>' +
+			'<section class="card"><h3>Участники</h3>' + members + '</section>' +
+			(log ? '<section class="card"><h3>Хроника клана</h3>' + log + '</section>' : '') +
+			'<p class="slot-note"><a href="#/clans">← все кланы</a></p>';
+	}
+
+	function tile(label, val) {
+		return '<div class="ct"><span>' + U.esc(label) + '</span><b>' + U.esc(val) + '</b></div>';
+	}
+
+	function roleRu(r) {
+		return { leader: 'лидер', officer: 'офицер' }[r] || r;
 	}
 
 	function viewSoon(title, note) {
@@ -587,8 +637,8 @@ footer.ticker {
 				(c.dream ? '<div class="fav-dream">Мечта: ' + U.esc(c.dream) + '</div>' : '') +
 				'<div class="fav-day muted" data-day="' + c.id + '">Собираем события…</div>' +
 				'<div class="fav-foot"><a class="btn" href="#/dossier/' + c.id + '">личное дело</a>' +
-				'<button class="mini" data-unfav="' + c.id + '">убрать из стойла</button></div></div>';
-		}).join('') || '<section class="card soon"><p class="muted">Стойло пусто. Открой личное дело бота и нажми «в стойло».</p></section>';
+				'<button class="mini" data-unfav="' + c.id + '">убрать из любимцев</button></div></div>';
+		}).join('') || '<section class="card soon"><p class="muted">Любимцев пока нет. Открой личное дело бота и нажми «в любимцы».</p></section>';
 		var head = me ? '<div class="stable-me">' + U.avatar(me.login) + '<b>' + U.esc(me.login) + '</b>' +
 			'<span class="muted">кошелёк ' + U.fmtNum(me.balance) + ' монет</span></div>' : '';
 		return head + '<section class="stable-grid">' + cards + '</section>';
@@ -608,8 +658,8 @@ footer.ticker {
 	function dossierFavBtn(d, isFav) {
 		if (isFav === undefined || isFav === null) return '';
 		return isFav
-			? '<button class="mini" id="favToggle" data-on="1">убрать из стойла</button>'
-			: '<button class="btn btn-primary" id="favToggle" data-on="0">в стойло</button>';
+			? '<button class="mini" id="favToggle" data-on="1">убрать из любимцев</button>'
+			: '<button class="btn btn-primary" id="favToggle" data-on="0">в любимцы</button>';
 	}
 
 	var V = {
@@ -645,11 +695,10 @@ footer.ticker {
 	var me = null; // {login, balance, favorites} или null
 	var ladderUi = { sort: 'place', q: '', mine: false, crowned: false };
 	var ladderData = null; // кеш ответа /api/ladder текущего грейда
-	var prevStats = null; // для мигания изменившихся метрик мира
 
 	var TITLES = {
 		world: 'Мир сейчас', ladder: 'Лестница мира', clans: 'Кланы мира',
-		clan: 'Кланы мира', stable: 'Мой стабиль', login: 'Вход',
+		clan: 'Кланы мира', stable: 'Любимцы', login: 'Вход',
 		register: 'Регистрация', dossier: 'Личное дело',
 		cards: 'Карта «Полдень»', shop: 'Лавка даров', favorites: 'Любимцы'
 	};
@@ -706,26 +755,10 @@ footer.ticker {
 		main.innerHTML = '<p class="muted">Читаем мир…</p>';
 		api('/api/world').then(function (w) {
 			main.innerHTML = V.world(w, feed);
-			flashStats(w);
 			if (!timerWorld) timerWorld = setInterval(function () { renderWorld(false); }, 10000);
 		}).catch(err);
 		if (withFeed) loadFeed();
 		if (!timerFeed) timerFeed = setInterval(loadFeed, 10000);
-	}
-
-	function flashStats(w) {
-		var boot = w.bootEvents || {};
-		var now = { pvp24: w.pvp24, pk24: w.pk24, dreams24: boot.dreams24, scrolls24: boot.scrolls24 };
-		if (prevStats) {
-			[].forEach.call(main.querySelectorAll('[data-stat]'), function (el) {
-				var k = el.dataset.stat;
-				if (prevStats[k] !== now[k]) {
-					var b = el.querySelector('b');
-					if (b) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); }
-				}
-			});
-		}
-		prevStats = now;
 	}
 
 	function loadFeed() {
@@ -829,7 +862,7 @@ footer.ticker {
 		main.innerHTML = '<p class="muted">Открываем личное дело…</p>';
 		api('/api/bots/' + id).then(function (d) {
 			var fav = me && me.favorites && me.favorites.indexOf(Number(id)) >= 0;
-			main.innerHTML = V.dossier(d, fav);
+			main.innerHTML = V.dossier(d, fav, feed);
 			var btn = document.getElementById('favToggle');
 			if (btn) btn.onclick = function () { toggleFavorite(Number(id)); };
 		}).catch(err);

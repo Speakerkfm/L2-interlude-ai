@@ -28,11 +28,9 @@
 		return d > 0 ? 'up' : d < 0 ? 'down' : '';
 	}
 
-	var GRADE_CLS = { S: 'g-s', A: 'g-a', B: 'g-b', C: 'g-c', D: 'g-d' };
-
 	function gradeBadge(g) {
-		if (!g) return '<span class="grade-badge grade-none">—</span>';
-		return '<span class="grade-badge ' + (GRADE_CLS[g] || 'g-c') + '">' + esc(g) + '</span>';
+		if (!g) return '<span class="gletter grade-none">—</span>';
+		return '<span class="gletter ' + esc(g) + '">' + esc(g) + '</span>';
 	}
 
 	var RU_TITLES = { Champion: 'Чемпион', Veteran: 'Ветеран', Tycoon: 'Богач', Dreadful: 'Гроза' };
@@ -87,9 +85,9 @@
 
 	function traitBar(name, val) {
 		var v = Math.max(0, Math.min(100, val || 0));
-		return '<div class="trait"><span>' + esc(name) + '</span>' +
+		return '<div class="trait"><span class="k">' + esc(name) + '</span>' +
 			'<span class="bar"><i style="width:' + v + '%"></i></span>' +
-			'<b>' + v + '</b></div>';
+			'<span class="v">' + v + '</span></div>';
 	}
 
 	function avatar(name, lg) {

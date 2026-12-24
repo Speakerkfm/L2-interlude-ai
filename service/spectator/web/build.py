@@ -35,7 +35,7 @@ TEMPLATE = """<!DOCTYPE html>
 		<button data-view="world" data-go="#/world"><span class="glyph">◉</span>Мир сейчас</button>
 		<button data-view="ladder" data-go="#/ladder/B"><span class="glyph">≡</span>Лестница мира</button>
 		<button data-view="clans" data-go="#/clans"><span class="glyph">⚑</span>Кланы мира</button>
-		<button id="navStable" data-view="stable" data-go="#/login"><span class="glyph">♡</span>Мой стабиль</button>
+		<button id="navStable" data-view="stable" data-go="#/login"><span class="glyph">♡</span>Любимцы</button>
 		<button data-view="cards" data-go="#/soon/cards"><span class="glyph">✦</span>Карта «Полдень»</button>
 		<button data-view="shop" data-go="#/soon/shop"><span class="glyph">✧</span>Лавка даров</button>
 	</nav>
