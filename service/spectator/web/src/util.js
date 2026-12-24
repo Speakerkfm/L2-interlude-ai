@@ -164,14 +164,15 @@
 		return out.concat(gens).join(' ');
 	}
 
-	/* Расшифровка мечты: движковый текст — русский смысл. Мечта без паттерна остаётся как есть. */
+	/* Мечта движка — только по-русски (решение владельца 24-12): без сырого текста.
+	   Четыре паттерна StatusDream покрывают всё множество; без паттерна — как есть. */
 	function dreamRu(d) {
 		if (!d) return null;
 		var m;
-		if ((m = d.match(/^Take its weapon to \+(\d+)$/))) return d + ' — заточить своё оружие до +' + m[1];
-		if ((m = d.match(/^Join a clan$/))) return d + ' — вступить в клан';
-		if ((m = d.match(/^Raise its clan to level (\d+)$/))) return d + ' — поднять свой клан до ' + m[1] + '-го уровня';
-		if ((m = d.match(/^Out-level the rival at (\d+)$/))) return d + ' — догнать своего соперника: прокачаться до ' + m[1] + '-го уровня';
+		if ((m = d.match(/^Take its weapon to \+(\d+)$/))) return 'заточить своё оружие до +' + m[1];
+		if ((m = d.match(/^Join a clan$/))) return 'вступупить в клан';
+		if ((m = d.match(/^Raise its clan to level (\d+)$/))) return 'поднять свой клан до ' + m[1] + '-го уровня';
+		if ((m = d.match(/^Out-level the rival at (\d+)$/))) return 'догнать своего соперника: прокачаться до ' + m[1] + '-го уровня';
 		return d;
 	}
 

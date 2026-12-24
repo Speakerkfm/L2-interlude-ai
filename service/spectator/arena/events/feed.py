@@ -66,9 +66,7 @@ def translate(text):
 	if kind == 'boss':
 		return 'Убил босса %s группой из %s' % (m.group(1), m.group(2))
 	if kind == 'dream':
-		explained = dream_explain(m.group(1))
-		ru = explained.split(' — ', 1)[1] if ' — ' in explained else explained
-		return 'Мечта сбылась: %s' % ru
+		return 'Мечта сбылась: %s' % dream_explain(m.group(1))
 	if kind == 'died':
 		return 'Погиб в %s' % m.group(1)
 	if kind == 'guards':

@@ -71,20 +71,22 @@ def odds_for(store, template_id, subject=None):
 
 
 def dream_explain(d):
-	"""Мечта движка — с русской расшифровкой через тире. Без паттерна остаётся как есть."""
+	"""Мечта движка — только по-русски (решение владельца 24-12: «raw — перевод»
+	убран из всех поверхностей). Четыре паттерна StatusDream покрывают всё
+	множество мечт движка; без паттерна строка остаётся как есть."""
 	if not d:
 		return None
 	m = re.match(r'^Take its weapon to \+(\d+)$', d)
 	if m:
-		return '%s — заточить своё оружие до +%s' % (d, m.group(1))
+		return 'заточить своё оружие до +%s' % m.group(1)
 	if re.match(r'^Join a clan$', d):
-		return '%s — вступить в клан' % d
+		return 'вступупить в клан'
 	m = re.match(r'^Raise its clan to level (\d+)$', d)
 	if m:
-		return '%s — поднять свой клан до %s-го уровня' % (d, m.group(1))
+		return 'поднять свой клан до %s-го уровня' % m.group(1)
 	m = re.match(r'^Out-level the rival at (\d+)$', d)
 	if m:
-		return '%s — догнать своего соперника: прокачаться до %s-го уровня' % (d, m.group(1))
+		return 'догнать своего соперника: прокачаться до %s-го уровня' % m.group(1)
 	return d
 
 
