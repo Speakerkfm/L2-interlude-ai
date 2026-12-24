@@ -1,0 +1,94 @@
+"""Состояние «Арены»: кэши читателей, boot_id, возрасты, канарейки.
+
+Эпизоды-не-тики: rejects контракта и смены boot_id копятся счётчиком окна,
+а не логируются на каждый тик (docs/spectator-testing.md §0).
+"""
+
+import time
+
+from .readers import decisions as decisions_reader
+from .readers.snapshot import StableJsonReader
+
+
+class AppState:
+	"""Один на процесс. Пути — из конфига; кэши — mtime-инвалидация."""
+
+	def __init__(self, cfg):
+		self.cfg = cfg
+		self._snapshot = StableJsonReader(_join(cfg.log_dir, 'LivingPopulation.json'))
+		self._dashboard = StableJsonReader(_join(cfg.log_dir, 'BotAi-dashboard.json'))
+		self.decisions_path = _join(cfg.log_dir, 'LivingPopulation-decisions.jsonl')
+		self._conn = None
+		self._rejects_window = 0
+
+	def _db(self):
+		if self._conn is None:
+			from .readers import db as db_reader
+			self._conn = db_reader.connect(self.cfg)
+		return self._conn
+
+	def snapshot(self):
+		return self._snapshot.read()
+
+	def dashboard(self):
+		return self._dashboard.read()
+
+	def boot_id(self):
+		return decisions_reader.boot_id(self.decisions_path)
+
+	def ages(self):
+		"""Возрасты источников для health: секунды или None (источник слеп)."""
+		snap, age_snap = self.snapshot()
+		dash, age_dash = self.dashboard()
+		return {
+			'snapshot': age_snap if snap else None,
+			'dashboard': age_dash if dash else None,
+			'decisions': decisions_reader.file_age(self.decisions_path),
+		}
+
+	def db_ping(self):
+		from .readers import db as db_reader
+		return db_reader.ping(self._db())
+
+	def char(self, bot_id):
+		from .readers import db as db_reader
+		conn = self._db()
+		return db_reader.fetch_char(conn, bot_id) if conn else None
+
+	def items(self, char_id):
+		from .readers import db as db_reader
+		conn = self._db()
+		return db_reader.fetch_items(conn, char_id) if conn else None
+
+	def note_rejects(self, count):
+		self._rejects_window = count
+
+	def canaries(self):
+		"""Второй наблюдатель: независимые писатели должны сойтись."""
+		snap, _ = self.snapshot()
+		dash, _ = self.dashboard()
+		if not snap or not dash:
+			return {'ok': False, 'reason': 'sources-blind'}
+		snap_n = len(snap.get('bots', []))
+		dash_n = len(dash.get('botStatus', {}))
+		return {'ok': snap_n == dash_n, 'snapshot': snap_n, 'dashboard': dash_n}
+
+	def health(self):
+		"""/api/health: различает «мир умер» и «Арена умерла»."""
+		from .readers import db as db_reader
+		conn_ok = self.db_ping()
+		ages = self.ages()
+		return {
+			'build': self.cfg.build_id,
+			'boot': self.boot_id(),
+			'age': ages,
+			'db': {'ok': conn_ok is not None, 'p95': conn_ok},
+			'canary': self.canaries(),
+			'contract_rejects': self._rejects_window,
+			'generatedAt': int(time.time() * 1000),
+		}
+
+
+def _join(base, name):
+	import os
+	return os.path.join(base, name) if base else name
