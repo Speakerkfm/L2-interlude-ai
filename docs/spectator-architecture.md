@@ -208,7 +208,10 @@ SPA поллит `/api/world` и `/api/events` раз в 5–10с (live-pill), �
    (паттерн brain_service).
 4. LAN-доступ: uvicorn bind `0.0.0.0`, macOS firewall — разрешить
    python; друзьям — `http://<lan-ip>:8080`.
-5. Фронт: `python service/spectator/web/build.py` → статику раздаёт
+5. Рантайм-папка `service/spectator/runtime/` (gitignored): продуктовая
+   SQLite + `health.jsonl` (сэмплы и эпизоды — спецификация в
+   `docs/spectator-testing.md` §5).
+6. Фронт: `python service/spectator/web/build.py` → статику раздаёт
    FastAPI (`/` — SPA, `/assets/*`).
 
 CI/гейты: код сервиса не в PMD-рачетах (не java), но проходит свой

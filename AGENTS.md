@@ -120,6 +120,10 @@ bash "L2J_Mobius_CT_0_Interlude github/tests/run_all.sh"  # регрессия: 
   spectator-core (FastAPI) + spectator-web (vanilla-JS), читатели
   артефактов и read-only БД, дар-канал request-файлом; код сервиса —
   `service/spectator/`.
+- `docs/spectator-testing.md` — как «Арена» проверяется и наблюдается:
+  пирамида L0–L5, что в гейтах против ритуалов приёмки, `/api/health`,
+  канарейки, guard, чек-листы вех. Обязательна к чтению перед приёмкой
+  любой вехи spectator.
 - `agent-journal.md` — архив, заморожен 2026-12-18. Не источник текущего состояния.
 
 ## Среда
