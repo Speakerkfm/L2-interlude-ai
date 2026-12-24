@@ -38,10 +38,19 @@ def create_app(state):
 		if not dash:
 			raise HTTPException(503, 'dashboard source blind')
 		name_to_id = {b.get('name'): b.get('id') for b in (snap or {}).get('bots', [])}
+		id_to_name = {b.get('id'): b.get('name') for b in (snap or {}).get('bots', [])}
 		race = dict(dash.get('statusRace') or {})
-		for t in race.get('top', []):
-			if 'id' not in t:
-				t['id'] = name_to_id.get(t.get('name'))
+		# Место в мире — движковая правда (Java StatusRace M54, botStatus);
+		# python-индекс 069 остаётся поставщиком gini/mobility, но его top
+		# в UI не показываем: две лестницы врут друг на друга (ревью владельца).
+		engine_top = []
+		for bid, st in (dash.get('botStatus') or {}).items():
+			if st.get('rank') is None:
+				continue
+			engine_top.append({'id': int(bid), 'name': id_to_name.get(int(bid), bid),
+			                   'rank': st['rank'], 'score': st.get('score')})
+		engine_top.sort(key=lambda t: t['rank'])
+		race['top'] = engine_top[:10]
 		return {
 			'stamp': dash.get('stamp'),
 			'pvp24': dash.get('pvpKills24'),

@@ -22,8 +22,10 @@ class AppState:
 		self._rejects_window = 0
 
 	def _db(self):
-		if self._conn is None:
-			from .readers import db as db_reader
+		"""Живое соединение: MySQL убивает idle-коннекты (wait_timeout),
+		pymysql без autoreconnect — проверяем и переподнимаем."""
+		from .readers import db as db_reader
+		if self._conn is None or not db_reader.alive(self._conn):
 			self._conn = db_reader.connect(self.cfg)
 		return self._conn
 
@@ -48,17 +50,33 @@ class AppState:
 
 	def db_ping(self):
 		from .readers import db as db_reader
-		return db_reader.ping(self._db())
+		lat = db_reader.ping(self._db())
+		if lat is None and not db_reader.alive(self._conn):
+			self._conn = None
+			lat = db_reader.ping(self._db())
+		return lat
+
+	def _retry_db(self, fn):
+		"""Одна попытка + переподъём мёртвого коннекта + повтор.
+
+		None легитимен и как «мёртвый conn», и как «не найдено» —
+		лишний повтор безвреден (двойной None = тот же ответ).
+		"""
+		from .readers import db as db_reader
+		result = fn(self._db())
+		if result is None and self._conn is not None and not db_reader.alive(self._conn):
+			self._conn = None
+			result = fn(self._db())
+		return result
 
 	def char(self, bot_id):
 		from .readers import db as db_reader
-		conn = self._db()
-		return db_reader.fetch_char(conn, bot_id) if conn else None
+		return self._retry_db(lambda conn: db_reader.fetch_char(conn, bot_id))
 
 	def items(self, char_id):
 		from .readers import db as db_reader
-		conn = self._db()
-		return db_reader.fetch_items(conn, char_id) if conn else None
+		return self._retry_db(lambda conn: db_reader.fetch_items(conn, char_id))
+
 
 	def note_rejects(self, count):
 		self._rejects_window = count

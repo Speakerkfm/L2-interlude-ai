@@ -30,11 +30,11 @@ assert.ok(slot.includes('+4') && slot.includes('2345'));
 assert.ok(U.slotHtml(null).includes('empty'));
 
 /* иконки: известный предмет -> атлас и имя, неизвестный -> короткий id */
-U.setItems({ '10': ['Dagger', 1833] }); // 1833 = 64*28 + 41 -> col 41, row 28, тайл 37px
+U.setItems({ '10': ['Dagger', 1833] }); // 1833 = 64*28 + 41 -> col 41, row 28, тайл 48px = рамка слота
 const withIcon = U.slotHtml({ itemId: 10, enchant: 0, count: 1, loc: 'PAPERDOLL' });
 assert.ok(withIcon.includes('slot icon') && withIcon.includes('Dagger'));
-assert.ok(withIcon.includes('background-position:-1517px -1036px'), 'позиция тайла: ' + withIcon);
-assert.ok(withIcon.includes('background-size:2368px'), 'масштаб атласа: ' + withIcon);
+assert.ok(withIcon.includes('background-position:-1968px -1344px'), 'позиция тайла: ' + withIcon);
+assert.ok(withIcon.includes('background-size:3072px'), 'масштаб атласа: ' + withIcon);
 assert.ok(U.slotHtml({ itemId: 999999, count: 1, loc: 'INVENTORY', enchant: 0 }).includes('slot empty'));
 
 /* кросслинки */

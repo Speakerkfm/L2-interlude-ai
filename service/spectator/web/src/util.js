@@ -41,7 +41,7 @@
 	}
 
 	var ITEMS = null; // {id: [имя, индекс на листе]} — грузится из /assets/items.json
-	var ICON = { size: 37, cols: 64 }; // 32px тайл +15% (владелец: мелко)
+	var ICON = { size: 48, cols: 64 }; // тайл = рамка слота: без полей, без соседних ячеек
 
 	function setItems(map) { ITEMS = map; }
 

@@ -30,6 +30,10 @@ def ping(conn):
 	except Exception:
 		return None
 
+def alive(conn):
+	"""Соединение живо (без SELECT: свойство pymysql, без сетевой поездки)."""
+	return bool(getattr(conn, 'open', False))
+
 
 def fetch_char(conn, bot_id):
 	"""Персонаж бота: джойн living_population_bots.id → char_id → characters."""

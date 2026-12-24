@@ -138,7 +138,7 @@ td.empty { text-align: center; }
 .slot.icon {
 	background-image: url('/assets/item-icons.webp');
 	background-repeat: no-repeat; background-origin: content-box;
-	padding: 5.5px; overflow: hidden;
+	background-clip: content-box; padding: 0; overflow: hidden;
 }
 .slot.icon em { display: none; }
 .slot.empty { opacity: .35; }

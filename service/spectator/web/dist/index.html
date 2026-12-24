@@ -145,7 +145,7 @@ td.empty { text-align: center; }
 .slot.icon {
 	background-image: url('/assets/item-icons.webp');
 	background-repeat: no-repeat; background-origin: content-box;
-	padding: 5.5px; overflow: hidden;
+	background-clip: content-box; padding: 0; overflow: hidden;
 }
 .slot.icon em { display: none; }
 .slot.empty { opacity: .35; }
@@ -224,7 +224,7 @@ td.empty { text-align: center; }
 	}
 
 	var ITEMS = null; // {id: [имя, индекс на листе]} — грузится из /assets/items.json
-	var ICON = { size: 37, cols: 64 }; // 32px тайл +15% (владелец: мелко)
+	var ICON = { size: 48, cols: 64 }; // тайл = рамка слота: без полей, без соседних ячеек
 
 	function setItems(map) { ITEMS = map; }
 
