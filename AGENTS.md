@@ -108,6 +108,10 @@ bash "L2J_Mobius_CT_0_Interlude github/tests/run_all.sh"  # регрессия: 
   компоненты, моушн, доступность; живой референс —
   `docs/spectator-visual.html` (desktop-first, светлый «чистый
   продукт», live-эфир).
+- `docs/spectator-architecture.md` — техархитектура «Арены» v1:
+  spectator-core (FastAPI) + spectator-web (vanilla-JS), читатели
+  артефактов и read-only БД, дар-канал request-файлом; код сервиса —
+  `service/spectator/`.
 - `agent-journal.md` — архив, заморожен 2026-12-18. Не источник текущего состояния.
 
 ## Среда
