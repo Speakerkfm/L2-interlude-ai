@@ -604,6 +604,15 @@ else
 	record "status index selftest" 1
 fi
 
+# ---- Arena spectator API suite (service/spectator) -----------------------
+echo
+echo ">>> spectator: readers/domain/contract/API on fixture corpus"
+if "${PY:-python3}" -m pytest "${ROOT_DIR}/../service/spectator/tests" -q --tb=short >/dev/null 2>&1; then
+	record "spectator api suite" 0
+else
+	record "spectator api suite" 1
+fi
+
 # ---- Python brain tests ---------------------------------------------------
 echo
 echo ">>> Python: brain regression tests"
