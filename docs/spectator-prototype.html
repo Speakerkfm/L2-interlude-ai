@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Spectator · вайрфреймы v0</title>
+<style>
+  :root {
+    --fg: #e8e6e3;
+    --muted: #9a9791;
+    --border: #3f3d38;
+    --surface: #262523;
+    --accent: #d2a24c;
+    --success: #6aa84f;
+    --error: #cc5252;
+  }
+  body { background: #1b1a18; color: var(--fg); font-family: -apple-system, sans-serif; margin: 0; padding: 24px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 22px; }
+  h2 { font-size: 15px; color: var(--accent); margin: 36px 0 8px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  p.note { color: var(--muted); font-size: 13px; }
+  svg { max-width: 100%; height: auto; display: block; }
+</style>
+</head>
+<body><div class="wrap">
+<h1>Spectator · схематичные вайрфреймы v0</h1>
+<p class="note">Пять ключевых экранов из user-flow. Схема, не стиль: финальный облик — за фронтом фазы SP-0.</p>
+
+<h2>Экран 1 · «Мир сейчас» (лендинг наблюдателя)</h2>
+<svg viewBox="0 0 900 330" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif">
+  <rect x="0" y="0" width="900" height="34" fill="var(--surface)"/>
+  <text x="16" y="22" font-size="13" font-weight="bold" fill="var(--accent)">● МИР: ЭФИР ИДЁТ</text>
+  <text x="175" y="22" font-size="11" fill="var(--muted)">эфир до 20:00 · лаг ≤ 60с</text>
+  <text x="884" y="22" font-size="12" text-anchor="end" fill="var(--fg)">кошелёк: 1 240 монет</text>
+  <line x1="0" y1="34" x2="900" y2="34" stroke="var(--border)"/>
+  <text x="16" y="58" font-size="11" font-weight="bold" fill="var(--fg)">СВИТОК ХРОНИКЁРА · ОКНО 6Ч (LLM)</text>
+  <rect x="16" y="68" width="520" height="200" fill="none" stroke="var(--border)" stroke-dasharray="4 3"/>
+  <text x="32" y="92" font-size="13" font-weight="bold" fill="var(--fg)">Veteran пал в сумерках…</text>
+  <rect x="32" y="106" width="486" height="7" fill="var(--muted)" opacity="0.35"/>
+  <rect x="32" y="124" width="456" height="7" fill="var(--muted)" opacity="0.35"/>
+  <rect x="32" y="142" width="486" height="7" fill="var(--muted)" opacity="0.35"/>
+  <rect x="32" y="160" width="300" height="7" fill="var(--muted)" opacity="0.35"/>
+  <text x="32" y="188" font-size="13" font-weight="bold" fill="var(--fg)">Aelozar ↑50: обгон по прямой</text>
+  <rect x="32" y="200" width="486" height="7" fill="var(--muted)" opacity="0.35"/>
+  <rect x="32" y="218" width="368" height="7" fill="var(--muted)" opacity="0.35"/>
+  <text x="32" y="256" font-size="11" fill="var(--muted)">полная хроника мира →</text>
+  <text x="560" y="58" font-size="11" font-weight="bold" fill="var(--fg)">ЛЕСТНИЦА СТАТУСОВ · ТОП-8</text>
+  <rect x="556" y="206" width="328" height="22" fill="none" stroke="var(--accent)"/>
+  <text x="566" y="88" font-size="12" fill="var(--muted)">1</text><text x="590" y="88" font-size="12" fill="var(--fg)">Ithoris</text><text x="700" y="88" font-size="10" fill="var(--accent)">Champion</text><text x="876" y="88" font-size="11" text-anchor="end" fill="var(--muted)">0.862</text>
+  <text x="566" y="110" font-size="12" fill="var(--muted)">2</text><text x="590" y="110" font-size="12" fill="var(--fg)">Coraelnor</text><text x="876" y="110" font-size="11" text-anchor="end" fill="var(--muted)">0.825</text>
+  <text x="566" y="132" font-size="12" fill="var(--muted)">3</text><text x="590" y="132" font-size="12" fill="var(--fg)">Xanel</text><text x="876" y="132" font-size="11" text-anchor="end" fill="var(--muted)">0.812</text>
+  <text x="566" y="154" font-size="12" fill="var(--muted)">4</text><text x="590" y="154" font-size="12" fill="var(--fg)">Pyrenvyn</text><text x="740" y="154" font-size="10" fill="var(--accent)">↑3</text><text x="876" y="154" font-size="11" text-anchor="end" fill="var(--muted)">0.796</text>
+  <text x="566" y="176" font-size="12" fill="var(--muted)">5</text><text x="590" y="176" font-size="12" fill="var(--fg)">Quorlaneth</text><text x="876" y="176" font-size="11" text-anchor="end" fill="var(--muted)">0.781</text>
+  <text x="566" y="198" font-size="12" fill="var(--muted)">6</text><text x="590" y="198" font-size="12" fill="var(--fg)">Lyrormir</text><text x="876" y="198" font-size="11" text-anchor="end" fill="var(--muted)">0.774</text>
+  <text x="566" y="220" font-size="12" fill="var(--muted)">7</text><text x="590" y="220" font-size="12" fill="var(--fg)">Aelozar</text><text x="700" y="220" font-size="10" fill="var(--accent)">твой ↑2</text><text x="876" y="220" font-size="11" text-anchor="end" fill="var(--muted)">0.769</text>
+  <text x="566" y="242" font-size="12" fill="var(--muted)">8</text><text x="590" y="242" font-size="12" fill="var(--fg)">Syleththa</text><text x="740" y="242" font-size="10" fill="var(--muted)">↓1</text><text x="876" y="242" font-size="11" text-anchor="end" fill="var(--muted)">0.755</text>
+  <rect x="0" y="292" width="900" height="28" fill="var(--surface)"/>
+  <line x1="0" y1="292" x2="900" y2="292" stroke="var(--border)"/>
+  <text x="16" y="310" font-size="11" fill="var(--muted)">15:42 Pyrenvyn убил Jordorwen · 15:39 Aelozar ↑52→50 · 15:31 клан Keldoth: казна 2.17M · 15:27 Quorlaneth: мечта исполнена</text>
+</svg>
+
+<h2>Экран 2 · «Мой стабиль»</h2>
+<svg viewBox="0 0 900 352" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif">
+  <text x="16" y="30" font-size="14" font-weight="bold" fill="var(--fg)">МОЙ СТАБИЛЬ</text>
+  <rect x="644" y="12" width="240" height="28" fill="none" stroke="var(--accent)"/>
+  <text x="764" y="30" font-size="12" font-weight="bold" text-anchor="middle" fill="var(--accent)">КАРТА «ПОЛДЕНЬ» ОТКРЫТА →</text>
+  <line x1="0" y1="44" x2="900" y2="44" stroke="var(--border)"/>
+  <rect x="16" y="56" width="280" height="252" fill="none" stroke="var(--border)"/>
+  <text x="32" y="84" font-size="14" font-weight="bold" fill="var(--fg)">Aelozar</text>
+  <text x="32" y="100" font-size="11" fill="var(--muted)">дуэлист · мечтает догнать уровень 61</text>
+  <text x="280" y="88" font-size="20" font-weight="bold" text-anchor="end" fill="var(--fg)">#52</text>
+  <text x="280" y="104" font-size="11" text-anchor="end" fill="var(--accent)">↑2 за окно</text>
+  <line x1="32" y1="116" x2="280" y2="116" stroke="var(--border)"/>
+  <text x="32" y="136" font-size="10" fill="var(--muted)">ДЕНЬ ЛЮБИМЦА · LLM</text>
+  <rect x="32" y="146" width="248" height="7" fill="var(--muted)" opacity="0.35"/>
+  <rect x="32" y="160" width="232" height="7" fill="var(--muted)" opacity="0.35"/>
+  <rect x="32" y="174" width="240" height="7" fill="var(--muted)" opacity="0.35"/>
+  <text x="32" y="202" font-size="11" fill="var(--fg)">…утром 3 погони, к полудню обгон соперника…</text>
+  <rect x="32" y="216" width="150" height="22" fill="none" stroke="var(--accent)"/>
+  <text x="40" y="231" font-size="10" fill="var(--accent)">+1 мечта исполнена</text>
+  <rect x="190" y="216" width="98" height="22" fill="none" stroke="var(--border)"/>
+  <text x="198" y="231" font-size="10" fill="var(--muted)">соперник: −3</text>
+  <text x="32" y="268" font-size="10" fill="var(--muted)">корона: —</text>
+  <rect x="308" y="56" width="280" height="252" fill="none" stroke="var(--border)"/>
+  <text x="324" y="84" font-size="14" font-weight="bold" fill="var(--fg)">Ithoris</text>
+  <text x="324" y="100" font-size="11" fill="var(--muted)">тирюан · мечтает о клинке +5</text>
+  <text x="572" y="88" font-size="20" font-weight="bold" text-anchor="end" fill="var(--fg)">#1</text>
+  <text x="572" y="104" font-size="11" text-anchor="end" fill="var(--accent)">Champion · держит корону</text>
+  <line x1="324" y1="116" x2="572" y2="116" stroke="var(--border)"/>
+  <text x="324" y="136" font-size="10" fill="var(--muted)">ДЕНЬ ЛЮБИМЦА · LLM</text>
+  <rect x="324" y="146" width="248" height="7" fill="var(--muted)" opacity="0.35"/>
+  <rect x="324" y="160" width="236" height="7" fill="var(--muted)" opacity="0.35"/>
+  <text x="324" y="202" font-size="11" fill="var(--fg)">…контратаковал претендента на рассвете…</text>
+  <rect x="324" y="216" width="120" height="22" fill="none" stroke="var(--accent)"/>
+  <text x="332" y="231" font-size="10" fill="var(--accent)">корона: Champion</text>
+  <rect x="452" y="216" width="120" height="22" fill="none" stroke="var(--border)"/>
+  <text x="460" y="231" font-size="10" fill="var(--muted)">казна: 2.1M</text>
+  <text x="324" y="268" font-size="10" fill="var(--muted)">риск: на +4 клинок — 2 слома</text>
+  <rect x="600" y="56" width="280" height="252" fill="none" stroke="var(--border)"/>
+  <text x="616" y="84" font-size="14" font-weight="bold" fill="var(--fg)">Pyrugar</text>
+  <text x="616" y="100" font-size="11" fill="var(--muted)">одиночка · зерг-уклонение</text>
+  <text x="864" y="88" font-size="20" font-weight="bold" text-anchor="end" fill="var(--fg)">#61</text>
+  <text x="864" y="104" font-size="11" text-anchor="end" fill="var(--muted)">↓1</text>
+  <line x1="616" y1="116" x2="864" y2="116" stroke="var(--border)"/>
+  <text x="616" y="136" font-size="10" fill="var(--muted)">ДЕНЬ ЛЮБИМЦА · LLM</text>
+  <rect x="616" y="146" width="248" height="7" fill="var(--muted)" opacity="0.35"/>
+  <rect x="616" y="160" width="220" height="7" fill="var(--muted)" opacity="0.35"/>
+  <text x="616" y="202" font-size="11" fill="var(--fg)">…ушёл от зерга в три рывка, отсиживается…</text>
+  <rect x="616" y="216" width="110" height="22" fill="none" stroke="var(--border)"/>
+  <text x="624" y="231" font-size="10" fill="var(--muted)">5 погонь</text>
+  <rect x="732" y="216" width="132" height="22" fill="none" stroke="var(--border)"/>
+  <text x="740" y="231" font-size="10" fill="var(--muted)">уклонений: 12</text>
+  <text x="616" y="268" font-size="10" fill="var(--muted)">мечта: вернуться в топ-40</text>
+  <text x="450" y="340" font-size="11" text-anchor="middle" fill="var(--muted)">следующее окно: «Закат» в 18:00 · пропустить окно — без последствий</text>
+</svg>
+
+<h2>Экран 3 · Карта предсказаний</h2>
+<svg viewBox="0 0 900 372" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif">
+  <text x="16" y="28" font-size="14" font-weight="bold" fill="var(--fg)">КАРТА «ПОЛДЕНЬ»</text>
+  <text x="884" y="28" font-size="11" text-anchor="end" fill="var(--muted)">бесплатно · штрафов нет · итоги в 18:00</text>
+  <line x1="0" y1="40" x2="900" y2="40" stroke="var(--border)"/>
+  <rect x="16" y="52" width="868" height="100" fill="none" stroke="var(--border)"/>
+  <text x="32" y="78" font-size="12" fill="var(--muted)">7/16</text>
+  <text x="70" y="78" font-size="13" font-weight="bold" fill="var(--fg)">Обгонит ли Aelozar соперника Fendoth к 18:00?</text>
+  <rect x="32" y="92" width="220" height="30" fill="var(--surface)" stroke="var(--accent)"/>
+  <text x="44" y="112" font-size="12" font-weight="bold" fill="var(--accent)">✓ ДА · ×1.8</text>
+  <rect x="264" y="92" width="220" height="30" fill="none" stroke="var(--border)"/>
+  <text x="276" y="112" font-size="12" fill="var(--fg)">Нет · ×2.1</text>
+  <rect x="16" y="166" width="868" height="100" fill="none" stroke="var(--border)"/>
+  <text x="32" y="192" font-size="12" fill="var(--muted)">8/16</text>
+  <text x="70" y="192" font-size="13" font-weight="bold" fill="var(--fg)">Кто из четырёх будет выше по лестнице к 18:00?</text>
+  <rect x="32" y="206" width="200" height="30" fill="none" stroke="var(--border)"/>
+  <text x="44" y="226" font-size="12" fill="var(--fg)">Pyrugar · ×2.4</text>
+  <rect x="244" y="206" width="200" height="30" fill="var(--surface)" stroke="var(--accent)"/>
+  <text x="256" y="226" font-size="12" font-weight="bold" fill="var(--accent)">Aelozar (твой) · ×3.1</text>
+  <rect x="456" y="206" width="200" height="30" fill="none" stroke="var(--border)"/>
+  <text x="468" y="226" font-size="12" fill="var(--fg)">Nyxvyn · ×2.8</text>
+  <rect x="668" y="206" width="200" height="30" fill="none" stroke="var(--border)"/>
+  <text x="680" y="226" font-size="12" fill="var(--fg)">Syleththa · ×2.6</text>
+  <rect x="16" y="288" width="300" height="10" fill="none" stroke="var(--border)"/>
+  <rect x="16" y="288" width="131" height="10" fill="var(--accent)" opacity="0.6"/>
+  <text x="332" y="298" font-size="11" fill="var(--muted)">отвечено 7/16</text>
+  <rect x="644" y="282" width="240" height="34" fill="none" stroke="var(--accent)"/>
+  <text x="764" y="304" font-size="13" font-weight="bold" text-anchor="middle" fill="var(--accent)">ОТПРАВИТЬ КАРТУ →</text>
+  <text x="16" y="344" font-size="11" fill="var(--muted)">кэф — от наблюдаемой частоты шаблона: «верняк» ×1.1–1.3, дерзкий ×3–5 · суточный потолок выплат: 800 монет</text>
+  <text x="16" y="362" font-size="11" fill="var(--muted)">окна: «Молния» 2ч · «Полдень» 6ч · «Закат» 12ч · «Сутки» 24ч — включаются в настройках</text>
+</svg>
+
+<h2>Экран 4 · Итоги карты</h2>
+<svg viewBox="0 0 900 396" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif">
+  <text x="16" y="28" font-size="14" font-weight="bold" fill="var(--fg)">ИТОГИ «ПОЛДНЯ» · зачёт 18:00</text>
+  <text x="884" y="28" font-size="12" font-weight="bold" text-anchor="end" fill="var(--accent)">13/16 верно → +260 монет</text>
+  <line x1="0" y1="40" x2="900" y2="40" stroke="var(--border)"/>
+  <rect x="16" y="56" width="868" height="44" fill="none" stroke="var(--border)"/>
+  <text x="28" y="76" font-size="13" fill="var(--success)">✓</text>
+  <text x="48" y="76" font-size="12" fill="var(--fg)">Pyrenvyn убьёт кого-нибудь до 18:00 · ×1.6</text>
+  <text x="868" y="76" font-size="12" font-weight="bold" text-anchor="end" fill="var(--success)">+32</text>
+  <text x="48" y="92" font-size="10" fill="var(--muted)">evidence: 3 убийства · эпизоды #112–114</text>
+  <rect x="16" y="104" width="868" height="44" fill="none" stroke="var(--border)"/>
+  <text x="28" y="124" font-size="13" fill="var(--success)">✓</text>
+  <text x="48" y="124" font-size="12" fill="var(--fg)">Aelozar обгонит Fendoth · ×1.8</text>
+  <text x="868" y="124" font-size="12" font-weight="bold" text-anchor="end" fill="var(--success)">+54</text>
+  <text x="48" y="140" font-size="10" fill="var(--muted)">evidence: ранг 52 → 50 · Fendoth остался 63</text>
+  <rect x="16" y="152" width="868" height="44" fill="none" stroke="var(--border)"/>
+  <text x="28" y="172" font-size="13" fill="var(--error)">✗</text>
+  <text x="48" y="172" font-size="12" fill="var(--fg)">Корона Champion сменит владельца · ×3.2</text>
+  <text x="868" y="172" font-size="12" text-anchor="end" fill="var(--muted)">0</text>
+  <text x="48" y="188" font-size="10" fill="var(--muted)">evidence: Ithoris удержал весь вечер · неверный = 0, ничего не списано</text>
+  <rect x="16" y="200" width="868" height="44" fill="none" stroke="var(--border)"/>
+  <text x="28" y="220" font-size="13" fill="var(--success)">✓</text>
+  <text x="48" y="220" font-size="12" fill="var(--fg)">Казна Keldoth дорастёт до 2.1M · ×1.4</text>
+  <text x="868" y="220" font-size="12" font-weight="bold" text-anchor="end" fill="var(--success)">+28</text>
+  <text x="48" y="236" font-size="10" fill="var(--muted)">evidence: факт на 18:00 — 2.17M</text>
+  <rect x="16" y="248" width="868" height="44" fill="none" stroke="var(--border)"/>
+  <text x="28" y="268" font-size="13" fill="var(--error)">✗</text>
+  <text x="48" y="268" font-size="12" fill="var(--fg)">Кто-то сломает клинок +5 · ×4.0</text>
+  <text x="868" y="268" font-size="12" text-anchor="end" fill="var(--muted)">0</text>
+  <text x="48" y="284" font-size="10" fill="var(--muted)">evidence: за окно сломан только +4 (Pyrenvyn)</text>
+  <rect x="16" y="296" width="868" height="44" fill="none" stroke="var(--border)" stroke-dasharray="4 3"/>
+  <text x="28" y="316" font-size="13" fill="var(--muted)">–</text>
+  <text x="48" y="316" font-size="12" fill="var(--muted)">«Молния» — окно аннулировано</text>
+  <text x="868" y="316" font-size="12" text-anchor="end" fill="var(--muted)">—</text>
+  <text x="48" y="332" font-size="10" fill="var(--muted)">причина: простой мира 15:10–15:48 · спорных выплат нет</text>
+  <text x="16" y="372" font-size="11" fill="var(--muted)">кошелёк: 1 240 → 1 500 · до суточного потолка: 550</text>
+  <rect x="644" y="352" width="240" height="30" fill="none" stroke="var(--accent)"/>
+  <text x="764" y="372" font-size="12" font-weight="bold" text-anchor="middle" fill="var(--accent)">К КАРТЕ «ЗАКАТ» →</text>
+</svg>
+
+<h2>Экран 5 · Лавка даров</h2>
+<svg viewBox="0 0 900 322" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif">
+  <text x="16" y="28" font-size="14" font-weight="bold" fill="var(--fg)">ЛАВКА ДАРОВ</text>
+  <text x="884" y="28" font-size="12" text-anchor="end" fill="var(--fg)">баланс: 1 240 монет</text>
+  <line x1="0" y1="40" x2="900" y2="40" stroke="var(--border)"/>
+  <rect x="16" y="52" width="280" height="200" fill="none" stroke="var(--border)"/>
+  <text x="32" y="78" font-size="13" font-weight="bold" fill="var(--fg)">«ПРОЖЕКТОР»</text>
+  <text x="264" y="78" font-size="13" font-weight="bold" text-anchor="end" fill="var(--accent)">50</text>
+  <text x="32" y="100" font-size="11" fill="var(--fg)">мир прокричит избранность:</text>
+  <text x="32" y="118" font-size="11" font-style="italic" fill="var(--fg)">«Aelozar избран зрителями»</text>
+  <text x="32" y="136" font-size="10" fill="var(--muted)">событие в ленте всего мира · без игровой силы</text>
+  <rect x="32" y="176" width="240" height="30" fill="none" stroke="var(--accent)"/>
+  <text x="152" y="196" font-size="12" font-weight="bold" text-anchor="middle" fill="var(--accent)">ПОДАРИТЬ ЛЮБИМЦУ →</text>
+  <text x="32" y="232" font-size="9" fill="var(--muted)">кап: 1 дар / бота / 2ч</text>
+  <rect x="308" y="52" width="280" height="200" fill="none" stroke="var(--border)" stroke-dasharray="4 3"/>
+  <text x="324" y="78" font-size="13" font-weight="bold" fill="var(--muted)">«БЛАГОСЛОВЕНИЕ»</text>
+  <text x="556" y="78" font-size="13" font-weight="bold" text-anchor="end" fill="var(--muted)">200</text>
+  <text x="324" y="100" font-size="11" fill="var(--muted)">суточный бафф любимцу</text>
+  <rect x="324" y="112" width="90" height="18" fill="none" stroke="var(--border)"/>
+  <text x="332" y="125" font-size="9" fill="var(--muted)">v2 · фаза 3</text>
+  <text x="324" y="232" font-size="9" fill="var(--muted)">сила даров — только после guard-метапериода</text>
+  <rect x="600" y="52" width="280" height="200" fill="none" stroke="var(--border)" stroke-dasharray="4 3"/>
+  <text x="616" y="78" font-size="13" font-weight="bold" fill="var(--muted)">«АРЕНА КЛИНКА»</text>
+  <text x="848" y="78" font-size="13" font-weight="bold" text-anchor="end" fill="var(--muted)">400</text>
+  <text x="616" y="100" font-size="11" fill="var(--muted)">оружие +3 на 6 часов</text>
+  <rect x="616" y="112" width="90" height="18" fill="none" stroke="var(--border)"/>
+  <text x="624" y="125" font-size="9" fill="var(--muted)">v2 · фаза 3</text>
+  <text x="616" y="232" font-size="9" fill="var(--muted)">дар виден в мире · линия карт на бота сдвигается</text>
+  <rect x="16" y="268" width="868" height="40" fill="none" stroke="var(--border)" stroke-dasharray="4 3"/>
+  <text x="32" y="292" font-size="10" fill="var(--muted)">GUARD: если дары сдвинут gini / уровни / киллы сильнее шума — лавка режется («паразит не рулит»)</text>
+</svg>
+</div></body></html>
